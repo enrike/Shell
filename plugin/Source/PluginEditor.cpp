@@ -1,0 +1,261 @@
+// Shell — editor. SPDX-License-Identifier: GPL-3.0-or-later
+#include "PluginEditor.h"
+#include "ui/HeldKeys.h"
+
+using namespace juce;
+using namespace shell;
+
+ShellEditor::ShellEditor (ShellProcessor& p)
+    : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
+      inspector (p.model, p.apvts)
+{
+    setLookAndFeel (&lnf);
+    addAndMakeVisible (topBar);
+    addAndMakeVisible (field);
+    addAndMakeVisible (inspector);
+    addChildComponent (help);
+    addChildComponent (toastView);
+    toastView.relayout = [this] { toastView.placeIn (field.getBounds()); };
+
+    topBar.onHelp = [this] { help.setVisible (! help.isVisible()); if (help.isVisible()) help.toFront (false); };
+    topBar.onToggleInspector = [this] { toggleInspector(); };
+    auto& c = inspector.content;
+    c.onToggleGuides = [this] { toggleGuides(); };
+    c.onImport = [this] (std::set<int> t) { chooseSound (t); };
+    c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
+    field.onImport = [this] (std::set<int> t) { chooseSound (t); };
+    c.onSaveSession = [this] { saveSession(); };
+    c.onImportSession = [this] { importSession(); };
+    proc.model.addListener (this);
+
+    setWantsKeyboardFocus (true);
+    setResizable (true, true);
+    setResizeLimits (820, 560, 4000, 3000);
+    // tall enough for the whole right panel without a scroll bar, never bigger than the screen
+    int w = 1280, h = 960;
+    if (auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        w = jmin (w, (int) d->userBounds.getWidth() - 40);
+        h = jmin (h, (int) d->userBounds.getHeight() - 60);
+    }
+    setSize (jmax (820, w), jmax (560, h));
+    startTimerHz (15);
+}
+
+ShellEditor::~ShellEditor()
+{
+    proc.model.removeListener (this);
+    setLookAndFeel (nullptr);
+}
+
+void ShellEditor::paint (Graphics& g) { g.fillAll (ixi::ui::panel); }
+
+void ShellEditor::paintOverChildren (Graphics& g)
+{
+    if (! dragging) return;
+    g.fillAll (Colour (0xe6e5e7eb));
+    g.setColour (ixi::ui::slate900);
+    g.setFont (ixi::ui::sans (18.0f));
+    g.drawText ("Drop an audio file (into the selected shapes) or .json sessions", getLocalBounds(), Justification::centred);
+}
+
+void ShellEditor::resized()
+{
+    auto r = getLocalBounds();
+    topBar.setBounds (r.removeFromTop (44));
+    if (inspectorVisible)
+    {
+        const int w = jlimit (300, 350, (int) (getWidth() * 0.25));
+        inspector.setBounds (r.removeFromRight (w));
+        r.removeFromRight (1);
+    }
+    field.setBounds (r);
+    help.setBounds (getLocalBounds());
+    if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+}
+
+void ShellEditor::toggleInspector()
+{
+    inspectorVisible = ! inspectorVisible;
+    inspector.setVisible (inspectorVisible);
+    topBar.setInspectorVisible (inspectorVisible);
+    resized();
+}
+
+void ShellEditor::toggleGuides()
+{
+    proc.model.guidesVisible = ! proc.model.guidesVisible;
+    proc.model.notifySettings();
+}
+
+void ShellEditor::timerCallback()
+{
+    topBar.tick();
+    inspector.content.tick();
+    maximise.remember (*this);
+    keyStateChanged (false);
+    if (! focusedOnce && isShowing())   // once: the keys work without clicking first
+    {
+        focusedOnce = true;
+        grabKeyboardFocus();
+    }
+}
+
+// ---------------------------------------------------------------- keys
+bool ShellEditor::keyStateChanged (bool)
+{
+    if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    return false;
+}
+
+bool ShellEditor::keyPressed (const KeyPress& k)
+{
+    auto& model = proc.model;
+    const auto mods = k.getModifiers();
+    if (k == KeyPress::escapeKey)
+    {
+        if (help.isVisible()) { help.setVisible (false); return true; }
+        unfocusAllComponents();
+        model.stopAllPaths();   // every movement stops where it is
+        model.notifyToast ("Every movement and vertex path stopped.");
+        return true;
+    }
+    if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
+    const juce_wchar ch = CharacterFunctions::toLowerCase (k.getTextCharacter());
+    if (help.isVisible())
+    {
+        if (ch == 'h' || ch == '?') { help.setVisible (false); return true; }
+        return false;
+    }
+    if ((mods.isCommandDown() || mods.isCtrlDown()) && CharacterFunctions::toUpperCase ((juce_wchar) k.getKeyCode()) == 'A') { model.selectAll(); return true; }
+    if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
+
+    const float step = (mods.isShiftDown() ? 5.0f : 1.0f);
+    const float fw = (float) std::max (1, field.getWidth()), fh = (float) std::max (1, field.getHeight());
+    if (k.isKeyCode (KeyPress::leftKey))  { model.nudgeSelected (-step / fw, 0); return true; }
+    if (k.isKeyCode (KeyPress::rightKey)) { model.nudgeSelected (step / fw, 0); return true; }
+    if (k.isKeyCode (KeyPress::upKey))    { model.nudgeSelected (0, step / fh); return true; }
+    if (k.isKeyCode (KeyPress::downKey))  { model.nudgeSelected (0, -step / fh); return true; }
+    if (k.getKeyCode() == KeyPress::spaceKey)
+    {
+        if (! spaceDown)   // auto-repeat does not toggle again
+        {
+            spaceDown = true;
+            if (proc.engine.status.synced.load() != 0) model.notifyToast ("Play follows the host's transport (Sync to host).");
+            else model.togglePlay();
+            topBar.tick();
+        }
+        return true;
+    }
+    if (ch >= '1' && ch <= '8') { model.selectOnly ((int) (ch - '1')); return true; }
+    switch (ch)
+    {
+        case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
+        case 'g': toggleGuides(); return true;
+        case 'r': model.toggleSampling(); return true;
+        default: break;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- files
+bool ShellEditor::isInterestedInFileDrag (const StringArray& files)
+{
+    for (auto& f : files)
+        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
+    return false;
+}
+
+void ShellEditor::filesDropped (const StringArray& paths, int, int)
+{
+    dragging = false;
+    repaint();
+    Array<File> files;
+    for (auto& p : paths)
+    {
+        File f (p);
+        if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));
+        else files.add (f);
+    }
+    openFiles (files);
+}
+
+void ShellEditor::openFiles (const Array<File>& files)
+{
+    auto& model = proc.model;
+    Array<File> audio;
+    String firstKey;
+    StringArray skipped;
+    int count = 0;
+    for (auto& f : files)
+    {
+        if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
+        const auto parsed = JSON::parse (f.loadFileAsString());
+        if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
+        {
+            const ScopedLock sl (model.store.lock);
+            model.store.sessions[f.getFileName()] = { f, parsed };
+        }
+        if (firstKey.isEmpty()) firstKey = f.getFileName();
+        ++count;
+    }
+    if (count > 0 || ! skipped.isEmpty())
+    {
+        int index = -1, i = 0;
+        for (auto& [key, e] : model.store.sessions) { if (key == firstKey) index = i; ++i; }
+        String msg = index >= 0 ? model.selectSession (index) : String ("Nothing imported.");
+        if (! skipped.isEmpty()) msg << " Not Shell sessions: " << skipped.joinIntoString (", ") << ".";
+        model.notifySessions();
+        model.notifyToast (msg);
+    }
+    if (! audio.isEmpty())
+    {
+        // one sound per drop: it goes to the selected shapes (or the one shown), as the guide's "several selected"
+        model.importInto (model.selected, audio.getFirst());
+        if (audio.size() > 1) model.notifyToast ("Only the first file was imported (" + audio.getFirst().getFileName() + ").");
+    }
+}
+
+void ShellEditor::chooseSound (std::set<int> targets)
+{
+    chooser = std::make_unique<FileChooser> ("Import a sound", File::getSpecialLocation (File::userMusicDirectory),
+                                             // both cases: zenity / kdialog (Linux) match the patterns case-sensitively
+                                             "*.wav;*.mp3;*.ogg;*.flac;*.aiff;*.aif;*.m4a;*.aac;"
+                                             "*.WAV;*.MP3;*.OGG;*.FLAC;*.AIFF;*.AIF;*.M4A;*.AAC");
+    SafePointer<ShellEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe, targets] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.importInto (targets, fc.getResult());
+                          });
+}
+
+void ShellEditor::saveSession()
+{
+    // as SessionStore::saveWithDialog, but the buffers are written as WAV next to the session (Model::saveSessionTo)
+    auto& model = proc.model;
+    chooser = std::make_unique<FileChooser> ("Save Shell session", lastSessionDir.getChildFile (model.store.suggestedFileName ("session")),
+                                             "*.json;*.JSON");
+    SafePointer<ShellEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [safe] (const FileChooser& fc)
+                          {
+                              if (safe == nullptr || fc.getResult() == File()) return;
+                              safe->lastSessionDir = fc.getResult().getParentDirectory();
+                              safe->proc.model.notifyToast (safe->proc.model.saveSessionTo (fc.getResult()));
+                          });
+}
+
+void ShellEditor::importSession()
+{
+    SafePointer<ShellEditor> safe (this);
+    proc.model.store.importWithDialog (chooser, lastSessionDir, [safe] (int index, const String& msg)
+    {
+        if (safe == nullptr) return;
+        auto& m = safe->proc.model;
+        String text = msg;
+        if (index >= 0) text = m.selectSession (index) + " " + msg;
+        m.notifySessions();
+        m.notifyToast (text);
+    });
+}

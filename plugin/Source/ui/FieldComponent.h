@@ -1,0 +1,101 @@
+// Shell — the field: background, guides (pitch lines), the sequence bar (as the original), the eight shapes,
+// selection and the mouse (docs/DESIGN.md §2, §5). The whole field is the stage: positions are normalised and sizes
+// are in height units (the field is FIELD_H units high, the original's 600 px stage).
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <JuceHeader.h>
+#include "../Model.h"
+
+namespace shell
+{
+
+class FieldComponent : public juce::Component,
+                       public juce::TooltipClient,
+                       private Model::Listener,
+                       private juce::Timer
+{
+public:
+    explicit FieldComponent (Model&);
+    ~FieldComponent() override;
+
+    void invalidateGuides() { guides = {}; repaint(); }
+    std::function<void (std::set<int>)> onImport;        // "import sound" in the shape menu
+
+    // geometry (also used by the tests)
+    float unitPx() const { return (float) std::max (1, getHeight()) / FIELD_H; }   // pixels per unit
+    float shapePx() const { return std::max (16.0f, SHAPE_UNITS * unitPx()); }
+    juce::Point<float> toPx (juce::Point<float> n) const { return { n.x * (float) getWidth(), (1.0f - n.y) * (float) getHeight() }; }
+    juce::Point<float> toNorm (juce::Point<float> px) const;
+    int shapeAt (juce::Point<float> px) const;              // index, -1 = none (the top one)
+    int pitchStepCents() const;
+
+    // the sequence bar (as the original: sample ->, 120 bpm, eight slots dragged between y 35 and 140)
+    float barLeft() const;                                  // px
+    juce::Rectangle<float> sampleLabelArea() const;
+    juce::Rectangle<float> bpmArea() const;
+    juce::Rectangle<float> slotArea (int slot) const;       // the square where it is now
+    int slotAt (juce::Point<float> px) const;               // -1 = none
+    static int beatsForY (float yUnits);                    // y of a square's top (units) -> beats
+    static float yForBeats (int beats);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { hoverIndex = -1; }
+    juce::String getTooltip() override;
+
+    void showShapeMenu (int index);
+
+private:
+    void timerCallback() override;
+    void shapesChanged() override { repaint(); }
+    void selectionChanged() override { repaint(); }
+    void sequenceChanged() override { repaint(); }
+    void settingsChanged() override { invalidateGuides(); }
+    void samplingChanged() override { repaint(); }
+
+    void paintGuides (juce::Graphics&);
+    void paintBar (juce::Graphics&);
+    void paintShape (juce::Graphics&, int index);
+    void endDrag();
+    void updateCursor();
+    void recordPoint();
+    juce::Colour ink() const;     // text and slots: black on light backgrounds, light grey on dark ones
+
+    Model& model;
+    juce::Image guides;
+    juce::String guidesKey;
+
+    enum class Drag { None, Shapes, Box, Slot, Bpm } drag = Drag::None;
+    int grabbedIndex = -1, hoverIndex = -1, dragSlot = -1;
+    float slotDragY = 0;                                    // units, the square's top while it is dragged
+    float bpmFrom = 120;
+    juce::Point<float> dragStart;                           // px
+    std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
+    juce::Rectangle<float> box;
+    bool boxAdds = false, moved = false, clickedInGroup = false, modClick = false, addedOnDown = false;
+    bool axisLock = false;                                  // Shift + drag: keep to the main direction
+    int axis = -1;                                          // 0 horizontal, 1 vertical, -1 not decided yet
+    bool recordingPath = false;                             // Alt + drag
+    double pathStart = 0;
+    std::vector<PathData> paths;                            // one per dragged shape (same order as dragFrom)
+    std::set<int> boxBase;
+    juce::Point<float> lastMouse { -1.0f, -1.0f };
+
+    // recording feedback: when each buffer started recording (ms)
+    std::array<uint32_t, NUM_SHAPES> seenStarts {};
+    std::array<double, NUM_SHAPES> startedAt {};
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)
+};
+
+/** Draws a shape as the original's thumbnail: its quad scaled into `r` plus the tail from the middle of the left edge
+    to vertex 1. Shared with the SHAPE card's colour buttons. */
+void drawShape (juce::Graphics& g, juce::Rectangle<float> r, const std::array<float, 8>& quad, juce::Colour c, float thickness);
+
+} // namespace shell

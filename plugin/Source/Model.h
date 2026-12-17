@@ -1,0 +1,255 @@
+// Shell — model (message thread): the eight shapes, the sequence, the buffers, the selection, sessions and the
+// bridge to the engine. Lives in the AudioProcessor, so it survives closing the editor (docs/DESIGN.md §4).
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <JuceHeader.h>
+
+#include <set>
+
+#include "dsp/ShellEngine.h"
+#include "ixi/session/SessionStore.h"
+
+namespace shell
+{
+
+// ---------------------------------------------------------------- parameters (automatable, APVTS)
+struct ParamDef
+{
+    const char* id;
+    const char* name;
+    float min, max, def, step;
+    const char* unit;
+    enum Kind { Float, Int, Bool, Choice } kind;
+};
+
+inline constexpr ParamDef PARAMS[] = {
+    { "play",         "Play",            0.0f,    1.0f,    0.0f,   1.0f, "",    ParamDef::Bool },
+    { "sampling",     "Sampling",        0.0f,    1.0f,    0.0f,   1.0f, "",    ParamDef::Bool },
+    { "masterVolume", "Master Volume",   MIN_DB,  MAX_DB,  0.0f,   0.1f, "dB",  ParamDef::Float },
+    { "bpm",          "BPM",             MIN_BPM, MAX_BPM, DEFAULT_BPM, 1.0f, "bpm", ParamDef::Float },
+    { "syncToHost",   "Sync to Host",    0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+    { "pitchMin",     "Pitch Range Min", -36.0f,  36.0f,   -12.0f, 1.0f, "st",  ParamDef::Int },
+    { "pitchMax",     "Pitch Range Max", -36.0f,  36.0f,   12.0f,  1.0f, "st",  ParamDef::Int },
+    { "pitchGrid",    "Pitch Grid",      0.0f,    (float) (kNumPitchGrids - 1), 0.0f, 1.0f, "", ParamDef::Choice },
+    { "scale",        "Scale",           0.0f,    (float) (kNumScales - 1), (float) kDefaultScale, 1.0f, "", ParamDef::Choice },
+    { "pitchOn",      "Pitch",           0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+    { "effectsOn",    "Effects",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+};
+
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+juce::StringArray choiceNames (const char* paramId);
+
+// ---------------------------------------------------------------- constants
+inline const juce::Colour DEFAULT_BACKGROUND { 0xffffffff };   // the original's white stage
+/** The original's shape colours: black, red, green, blue, grey, orange, sea green, violet. */
+inline const juce::Colour SHAPE_COLOURS[NUM_SHAPES] = {
+    juce::Colour (0xff000000), juce::Colour (0xffff0000), juce::Colour (0xff00ff00), juce::Colour (0xff0000ff),
+    juce::Colour (0xff505050), juce::Colour (0xffdc8c50), juce::Colour (0xff50dc8c), juce::Colour (0xff8c50dc) };
+/** A shape's colour on the field: on a dark field the black and grey shapes are drawn light, or they would vanish. */
+inline juce::Colour shapeColourOn (int i, bool darkField)
+{
+    if (! darkField || (i != 0 && i != 4)) return SHAPE_COLOURS[i];
+    return i == 0 ? juce::Colour (0xfff2f2f2) : juce::Colour (0xffa8a8a8);
+}
+inline constexpr const char* SHAPE_COLOUR_NAMES[NUM_SHAPES] = { "black", "red", "green", "blue", "grey", "orange", "sea green", "violet" };
+constexpr int NUM_PEAKS = 240;
+constexpr double MAX_IMPORT_S = 120.0;   // longer files are cut (memory: every buffer is kept in RAM)
+
+juce::String formatDb (float db);
+juce::String formatPitch (double st);
+juce::String formatSeconds (double s);
+
+struct Shape
+{
+    int index = 0;                      // 0..7: buffer, slot and colour
+    float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pitch), bottom -> top (volume)
+    std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+    bool mute = false, reverse = false, lock = false;
+    float regionStart = 0.0f, regionEnd = 1.0f;
+    PathData movePath;                  // empty = still
+    std::array<PathData, 4> vertexPaths;
+    std::array<PathData, 4> stoppedVertexPaths;   // the last stopped one, for the vertex menu's Start (not saved)
+    bool moving() const { return movePath.valid(); }
+    bool vertexMoving() const { for (auto& p : vertexPaths) if (p.valid()) return true; return false; }
+};
+
+/** What the model knows about a shape's buffer: its name and the file that holds exactly this content. */
+struct BufferInfo
+{
+    juce::String name;                  // file name, "recorded", "copy of 3"...
+    juce::File file;                    // a file with this content (imported, loaded or written), if `ptr` / `version` still match
+    const BufferData* ptr = nullptr;
+    uint32_t version = 0;
+    int peaksKey = 0;
+    std::vector<float> peaks;
+    const BufferData* peaksPtr = nullptr;
+    uint32_t peaksVersion = 0xffffffffu;
+};
+
+class Model : private juce::Timer
+{
+public:
+    Model (ShellEngine& engine, juce::AudioProcessorValueTreeState& apvts);
+    ~Model() override;
+
+    struct Listener
+    {
+        virtual ~Listener() = default;
+        virtual void shapesChanged() {}         // moved, quad, mute, reverse, lock, region, paths
+        virtual void selectionChanged() {}
+        virtual void sequenceChanged() {}       // slots
+        virtual void buffersChanged() {}        // a buffer was imported, copied, cleared, loaded or recorded
+        virtual void settingsChanged() {}
+        virtual void sessionsChanged() {}
+        virtual void samplingChanged() {}       // source, Start at
+        virtual void toast (const juce::String&) {}
+    };
+    void addListener (Listener* l) { listeners.add (l); }
+    void removeListener (Listener* l) { listeners.remove (l); }
+
+    // ---- data ----
+    std::array<Shape, NUM_SHAPES> shapes;
+    std::array<int, NUM_SHAPES> beats {};    // slot lengths
+    std::array<bool, NUM_SHAPES> slotOn {};
+    std::array<BufferInfo, NUM_SHAPES> info;
+    std::set<int> selected;
+    int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
+    juce::Colour background = DEFAULT_BACKGROUND;
+    bool guidesVisible = false;
+
+    Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
+
+    // ---- parameters ----
+    float param (const char* id) const;
+    bool flag (const char* id) const { return param (id) >= 0.5f; }
+    void setParam (const char* id, float value);   // with a gesture, as a user edit
+    void toggleParam (const char* id) { setParam (id, flag (id) ? 0.0f : 1.0f); }
+    Params engineParams() const;                   // for ShellEngine::pitchFor
+    double pitchOf (float x) const;                // semitones a shape there plays (grid applied)
+    float snapX (float x, int centsStep = 10) const;   // where a dragged shape sticks for the pitch grid
+    float bpmNow() const;                          // the tempo in use (the host's when synced)
+
+    // ---- shapes ----
+    juce::Point<float> positionOf (int i) const;   // where it is now (on its path: where the engine moved it)
+    std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
+    void selectOnly (int i);
+    void toggleSelected (int i);
+    void setSelection (std::set<int> indices);
+    void selectAll();
+    void clearSelection();
+    void show (int i);
+    void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions);
+    void nudgeSelected (float dx, float dy);       // normalised, clamped to the field
+    void setQuad (int i, const std::array<float, 8>& q);
+    void resetQuad (int i);                        // the square; stops its vertex paths
+    void resetVertex (int i, int vertex);
+    void randomQuad (int i);
+    void setMute (int i, bool on);
+    void setReverse (int i, bool on);
+    void setLock (int i, bool on);
+    void setRegion (int i, float start, float end);
+    void snapToPitch0 (int i);
+    void randomPlaces();
+    void setMovePath (int i, PathData p);
+    void stopMovement (int i);                     // stays where it is now
+    void setVertexPath (int i, int vertex, PathData p);
+    void stopVertexPaths (int i);
+    void stopVertexPath (int i, int vertex);
+    /** Starts the vertex's stopped path again (the vertex menu's Start). */
+    void startVertexPath (int i, int vertex);
+    void stopAllPaths();
+    void pushShape (int i);                        // writes the engine table
+
+    // ---- sequence ----
+    void setBeats (int slot, int b);
+    void setSlotOn (int slot, bool on);
+
+    // ---- play and sampling ----
+    bool isPlaying() const;                        // as the engine plays (the host's transport when synced)
+    void setPlaying (bool on);                     // Stop also stops sampling
+    void togglePlay() { setPlaying (! flag ("play")); }
+    bool isSampling() const { return flag ("sampling"); }
+    void setSampling (bool on);                    // on: Play on too
+    void toggleSampling() { setSampling (! isSampling()); }
+    RecSource recSource() const { return (RecSource) source.load(); }
+    void setRecSource (RecSource s);
+    float recThresholdDb() const { return thresholdDb.load(); }
+    void setRecThresholdDb (float db);
+    std::atomic<int> source { (int) RecSource::Input12 };
+    std::atomic<float> thresholdDb { kRecThresholdOff };
+    std::atomic<int> numInputs { 2 };              // set by the processor
+
+    // ---- engine read-back (UI) ----
+    float levelOf (int i) const { return engine.status.level[(size_t) i].load (std::memory_order_relaxed); }
+    float playPosOf (int i) const { return engine.status.playPos[(size_t) i].load (std::memory_order_relaxed); }
+    SamplerState samplerState() const { return (SamplerState) engine.status.samplerState.load(); }
+    int recSlot() const { return engine.status.recSlot.load(); }
+    float recProgress() const { return engine.status.recProgress.load(); }
+    int lastRecorded() const { return engine.status.lastRecorded.load(); }
+    uint32_t recStarts (int i) const { return engine.status.recStarts[(size_t) i].load(); }
+    void takePeaks (float& l, float& r);
+    void takeInputPeaks (float& l, float& r);
+    double bufferSeconds (int i) const;            // 0 = empty
+    const std::vector<float>& peaksOf (int i);     // for the Region editor (updated while it records)
+
+    // ---- buffers ----
+    void importInto (std::set<int> targets, const juce::File& file);
+    void copySound (int from, int to);
+    void clearAllBuffers();
+    bool isLoading() const { return loadingJobs > 0; }
+
+    // ---- sessions (ixi::SessionStore) and plugin state ----
+    ixi::SessionStore store { "Shell" };
+    juce::var toSessionJson (const juce::File& bufferDir = {}, const juce::String& bufferPrefix = {}, bool background = false);
+    bool applySessionJson (const juce::var& data, const juce::File& sessionFile);
+    juce::String saveSessionTo (const juce::File& f);   // writes the buffers next to it; returns the toast message
+    juce::String selectSession (int index);
+    juce::String lastSessionNote;
+    void newSession();
+    void resetToDefault();
+    juce::ValueTree toValueTree();
+    void fromValueTree (const juce::ValueTree& v);
+    juce::File stateDir;                           // empty = Music/Shell/state (tests use another)
+    juce::String instanceId = juce::Uuid().toString();
+
+    void notifyShapes()    { listeners.call ([] (Listener& l) { l.shapesChanged(); }); }
+    void notifySelection() { listeners.call ([] (Listener& l) { l.selectionChanged(); }); }
+    void notifySequence()  { listeners.call ([] (Listener& l) { l.sequenceChanged(); }); }
+    void notifyBuffers()   { listeners.call ([] (Listener& l) { l.buffersChanged(); }); }
+    void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }
+    void notifySessions()  { listeners.call ([] (Listener& l) { l.sessionsChanged(); }); }
+    void notifySampling()  { listeners.call ([] (Listener& l) { l.samplingChanged(); }); }
+    void notifyToast (const juce::String& s) { listeners.call ([&s] (Listener& l) { l.toast (s); }); }
+
+    juce::AudioFormatManager formats;
+    BufferPool pool;
+
+private:
+    void timerCallback() override;
+    void pushSequence();
+    void ensureCapacities();
+    void resetShapes (bool randomPlaces);
+    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file);
+    bool bufferHasFile (int i) const;
+    std::unique_ptr<BufferData> readFile (const juce::File& f, juce::String& error) const;
+    bool writeWav (const BufferData& b, int len, const juce::File& f) const;
+    void applySettingsJson (const juce::var& settings);
+    void applyLook (const juce::var& settings);
+
+    ShellEngine& engine;
+    juce::AudioProcessorValueTreeState& apvts;
+    juce::ListenerList<Listener> listeners;
+    juce::Random rng;
+    bool restoringState = false;
+    int loadingJobs = 0;
+    int nextPeaksKey = 1;
+    std::array<uint32_t, NUM_SHAPES> shownVersions {};
+
+    juce::ThreadPool loader { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell loader") };
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE (Model)
+    JUCE_DECLARE_NON_COPYABLE (Model)
+};
+
+} // namespace shell

@@ -1,0 +1,257 @@
+// Shell — AudioProcessor. SPDX-License-Identifier: GPL-3.0-or-later
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+
+// An audio effect (docs/DESIGN.md §1): stereo in, stereo out. The input is what the sampler records; it is never
+// sent to the output (what you hear is the loops).
+AudioProcessor::BusesProperties ShellProcessor::makeBuses()
+{
+    return BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true)
+                            .withOutput ("Output", AudioChannelSet::stereo(), true);
+}
+
+ShellProcessor::ShellProcessor()
+    : AudioProcessor (makeBuses()),
+      apvts (*this, nullptr, "PARAMS", shell::createParameterLayout())
+{
+    pPlay = apvts.getRawParameterValue ("play");
+    pSampling = apvts.getRawParameterValue ("sampling");
+    pMaster = apvts.getRawParameterValue ("masterVolume");
+    pBpm = apvts.getRawParameterValue ("bpm");
+    pSync = apvts.getRawParameterValue ("syncToHost");
+    pPitchMin = apvts.getRawParameterValue ("pitchMin");
+    pPitchMax = apvts.getRawParameterValue ("pitchMax");
+    pPitchGrid = apvts.getRawParameterValue ("pitchGrid");
+    pScale = apvts.getRawParameterValue ("scale");
+    pPitchOn = apvts.getRawParameterValue ("pitchOn");
+    pEffectsOn = apvts.getRawParameterValue ("effectsOn");
+    writerThread.startThread();
+    if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
+        refreshStateCache();
+    else
+        triggerAsyncUpdate();
+    startTimer (1000);
+}
+
+ShellProcessor::~ShellProcessor()
+{
+    destructionLock = ixi::TimedMessageLock::ifNeeded();
+    stopTimer();
+    cancelPendingUpdate();
+    stopRecording();
+    writerThread.stopThread (2000);
+}
+
+void ShellProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    currentSampleRate = sampleRate;
+    inScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
+    outScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
+    engine.prepare (sampleRate);
+}
+
+bool ShellProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    const auto in = layouts.getMainInputChannelSet();
+    return (out == AudioChannelSet::stereo() || out == AudioChannelSet::mono())
+        && (in.isDisabled() || in == AudioChannelSet::stereo() || in == AudioChannelSet::mono());
+}
+
+void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+{
+    ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    midi.clear();
+    if (n > inScratch.getNumSamples()) { buffer.clear(); return; }   // bigger block than announced: no allocation here
+
+    // the input (kept apart: the output is written into the same buffer)
+    const int numIn = jlimit (0, 2, std::min (getTotalNumInputChannels(), buffer.getNumChannels()));
+    for (int ch = 0; ch < numIn; ++ch) inScratch.copyFrom (ch, 0, buffer, ch, 0, n);
+    model.numInputs.store (numIn, std::memory_order_relaxed);
+
+    auto ld = [] (std::atomic<float>* p) { return p->load (std::memory_order_relaxed); };
+    shell::Params p;
+    p.play = ld (pPlay) >= 0.5f;
+    p.sampling = ld (pSampling) >= 0.5f;
+    p.bpm = ld (pBpm);
+    p.syncToHost = ld (pSync) >= 0.5f;
+    p.masterDb = ld (pMaster);
+    p.pitchMin = ld (pPitchMin);
+    p.pitchMax = std::max (ld (pPitchMax), p.pitchMin + 1.0f);
+    p.pitchGrid = shell::pitchGridFromIndex ((int) std::lround (ld (pPitchGrid)));
+    p.scale = shell::clampScale ((int) std::lround (ld (pScale)));
+    p.pitchOn = ld (pPitchOn) >= 0.5f;
+    p.effectsOn = ld (pEffectsOn) >= 0.5f;
+    p.source = (shell::RecSource) jlimit (0, shell::kNumRecSources - 1, model.source.load (std::memory_order_relaxed));
+    p.thresholdDb = model.thresholdDb.load (std::memory_order_relaxed);
+    p.numInputs = numIn;
+
+    // the host's tempo, position and transport (Sync to host; the Standalone has no play head)
+    if (wrapperType != wrapperType_Standalone)
+        if (auto* ph = getPlayHead())
+            if (const auto pos = ph->getPosition())
+            {
+                const auto bpm = pos->getBpm();
+                auto ppq = pos->getPpqPosition();
+                // JUCE's LV2 wrapper gives the frame, not the beat (guide §6): while the song plays on, add the
+                // beats up block by block at each block's tempo; samples x tempo only after a start, seek or loop
+                if (! ppq.hasValue() && bpm.hasValue() && *bpm > 0)
+                    if (const auto t = pos->getTimeInSamples())
+                    {
+                        const bool on = pos->getIsPlaying();
+                        const double beats = on && lv2Playing && *t == lv2NextSample ? lv2Beats
+                                                                                     : (double) *t / currentSampleRate * *bpm / 60.0;
+                        ppq = beats;
+                        lv2Beats = beats + (on ? (double) n / currentSampleRate * *bpm / 60.0 : 0.0);
+                        lv2NextSample = *t + (on ? n : 0);
+                        lv2Playing = on;
+                    }
+                if (bpm.hasValue() && *bpm > 0 && ppq.hasValue())
+                {
+                    p.hostValid = true;
+                    p.hostBpm = *bpm;
+                    p.hostPpq = *ppq;
+                    p.hostPlaying = pos->getIsPlaying();
+                }
+            }
+
+    const float* inL = numIn > 0 ? inScratch.getReadPointer (0) : nullptr;
+    const float* inR = numIn > 1 ? inScratch.getReadPointer (1) : inL;
+    float* L = buffer.getWritePointer (0);
+    float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    if (R != nullptr) engine.process (inL, inR, L, R, n, p);
+    else
+    {
+        float* sL = outScratch.getWritePointer (0);
+        float* sR = outScratch.getWritePointer (1);
+        engine.process (inL, inR, sL, sR, n, p);
+        for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
+    }
+    for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, n);
+
+    if (recording.load (std::memory_order_relaxed))
+    {
+        const SpinLock::ScopedTryLockType lock (writerLock);
+        if (lock.isLocked() && threadedWriter != nullptr)
+        {
+            const float* chans[2] = { L, R != nullptr ? R : L };
+            if (threadedWriter->write (chans, n)) recordedSamples.fetch_add (n, std::memory_order_relaxed);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Rec WAV
+bool ShellProcessor::startRecording (File& fileOut, String& error)
+{
+    stopRecording();
+    auto dir = recordDir != File() ? recordDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell");
+    if (! dir.createDirectory()) { error = "Cannot create " + dir.getFullPathName(); return false; }
+    fileOut = dir.getChildFile ("shell_" + Time::getCurrentTime().formatted ("%Y_%m_%d_%H_%M_%S") + ".wav").getNonexistentSibling();
+    std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (fileOut);
+    if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + fileOut.getFullPathName(); return false; }
+    WavAudioFormat wav;
+    auto writer = wav.createWriterFor (stream, AudioFormatWriterOptions {}
+                                                   .withSampleRate (currentSampleRate)
+                                                   .withNumChannels (2)
+                                                   .withBitsPerSample (24));
+    if (writer == nullptr) { error = "Cannot create the WAV writer"; return false; }
+    auto tw = std::make_unique<AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, 65536);
+    {
+        const SpinLock::ScopedLockType lock (writerLock);
+        threadedWriter = std::move (tw);
+    }
+    recordedSamples = 0;
+    recording = true;
+    return true;
+}
+
+void ShellProcessor::stopRecording()
+{
+    recording = false;
+    std::unique_ptr<AudioFormatWriter::ThreadedWriter> old;
+    {
+        const SpinLock::ScopedLockType lock (writerLock);
+        old = std::move (threadedWriter);
+    }
+    old.reset();   // flushes and closes the file
+}
+
+double ShellProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }
+
+// ---------------------------------------------------------------- state (ixi-juce-guide §6, TimedMessageLock.h)
+void ShellProcessor::writeState (MemoryBlock& destData)
+{
+    ValueTree root ("SHELLSTATE");
+    root.setProperty ("version", 1, nullptr);
+    root.appendChild (apvts.copyState(), nullptr);
+    root.appendChild (model.toValueTree(), nullptr);
+    if (auto xml = root.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void ShellProcessor::readState (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr) return;
+    auto root = ValueTree::fromXml (*xml);
+    if (! root.hasType ("SHELLSTATE")) return;
+    auto params = root.getChildWithName (apvts.state.getType());
+    if (params.isValid()) apvts.replaceState (params);
+    auto m = root.getChildWithName ("MODEL");
+    if (m.isValid()) model.fromValueTree (m);
+}
+
+void ShellProcessor::refreshStateCache()
+{
+    MemoryBlock mb;
+    writeState (mb);
+    const ScopedLock sl (stateCacheLock);
+    stateCache = std::move (mb);
+}
+
+void ShellProcessor::getStateInformation (MemoryBlock& destData)
+{
+    const auto mm = ixi::TimedMessageLock::ifNeeded();
+    if (mm == nullptr || mm->isLocked())
+    {
+        {
+            const ScopedLock sl (stateCacheLock);
+            if (hasPendingState) { destData = pendingState; return; }
+        }
+        writeState (destData);
+        return;
+    }
+    const ScopedLock sl (stateCacheLock);
+    destData = hasPendingState ? pendingState : stateCache;
+}
+
+void ShellProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    const auto mm = ixi::TimedMessageLock::ifNeeded();
+    if (mm == nullptr || mm->isLocked())
+    {
+        { const ScopedLock sl (stateCacheLock); hasPendingState = false; pendingState.reset(); }
+        readState (data, sizeInBytes);
+        refreshStateCache();
+        return;
+    }
+    { const ScopedLock sl (stateCacheLock); pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
+    triggerAsyncUpdate();
+}
+
+void ShellProcessor::handleAsyncUpdate()
+{
+    MemoryBlock mb;
+    {
+        const ScopedLock sl (stateCacheLock);
+        if (hasPendingState) { mb = std::move (pendingState); pendingState.reset(); hasPendingState = false; }
+    }
+    if (mb.getSize() > 0) readState (mb.getData(), (int) mb.getSize());
+    refreshStateCache();
+}
+
+AudioProcessorEditor* ShellProcessor::createEditor() { return new ShellEditor (*this); }
+
+AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ShellProcessor(); }

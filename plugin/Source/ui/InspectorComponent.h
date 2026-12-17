@@ -1,0 +1,168 @@
+// Shell — right panel in cards: SHAPE, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <JuceHeader.h>
+#include "../Model.h"
+#include "../ixi/look/IxiUiKit.h"
+#include "../ixi/session/SessionRow.h"
+#include "../ixi/ui/RegionEditor.h"
+#include "QuadEditor.h"
+
+namespace shell
+{
+
+/** The shared look + a two-value slider (pitch range). */
+class ShellLookAndFeel : public ixi::ui::IxiLookAndFeel
+{
+public:
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
+};
+
+/** SAMPLING card meter: the chosen source (one bar if mono) with the Start at level (from Lauki). */
+class RecMeter : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void update (float peakL, float peakR, bool stereo, float thresholdDb, double dtSec);
+    void paint (juce::Graphics&) override;
+private:
+    struct Ch { float disp = -90, hold = -90; double holdUntil = 0; };
+    Ch chans[2];
+    bool stereo = true;
+    float threshold = -61;
+    juce::String lastKey;
+    float xOf (float db) const;
+};
+
+/** One of the eight shape buttons of the SHAPE card (the original's dock): the shape's thumbnail. */
+class ShapeButton : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    ShapeButton (Model& m, int i) : model (m), index (i)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTooltip (juce::String ("Shape ") + juce::String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + "): click to show it here (key "
+                    + juce::String (i + 1) + "). Right-click: its menu");
+    }
+    std::function<void (int)> onMenu;
+    void paint (juce::Graphics& g) override;
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu()) { model.show (index); if (onMenu) onMenu (index); return; }
+        if (e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown()) model.toggleSelected (index);
+        else model.selectOnly (index);
+    }
+private:
+    Model& model;
+    int index;
+};
+
+class InspectorContent : public juce::Component, private Model::Listener
+{
+public:
+    InspectorContent (Model&, juce::AudioProcessorValueTreeState&);
+    ~InspectorContent() override;
+    void tick();                       // ~15 Hz
+    void syncFromModel();
+    void syncParams();
+    int idealHeight() const { return contentHeight; }
+    std::function<void()> onToggleGuides, onSaveSession, onImportSession;
+    std::function<void (std::set<int>)> onImport;
+    std::function<void (int)> onShapeMenu;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+    // for the tests
+    ixi::SessionRow sessionRow { "Shell" };
+    QuadEditor quad;
+    ixi::ui::RegionSection region;
+
+private:
+    void shapesChanged() override { syncFromModel(); }
+    void selectionChanged() override { syncFromModel(); }
+    void buffersChanged() override { syncFromModel(); }
+    void settingsChanged() override { syncFromModel(); syncParams(); }
+    void sessionsChanged() override { rebuildSessions(); }
+    void samplingChanged() override { syncSampling(); }
+
+    void rebuildSessions();
+    void syncSampling();
+    void setParam (const char* id, float v) { model.setParam (id, v); }
+
+    Model& model;
+    juce::AudioProcessorValueTreeState& apvts;
+    bool updating = false;
+
+    using Btn = ixi::ui::StyledButton;
+    using Txt = ixi::ui::TextItem;
+    struct ToggleRow
+    {
+        Txt name { ixi::ui::sans (11.0f), ixi::ui::slate700 };
+        ixi::ui::SegmentedToggle seg;
+        explicit ToggleRow (juce::Colour c) : seg ("OFF", "ON", c) {}
+    };
+
+    // SHAPE
+    ixi::ui::Heading shapeHead { "Shape" };
+    ixi::ui::Badge shapeBadge;
+    std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
+    Txt values { ixi::ui::mono (9.5f), ixi::ui::slate700 }, values2 { ixi::ui::mono (9.5f), ixi::ui::slate700 };
+    Btn muteBtn { "Mute", Btn::normal(), 11.0f }, reverseBtn { "Reverse", Btn::normal(), 11.0f }, lockBtn { "Lock", Btn::normal(), 11.0f };
+    Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f },
+        resetBtn { "Reset", Btn::normal(), 11.0f }, randomBtn { "Random", Btn::normal(), 11.0f };
+    Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
+    int shownRegionShape = -1;
+
+    // SAMPLING
+    ixi::ui::Heading samplingHead { "Sampling" };
+    ixi::ui::Badge recBadge;
+    RecMeter recMeter;
+    Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    juce::ComboBox recSourceBox;
+    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    Btn recBtn { {}, Btn::danger(), 12.0f };
+    ixi::ui::ConfirmButton clearBtn { "Clear all buffers", Btn::danger(), 11.0f };
+    Txt recHelp { ixi::ui::sans (10.0f), ixi::ui::muted };
+    double lastRecTick = 0;
+    bool recBlink = false;
+
+    // SETTINGS & SESSIONS
+    ixi::ui::Heading settingsHead { "Settings & Sessions" };
+    Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
+    juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
+    Txt gridLbl;
+    juce::ComboBox gridBox, scaleBox;
+    Txt bgLbl;
+    Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
+    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) };
+
+    std::vector<juce::Rectangle<int>> cards;
+    std::vector<std::pair<int, int>> separators;   // card index, y
+    int contentHeight = 900;
+};
+
+class InspectorComponent : public juce::Component
+{
+public:
+    InspectorComponent (Model& m, juce::AudioProcessorValueTreeState& a) : content (m, a)
+    {
+        viewport.setViewedComponent (&content, false);
+        viewport.setScrollBarsShown (true, false);
+        viewport.setScrollBarThickness (8);
+        addAndMakeVisible (viewport);
+    }
+    void paint (juce::Graphics& g) override { g.fillAll (ixi::ui::panel); }
+    void resized() override
+    {
+        viewport.setBounds (getLocalBounds());
+        content.setSize (getWidth() - (getHeight() < content.idealHeight() ? 8 : 0), content.idealHeight());
+    }
+    InspectorContent content;
+private:
+    juce::Viewport viewport;
+};
+
+} // namespace shell

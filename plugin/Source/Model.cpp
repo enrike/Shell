@@ -1,0 +1,1101 @@
+// Shell — model. SPDX-License-Identifier: GPL-3.0-or-later
+#include "Model.h"
+
+#include <cmath>
+
+namespace shell
+{
+
+using namespace juce;
+
+static constexpr auto relaxed = std::memory_order_relaxed;
+static const char* SESSION_APP_ID = "Shell";
+static constexpr int SESSION_VERSION = 1;
+static const String DOT = String::fromUTF8 (" \xc2\xb7 ");
+
+// ================================================================ parameters
+AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+{
+    AudioProcessorValueTreeState::ParameterLayout layout;
+    for (const auto& d : PARAMS)
+    {
+        const ParameterID pid { d.id, 1 };
+        switch (d.kind)
+        {
+            case ParamDef::Float:
+            {
+                const bool isDb = String (d.unit) == "dB";
+                layout.add (std::make_unique<AudioParameterFloat> (pid, d.name, NormalisableRange<float> (d.min, d.max, d.step), d.def,
+                    AudioParameterFloatAttributes().withLabel (d.unit)
+                        .withStringFromValueFunction ([isDb] (float v, int) { return isDb && v <= MIN_DB ? String ("-inf") : String (v, 1); })));
+                break;
+            }
+            case ParamDef::Int:
+                layout.add (std::make_unique<AudioParameterInt> (pid, d.name, (int) d.min, (int) d.max, (int) d.def,
+                                                                 AudioParameterIntAttributes().withLabel (d.unit)));
+                break;
+            case ParamDef::Bool:
+                layout.add (std::make_unique<AudioParameterBool> (pid, d.name, d.def > 0.5f));
+                break;
+            case ParamDef::Choice:
+                layout.add (std::make_unique<AudioParameterChoice> (pid, d.name, choiceNames (d.id), (int) d.def));
+                break;
+        }
+    }
+    return layout;
+}
+
+StringArray choiceNames (const char* paramId)
+{
+    StringArray names;
+    if (String (paramId) == "pitchGrid") for (auto* n : kPitchGridNames) names.add (n);
+    if (String (paramId) == "scale")     for (const auto& sc : kScales) names.add (sc.name);
+    return names;
+}
+
+// ================================================================ formats
+String formatDb (float db)
+{
+    if (db <= MIN_DB) return String::fromUTF8 ("-\xe2\x88\x9e dB");
+    return (db > 0.05f ? "+" : "") + String (db, 1) + " dB";
+}
+
+String formatPitch (double st)
+{
+    const int cents = (int) std::lround (st * 100.0);
+    return (st > 0.005 ? "+" : "") + String (st, 2) + " st (" + (cents > 0 ? "+" : "") + String (cents) + " ct)";
+}
+
+String formatSeconds (double s) { return String (s, 2) + " s"; }
+
+static String colourToHex (Colour c) { return "#" + c.toDisplayString (false).toLowerCase(); }
+static Colour hexToColour (const String& s, Colour fallback)
+{
+    auto t = s.trim().toLowerCase();
+    if (t.startsWithChar ('#')) t = t.substring (1);
+    if (t.length() != 6 || ! t.containsOnly ("0123456789abcdef")) return fallback;
+    return Colour::fromString ("ff" + t);
+}
+
+static double num (const var& v, double lo, double hi, double fallback)
+{
+    if (! (v.isDouble() || v.isInt() || v.isInt64() || v.isBool())) return fallback;
+    const double n = (double) v;
+    return std::isfinite (n) ? jlimit (lo, hi, n) : fallback;
+}
+
+static var pathToVar (const PathData& p)
+{
+    if (! p.valid()) return {};
+    auto o = std::make_unique<DynamicObject>();
+    Array<var> t, x, y;
+    for (size_t i = 0; i < p.t.size(); ++i)
+    {
+        t.add (std::round (p.t[i] * 1000.0) / 1000.0);
+        x.add (std::round (p.x[i] * 10000.0) / 10000.0);
+        y.add (std::round (p.y[i] * 10000.0) / 10000.0);
+    }
+    o->setProperty ("t", t);
+    o->setProperty ("x", x);
+    o->setProperty ("y", y);
+    o->setProperty ("duration", std::round (p.duration * 1000.0) / 1000.0);
+    return var (o.release());
+}
+
+static PathData varToPath (const var& v, double lo, double hi)
+{
+    PathData p;
+    const auto* t = v["t"].getArray();
+    const auto* x = v["x"].getArray();
+    const auto* y = v["y"].getArray();
+    if (t == nullptr || x == nullptr || y == nullptr || t->size() != x->size() || t->size() != y->size() || t->isEmpty()) return {};
+    float last = -1;
+    for (int i = 0; i < t->size(); ++i)
+    {
+        const float ti = (float) num ((*t)[i], 0, 3600, -1);
+        if (ti < last) return {};   // times must not go back
+        last = ti;
+        p.t.push_back (ti);
+        p.x.push_back ((float) num ((*x)[i], lo, hi, 0));
+        p.y.push_back ((float) num ((*y)[i], lo, hi, 0));
+    }
+    p.duration = num (v["duration"], 0, 3600, 0);
+    if (p.duration <= p.t.back()) p.duration = p.t.back() + 1.0 / 30.0;
+    return p;
+}
+
+// ================================================================ Model
+Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engine (e), apvts (a)
+{
+    formats.registerBasicFormats();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        shapes[(size_t) i].index = i;
+        beats[(size_t) i] = DEFAULT_BEATS;
+        slotOn[(size_t) i] = true;
+    }
+    resetShapes (true);
+    pushSequence();
+    store.snapshot = [this] { return toSessionJson(); };
+    store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
+    store.looksValid = [] (const var& v) { return v["shapes"].isArray(); };
+    startTimerHz (15);
+}
+
+Model::~Model()
+{
+    stopTimer();
+    loader.removeAllJobs (true, 10000);
+}
+
+void Model::resetShapes (bool random)
+{
+    for (auto& s : shapes)
+    {
+        const int i = s.index;
+        // the original's start: random places (kept below the sequence bar), square quads
+        s.x = random ? 0.06f + 0.88f * rng.nextFloat() : 0.1f + 0.8f * (float) i / (NUM_SHAPES - 1);
+        s.y = random ? 0.08f + 0.6f * rng.nextFloat() : 0.4f;
+        s.quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        s.mute = s.reverse = s.lock = false;
+        s.regionStart = 0;
+        s.regionEnd = 1;
+        s.movePath = {};
+        for (auto& p : s.vertexPaths) p = {};
+        pool.setMovePath (i, nullptr);
+        for (int k = 0; k < 4; ++k) pool.setVertexPath (i, k, nullptr);
+        pushShape (i);
+    }
+}
+
+// ---------------------------------------------------------------- parameters
+float Model::param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
+
+void Model::setParam (const char* id, float value)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (value));
+        p->endChangeGesture();
+    }
+}
+
+Params Model::engineParams() const
+{
+    Params p;
+    p.play = flag ("play");
+    p.sampling = flag ("sampling");
+    p.bpm = param ("bpm");
+    p.syncToHost = flag ("syncToHost");
+    p.masterDb = param ("masterVolume");
+    p.pitchMin = param ("pitchMin");
+    p.pitchMax = std::max (param ("pitchMax"), p.pitchMin + 1.0f);
+    p.pitchGrid = pitchGridFromIndex ((int) std::lround (param ("pitchGrid")));
+    p.scale = clampScale ((int) std::lround (param ("scale")));
+    p.pitchOn = flag ("pitchOn");
+    p.effectsOn = flag ("effectsOn");
+    p.source = recSource();
+    p.thresholdDb = recThresholdDb();
+    p.numInputs = numInputs.load();
+    return p;
+}
+
+double Model::pitchOf (float x) const { return ShellEngine::pitchFor (x, engineParams()); }
+
+float Model::snapX (float x, int centsStep) const
+{
+    const auto p = engineParams();
+    if (! p.pitchOn || p.pitchGrid == PitchGrid::Off) return x;
+    const double lo = p.pitchMin, hi = p.pitchMax, st = lo + x * (hi - lo);
+    double snapped = st;
+    if (p.pitchGrid == PitchGrid::Cents) snapped = std::round (st * 100.0 / centsStep) * centsStep / 100.0;
+    else snapped = quantisePitch (p.pitchGrid, p.scale, st, lo, hi);
+    return (float) jlimit (0.0, 1.0, (snapped - lo) / (hi - lo));
+}
+
+float Model::bpmNow() const
+{
+    return engine.status.synced.load() != 0 ? engine.status.bpm.load() : param ("bpm");
+}
+
+// ---------------------------------------------------------------- shapes
+Point<float> Model::positionOf (int i) const
+{
+    const auto& s = shapes[(size_t) i];
+    if (! s.moving()) return { s.x, s.y };
+    return { engine.status.x[(size_t) i].load (relaxed), engine.status.y[(size_t) i].load (relaxed) };
+}
+
+std::array<float, 8> Model::quadOf (int i) const
+{
+    const auto& s = shapes[(size_t) i];
+    if (! s.vertexMoving()) return s.quad;
+    std::array<float, 8> q = s.quad;
+    for (int k = 0; k < 4; ++k)
+        if (s.vertexPaths[(size_t) k].valid())
+        {
+            q[(size_t) (2 * k)] = engine.status.quad[(size_t) i][(size_t) (2 * k)].load (relaxed);
+            q[(size_t) (2 * k + 1)] = engine.status.quad[(size_t) i][(size_t) (2 * k + 1)].load (relaxed);
+        }
+    return q;
+}
+
+void Model::pushShape (int i)
+{
+    const auto& s = shapes[(size_t) i];
+    auto& t = engine.shapes;
+    const auto n = (size_t) i;
+    t.x[n].store (s.x, relaxed);
+    t.y[n].store (s.y, relaxed);
+    for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
+    t.mute[n].store (s.mute ? 1 : 0, relaxed);
+    t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
+    t.locked[n].store (s.lock ? 1 : 0, relaxed);
+    t.regionStart[n].store (s.regionStart, relaxed);
+    t.regionEnd[n].store (s.regionEnd, relaxed);
+}
+
+void Model::pushSequence()
+{
+    for (size_t n = 0; n < (size_t) NUM_SHAPES; ++n)
+    {
+        engine.shapes.beats[n].store (beats[n], relaxed);
+        engine.shapes.slotOn[n].store (slotOn[n] ? 1 : 0, relaxed);
+    }
+}
+
+void Model::selectOnly (int i)
+{
+    if (i < 0 || i >= NUM_SHAPES) return;
+    selected = { i };
+    shown = i;
+    notifySelection();
+}
+
+void Model::toggleSelected (int i)
+{
+    if (i < 0 || i >= NUM_SHAPES) return;
+    if (selected.count (i)) selected.erase (i);
+    else { selected.insert (i); shown = i; }
+    notifySelection();
+}
+
+void Model::setSelection (std::set<int> indices)
+{
+    if (indices == selected) return;
+    selected = std::move (indices);
+    if (selected.size() == 1) shown = *selected.begin();
+    notifySelection();
+}
+
+void Model::selectAll()
+{
+    std::set<int> all;
+    for (int i = 0; i < NUM_SHAPES; ++i) all.insert (i);
+    setSelection (all);   // sets, not toggles (fixes ORIGINAL.md §6.15)
+}
+
+void Model::clearSelection() { setSelection ({}); }
+
+void Model::show (int i)
+{
+    if (i < 0 || i >= NUM_SHAPES || i == shown) return;
+    shown = i;
+    notifySelection();
+}
+
+void Model::moveShapes (const std::vector<std::pair<int, Point<float>>>& positions)
+{
+    for (auto& [i, p] : positions)
+    {
+        auto* s = getShape (i);
+        if (s == nullptr) continue;
+        s->x = jlimit (0.0f, 1.0f, p.x);
+        s->y = jlimit (0.0f, 1.0f, p.y);
+        pushShape (i);
+    }
+    notifyShapes();
+}
+
+void Model::nudgeSelected (float dx, float dy)
+{
+    if (selected.empty()) return;
+    // the group moves together and stops at the edges (fixes ORIGINAL.md §6.14)
+    for (int i : selected)
+    {
+        if (shapes[(size_t) i].moving()) stopMovement (i);
+        const auto p = positionOf (i);
+        dx = jlimit (-p.x, 1.0f - p.x, dx);
+        dy = jlimit (-p.y, 1.0f - p.y, dy);
+    }
+    std::vector<std::pair<int, Point<float>>> pos;
+    for (int i : selected) pos.push_back ({ i, positionOf (i) + Point<float> (dx, dy) });
+    moveShapes (pos);
+}
+
+void Model::setQuad (int i, const std::array<float, 8>& q)
+{
+    if (auto* s = getShape (i)) { s->quad = q; pushShape (i); notifyShapes(); }
+}
+
+void Model::resetQuad (int i)
+{
+    if (auto* s = getShape (i))
+    {
+        stopVertexPaths (i);
+        s->stoppedVertexPaths = {};
+        s->quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        pushShape (i);
+        notifyShapes();
+    }
+}
+
+void Model::resetVertex (int i, int k)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || k < 0 || k >= 4) return;
+    stopVertexPath (i, k);
+    s->stoppedVertexPaths[(size_t) k] = {};
+    static const float corner[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+    s->quad[(size_t) (2 * k)] = corner[2 * k];
+    s->quad[(size_t) (2 * k + 1)] = corner[2 * k + 1];
+    pushShape (i);
+    notifyShapes();
+}
+
+void Model::randomQuad (int i)
+{
+    auto* s = getShape (i);
+    if (s == nullptr) return;
+    stopVertexPaths (i);
+    // four random vertices, each inside its own quarter of the square (the original: 1..200 anywhere, which
+    // crosses the quad; in its quarter each vertex keeps a clear effect)
+    static const float cx[4] = { 0, 1, 1, 0 }, cy[4] = { 0, 0, 1, 1 };
+    for (int k = 0; k < 4; ++k)
+    {
+        const float h = EDIT_SIZE * 0.5f;
+        s->quad[(size_t) (2 * k)] = cx[k] * h + rng.nextFloat() * h;
+        s->quad[(size_t) (2 * k + 1)] = cy[k] * h + rng.nextFloat() * h;
+    }
+    pushShape (i);
+    notifyShapes();
+}
+
+void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute = on; pushShape (i); notifyShapes(); } }
+void Model::setReverse (int i, bool on) { if (auto* s = getShape (i)) { s->reverse = on; pushShape (i); notifyShapes(); } }
+void Model::setLock (int i, bool on)    { if (auto* s = getShape (i)) { s->lock = on; pushShape (i); notifyShapes(); } }
+
+void Model::setRegion (int i, float start, float end)
+{
+    if (auto* s = getShape (i))
+    {
+        s->regionStart = jlimit (0.0f, 1.0f, std::min (start, end));
+        s->regionEnd = jlimit (0.0f, 1.0f, std::max (start, end));
+        pushShape (i);
+        notifyShapes();
+    }
+}
+
+void Model::snapToPitch0 (int i)
+{
+    auto* s = getShape (i);
+    if (s == nullptr) return;
+    if (s->moving()) stopMovement (i);
+    s->x = ShellEngine::xForPitch (0.0, engineParams());
+    pushShape (i);
+    notifyShapes();
+}
+
+void Model::randomPlaces()
+{
+    for (auto& s : shapes)
+    {
+        if (s.moving()) stopMovement (s.index);
+        s.x = 0.06f + 0.88f * rng.nextFloat();
+        s.y = 0.08f + 0.6f * rng.nextFloat();
+        pushShape (s.index);
+    }
+    notifyShapes();
+}
+
+void Model::setMovePath (int i, PathData p)
+{
+    auto* s = getShape (i);
+    if (s == nullptr) return;
+    if (! p.valid()) { stopMovement (i); return; }
+    s->x = p.x.front();
+    s->y = p.y.front();
+    pushShape (i);
+    s->movePath = p;
+    pool.setMovePath (i, std::make_unique<PathData> (std::move (p)));
+    notifyShapes();
+}
+
+void Model::stopMovement (int i)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || ! s->moving()) return;
+    const auto now = positionOf (i);
+    s->movePath = {};
+    pool.setMovePath (i, nullptr);
+    s->x = now.x;
+    s->y = now.y;
+    pushShape (i);
+    notifyShapes();
+}
+
+void Model::setVertexPath (int i, int k, PathData p)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || k < 0 || k >= 4) return;
+    if (! p.valid()) { stopVertexPath (i, k); return; }
+    s->quad[(size_t) (2 * k)] = p.x.front();
+    s->quad[(size_t) (2 * k + 1)] = p.y.front();
+    pushShape (i);
+    s->vertexPaths[(size_t) k] = p;
+    pool.setVertexPath (i, k, std::make_unique<PathData> (std::move (p)));
+    notifyShapes();
+}
+
+void Model::stopVertexPath (int i, int k)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || k < 0 || k >= 4 || ! s->vertexPaths[(size_t) k].valid()) return;
+    const auto q = quadOf (i);
+    s->stoppedVertexPaths[(size_t) k] = s->vertexPaths[(size_t) k];
+    s->vertexPaths[(size_t) k] = {};
+    pool.setVertexPath (i, k, nullptr);
+    s->quad[(size_t) (2 * k)] = q[(size_t) (2 * k)];
+    s->quad[(size_t) (2 * k + 1)] = q[(size_t) (2 * k + 1)];
+    pushShape (i);
+    notifyShapes();
+}
+
+void Model::stopVertexPaths (int i) { for (int k = 0; k < 4; ++k) stopVertexPath (i, k); }
+
+void Model::startVertexPath (int i, int k)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || k < 0 || k >= 4 || ! s->stoppedVertexPaths[(size_t) k].valid()) return;
+    setVertexPath (i, k, s->stoppedVertexPaths[(size_t) k]);
+}
+
+void Model::stopAllPaths()
+{
+    for (int i = 0; i < NUM_SHAPES; ++i) { stopMovement (i); stopVertexPaths (i); }
+}
+
+// ---------------------------------------------------------------- sequence
+void Model::setBeats (int slot, int b)
+{
+    if (slot < 0 || slot >= NUM_SHAPES) return;
+    b = jlimit (MIN_BEATS, MAX_BEATS, b);
+    if (beats[(size_t) slot] == b) return;
+    beats[(size_t) slot] = b;
+    pushSequence();
+    ensureCapacities();
+    notifySequence();
+}
+
+void Model::setSlotOn (int slot, bool on)
+{
+    if (slot < 0 || slot >= NUM_SHAPES) return;
+    slotOn[(size_t) slot] = on;
+    pushSequence();
+    ensureCapacities();
+    notifySequence();
+}
+
+// ---------------------------------------------------------------- play and sampling
+bool Model::isPlaying() const
+{
+    if (engine.status.synced.load() != 0) return engine.status.playing.load() != 0;
+    return flag ("play");
+}
+
+void Model::setPlaying (bool on)
+{
+    setParam ("play", on ? 1.0f : 0.0f);
+    if (! on && isSampling()) setParam ("sampling", 0.0f);
+    notifySampling();
+}
+
+void Model::setSampling (bool on)
+{
+    if (on)
+    {
+        const auto src = recSource();
+        if (src != RecSource::Output && numInputs.load() == 0)
+            notifyToast (String ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give Shell an input in the host)")
+                         + (src == RecSource::InputPlusOutput ? ": sampling the Shell output only." : ", or sample the Shell output."));
+        if (! flag ("play") && engine.status.synced.load() == 0) setParam ("play", 1.0f);
+    }
+    setParam ("sampling", on ? 1.0f : 0.0f);
+    ensureCapacities();
+    notifySampling();
+}
+
+void Model::setRecSource (RecSource s)
+{
+    source = jlimit (0, kNumRecSources - 1, (int) s);
+    notifySampling();
+}
+
+void Model::setRecThresholdDb (float db)
+{
+    thresholdDb = jlimit (kRecThresholdOff, 0.0f, db);
+    notifySampling();
+}
+
+void Model::takePeaks (float& l, float& r)
+{
+    l = engine.status.peakL.exchange (0.0f);
+    r = engine.status.peakR.exchange (0.0f);
+}
+
+void Model::takeInputPeaks (float& l, float& r)
+{
+    l = engine.status.inPeakL.exchange (0.0f);
+    r = engine.status.inPeakR.exchange (0.0f);
+}
+
+double Model::bufferSeconds (int i) const
+{
+    const auto* b = pool.bufferOf (i);
+    if (b == nullptr || b->sr <= 0) return 0;
+    return (double) b->len.load() / b->sr;
+}
+
+const std::vector<float>& Model::peaksOf (int i)
+{
+    auto& in = info[(size_t) i];
+    const auto* b = pool.bufferOf (i);
+    const uint32_t v = b != nullptr ? b->version.load() : 0;
+    const bool recording = recSlot() == i;
+    if (b != in.peaksPtr || v != in.peaksVersion || recording)
+    {
+        in.peaksPtr = b;
+        in.peaksVersion = v;
+        in.peaksKey = nextPeaksKey++;
+        in.peaks.clear();
+        const int len = b != nullptr ? b->len.load() : 0;
+        if (len > 0)
+        {
+            in.peaks.assign (NUM_PEAKS, 0.0f);
+            for (int k = 0; k < NUM_PEAKS; ++k)
+            {
+                const int a = (int) ((int64) k * len / NUM_PEAKS), e = std::max (a + 1, (int) ((int64) (k + 1) * len / NUM_PEAKS));
+                float m = 0;
+                for (int j = a; j < e && j < b->capacity; j += std::max (1, (e - a) / 64))
+                    m = std::max (m, std::max (std::abs (b->L[(size_t) j]), std::abs (b->R[(size_t) j])));
+                in.peaks[(size_t) k] = std::min (1.0f, m);
+            }
+        }
+    }
+    return in.peaks;
+}
+
+// ---------------------------------------------------------------- timer: buffers
+void Model::ensureCapacities()
+{
+    const double sr = engine.sampleRate();
+    const double bpmA = param ("bpm"), bpmB = engine.status.bpm.load();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        if (shapes[(size_t) i].lock || ! slotOn[(size_t) i]) continue;
+        const int b = beats[(size_t) i];
+        int need = ShellEngine::slotSamples (b, bpmA, sr);
+        if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (b, bpmB, sr));
+        pool.ensureCapacity (i, need, sr);
+    }
+}
+
+void Model::timerCallback()
+{
+    pool.collect();
+    ensureCapacities();
+    // a recording that has finished: the buffer is now "recorded" (its file, if any, no longer matches)
+    bool changed = false;
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        const auto* b = pool.bufferOf (i);
+        const uint32_t v = b != nullptr ? b->version.load() : 0;
+        if (v != shownVersions[(size_t) i])
+        {
+            shownVersions[(size_t) i] = v;
+            auto& in = info[(size_t) i];
+            if (b != nullptr && (b != in.ptr || v != in.version) && ! b->imported.load() && ! b->fromState.load())
+                in.name = "recorded";
+            changed = true;
+        }
+    }
+    if (changed) notifyBuffers();
+}
+
+// ---------------------------------------------------------------- buffers
+std::unique_ptr<BufferData> Model::readFile (const File& f, String& error) const
+{
+    std::unique_ptr<AudioFormatReader> reader (const_cast<AudioFormatManager&> (formats).createReaderFor (f));
+    if (reader == nullptr) { error = "cannot read " + f.getFileName(); return nullptr; }
+    const double sr = reader->sampleRate > 0 ? reader->sampleRate : 44100.0;
+    const int64 maxLen = (int64) (MAX_IMPORT_S * sr);
+    const int len = (int) jlimit ((int64) 0, maxLen, reader->lengthInSamples);
+    if (len <= 0) { error = f.getFileName() + " is empty"; return nullptr; }
+    if (reader->lengthInSamples > maxLen) error = f.getFileName() + " cut to " + String ((int) MAX_IMPORT_S) + " s";
+    auto b = std::make_unique<BufferData> (len, sr);
+    AudioBuffer<float> tmp (2, len);
+    tmp.clear();
+    reader->read (&tmp, 0, len, 0, true, true);
+    if (reader->numChannels == 1) tmp.copyFrom (1, 0, tmp, 0, 0, len);
+    std::copy (tmp.getReadPointer (0), tmp.getReadPointer (0) + len, b->L.begin());
+    std::copy (tmp.getReadPointer (1), tmp.getReadPointer (1) + len, b->R.begin());
+    b->len = len;
+    return b;
+}
+
+bool Model::writeWav (const BufferData& b, int len, const File& f) const
+{
+    if (len <= 0) return false;
+    auto tmp = f.getSiblingFile (f.getFileName() + ".part");
+    {
+        std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (tmp);
+        if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) return false;
+        static_cast<FileOutputStream*> (stream.get())->setPosition (0);
+        static_cast<FileOutputStream*> (stream.get())->truncate();
+        WavAudioFormat wav;
+        auto writer = wav.createWriterFor (stream, AudioFormatWriterOptions {}
+                                                       .withSampleRate (b.sr)
+                                                       .withNumChannels (2)
+                                                       .withBitsPerSample (32)
+                                                       .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
+        if (writer == nullptr) return false;
+        const float* chans[2] = { b.L.data(), b.R.data() };
+        if (! writer->writeFromFloatArrays (chans, 2, len)) return false;
+    }
+    return tmp.moveFileTo (f);
+}
+
+void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& name, const File& file)
+{
+    auto& in = info[(size_t) i];
+    in.name = name;
+    in.file = file;
+    in.ptr = b.get();
+    in.version = b->version.load();
+    pool.publish (i, std::move (b));
+    ensureCapacities();
+}
+
+bool Model::bufferHasFile (int i) const
+{
+    const auto* b = pool.bufferOf (i);
+    const auto& in = info[(size_t) i];
+    return b != nullptr && b->len.load() > 0 && in.file != File() && in.ptr == b && b->version.load() == in.version
+        && in.file.existsAsFile();
+}
+
+void Model::importInto (std::set<int> targets, const File& file)
+{
+    if (targets.empty()) targets = { shown };
+    ++loadingJobs;
+    WeakReference<Model> weak (this);
+    loader.addJob ([weak, targets, file, this]
+    {
+        String error;
+        std::shared_ptr<BufferData> data (readFile (file, error).release());
+        MessageManager::callAsync ([weak, targets, file, data, error]
+        {
+            auto* m = weak.get();
+            if (m == nullptr) return;
+            --m->loadingJobs;
+            if (data == nullptr) { m->notifyToast ("Could not import: " + error + "."); return; }
+            const bool cut = error.isNotEmpty();
+            for (int i : targets)
+            {
+                auto b = std::make_unique<BufferData> (data->capacity, data->sr);
+                b->L = data->L;
+                b->R = data->R;
+                b->len = data->len.load();
+                b->imported = true;
+                m->publishBuffer (i, std::move (b), file.getFileName(), cut ? File() : file);
+            }
+            m->notifyBuffers();
+            String who;
+            for (int i : targets) who << (who.isEmpty() ? "" : ", ") << SHAPE_COLOUR_NAMES[i];
+            m->notifyToast ("Imported \"" + file.getFileName() + "\" (" + String ((double) data->len.load() / data->sr, 2) + " s) into "
+                            + (targets.size() == 1 ? "shape " : "shapes ") + who + (cut ? DOT + error : String()) + ".");
+        });
+    });
+}
+
+void Model::copySound (int from, int to)
+{
+    const auto* src = pool.bufferOf (from);
+    if (from == to || to < 0 || to >= NUM_SHAPES) return;
+    if (src == nullptr || src->len.load() <= 0) { notifyToast ("Nothing to copy: that shape's buffer is empty."); return; }
+    const int len = src->len.load();
+    auto b = std::make_unique<BufferData> (len, src->sr);
+    std::copy (src->L.begin(), src->L.begin() + len, b->L.begin());
+    std::copy (src->R.begin(), src->R.begin() + len, b->R.begin());
+    b->len = len;
+    const File f = bufferHasFile (from) ? info[(size_t) from].file : File();
+    publishBuffer (to, std::move (b), info[(size_t) from].name.isNotEmpty() ? info[(size_t) from].name : String ("copy"), f);
+    notifyBuffers();
+    notifyToast (String ("Copied the sound of shape ") + SHAPE_COLOUR_NAMES[from] + " to shape " + SHAPE_COLOUR_NAMES[to] + ".");
+}
+
+void Model::clearAllBuffers()
+{
+    for (int i = 0; i < NUM_SHAPES; ++i) publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+    notifyBuffers();
+    notifyToast ("Cleared all buffers.");
+}
+
+// ---------------------------------------------------------------- sessions
+var Model::toSessionJson (const File& bufferDir, const String& prefix, bool backgroundWrite)
+{
+    auto r4 = [] (double v) { return std::round (v * 10000.0) / 10000.0; };
+    auto root = std::make_unique<DynamicObject>();
+    root->setProperty ("app", SESSION_APP_ID);
+    root->setProperty ("version", SESSION_VERSION);
+    root->setProperty ("savedAt", Time::getCurrentTime().toISO8601 (true));
+
+    auto settings = std::make_unique<DynamicObject>();
+    settings->setProperty ("masterVolumeDb", std::round (param ("masterVolume") * 10.0f) / 10.0f);
+    settings->setProperty ("bpm", std::round (param ("bpm")));
+    settings->setProperty ("syncToHost", flag ("syncToHost"));
+    settings->setProperty ("pitchMin", (int) std::lround (param ("pitchMin")));
+    settings->setProperty ("pitchMax", (int) std::lround (param ("pitchMax")));
+    settings->setProperty ("pitchGrid", kPitchGridIds[(int) pitchGridFromIndex ((int) std::lround (param ("pitchGrid")))]);
+    settings->setProperty ("scale", kScales[clampScale ((int) std::lround (param ("scale")))].id);
+    settings->setProperty ("pitchOn", flag ("pitchOn"));
+    settings->setProperty ("effectsOn", flag ("effectsOn"));
+    settings->setProperty ("backgroundColor", colourToHex (background));
+    settings->setProperty ("guides", guidesVisible);
+    root->setProperty ("settings", var (settings.release()));
+
+    Array<var> arr, seq, sel;
+    for (auto& s : shapes)
+    {
+        const int i = s.index;
+        auto o = std::make_unique<DynamicObject>();
+        const auto pos = positionOf (i);
+        o->setProperty ("x", r4 (s.moving() ? s.x : pos.x));
+        o->setProperty ("y", r4 (s.moving() ? s.y : pos.y));
+        Array<var> q;
+        for (float v : s.quad) q.add (std::round (v * 100.0) / 100.0);
+        o->setProperty ("quad", q);
+        o->setProperty ("mute", s.mute);
+        o->setProperty ("reverse", s.reverse);
+        o->setProperty ("lock", s.lock);
+        o->setProperty ("regionStart", r4 (s.regionStart));
+        o->setProperty ("regionEnd", r4 (s.regionEnd));
+        o->setProperty ("path", pathToVar (s.movePath));
+        Array<var> vp;
+        for (auto& p : s.vertexPaths) vp.add (pathToVar (p));
+        o->setProperty ("vertexPaths", vp);
+
+        // the buffer: a file with exactly its content, written next to the session if there is none
+        var buf;
+        auto* b = pool.bufferOf (i);
+        auto& in = info[(size_t) i];
+        const int len = b != nullptr ? b->len.load() : 0;
+        if (len > 0)
+        {
+            File f = bufferHasFile (i) ? in.file : File();
+            const bool recordingNow = b != nullptr && (b->version.load() & 1u) != 0;
+            if (f == File() && bufferDir != File() && ! recordingNow)
+            {
+                bufferDir.createDirectory();
+                f = bufferDir.getChildFile (prefix + "buffer" + String (i + 1) + ".wav");
+                if (backgroundWrite)
+                {
+                    auto copy = std::make_shared<BufferData> (len, b->sr);
+                    std::copy (b->L.begin(), b->L.begin() + len, copy->L.begin());
+                    std::copy (b->R.begin(), b->R.begin() + len, copy->R.begin());
+                    loader.addJob ([this, copy, len, f] { writeWav (*copy, len, f); });
+                }
+                else if (! writeWav (*b, len, f)) f = File();
+                if (f != File()) { in.file = f; in.ptr = b; in.version = b->version.load(); }
+            }
+            if (f == File() && recordingNow && in.file.existsAsFile()) f = in.file;   // the last version written
+            auto bo = std::make_unique<DynamicObject>();
+            bo->setProperty ("path", f.getFullPathName());
+            bo->setProperty ("name", f != File() ? f.getFileName() : in.name);
+            buf = var (bo.release());
+        }
+        o->setProperty ("buffer", buf);
+        arr.add (var (o.release()));
+
+        auto so = std::make_unique<DynamicObject>();
+        so->setProperty ("beats", beats[(size_t) i]);
+        so->setProperty ("on", slotOn[(size_t) i]);
+        seq.add (var (so.release()));
+    }
+    for (int i : selected) sel.add (i);
+    root->setProperty ("shapes", arr);
+    root->setProperty ("sequence", seq);
+    root->setProperty ("selected", sel);
+    root->setProperty ("shown", shown);
+    return var (root.release());
+}
+
+void Model::applyLook (const var& g)
+{
+    background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
+    guidesVisible = (bool) g["guides"];
+}
+
+void Model::applySettingsJson (const var& g)
+{
+    setParam ("masterVolume", (float) num (g["masterVolumeDb"], MIN_DB, MAX_DB, 0));
+    setParam ("bpm", (float) num (g["bpm"], MIN_BPM, MAX_BPM, DEFAULT_BPM));
+    setParam ("syncToHost", g["syncToHost"].isVoid() || (bool) g["syncToHost"] ? 1.0f : 0.0f);
+    int lo = (int) std::lround (num (g["pitchMin"], -36, 36, -12)), hi = (int) std::lround (num (g["pitchMax"], -36, 36, 12));
+    if (lo >= hi) { lo = -12; hi = 12; }
+    setParam ("pitchMin", (float) lo);
+    setParam ("pitchMax", (float) hi);
+    int grid = 0;
+    for (int i = 0; i < kNumPitchGrids; ++i) if (g["pitchGrid"].toString() == kPitchGridIds[i]) grid = i;
+    setParam ("pitchGrid", (float) grid);
+    int scale = kDefaultScale;
+    for (int i = 0; i < kNumScales; ++i) if (g["scale"].toString() == kScales[i].id) scale = i;
+    setParam ("scale", (float) scale);
+    setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
+    setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
+    applyLook (g);
+}
+
+bool Model::applySessionJson (const var& data, const File& sessionFile)
+{
+    if (! data.isObject()) return false;
+    if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
+    const auto* arr = data["shapes"].getArray();
+    if (arr == nullptr) return false;
+    if (restoringState) applyLook (data["settings"]);   // the parameters come from the APVTS part of the plugin state
+    else applySettingsJson (data["settings"]);
+
+    struct Load { int shape; File file; };
+    std::vector<Load> toLoad;
+    StringArray missing;
+    for (auto& s : shapes)
+    {
+        const int i = s.index;
+        const var v = i < arr->size() ? (*arr)[i] : var();
+        s.x = (float) num (v["x"], 0, 1, s.x);
+        s.y = (float) num (v["y"], 0, 1, s.y);
+        static const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        const auto* q = v["quad"].getArray();
+        for (int k = 0; k < 8; ++k)
+            s.quad[(size_t) k] = q != nullptr && q->size() == 8 ? (float) num ((*q)[k], -400, 600, sq[k]) : sq[k];
+        s.mute = (bool) v["mute"];
+        s.reverse = (bool) v["reverse"];
+        s.lock = (bool) v["lock"];
+        s.regionStart = (float) num (v["regionStart"], 0, 1, 0);
+        s.regionEnd = (float) num (v["regionEnd"], 0, 1, 1);
+        if (s.regionEnd - s.regionStart < 0.001f) { s.regionStart = 0; s.regionEnd = 1; }
+        s.movePath = varToPath (v["path"], 0, 1);
+        pool.setMovePath (i, s.movePath.valid() ? std::make_unique<PathData> (s.movePath) : nullptr);
+        s.stoppedVertexPaths = {};
+        const auto* vp = v["vertexPaths"].getArray();
+        for (int k = 0; k < 4; ++k)
+        {
+            s.vertexPaths[(size_t) k] = vp != nullptr && k < vp->size() ? varToPath ((*vp)[k], -400, 600) : PathData();
+            pool.setVertexPath (i, k, s.vertexPaths[(size_t) k].valid() ? std::make_unique<PathData> (s.vertexPaths[(size_t) k]) : nullptr);
+        }
+        pushShape (i);
+
+        // its buffer: by path, else the same name next to the session file
+        const var buf = v["buffer"];
+        const String path = buf["path"].toString(), name = buf["name"].toString();
+        File f;
+        if (File::isAbsolutePath (path) && File (path).existsAsFile()) f = File (path);
+        else if (sessionFile != File() && name.isNotEmpty() && sessionFile.getSiblingFile (name).existsAsFile()) f = sessionFile.getSiblingFile (name);
+        if (f != File()) toLoad.push_back ({ i, f });
+        else
+        {
+            if (name.isNotEmpty() || path.isNotEmpty()) missing.add (name.isNotEmpty() ? name : path);
+            publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+        }
+    }
+    const auto* sq = data["sequence"].getArray();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        const var v = sq != nullptr && i < sq->size() ? (*sq)[i] : var();
+        beats[(size_t) i] = (int) num (v["beats"], MIN_BEATS, MAX_BEATS, DEFAULT_BEATS);
+        slotOn[(size_t) i] = v["on"].isVoid() || (bool) v["on"];
+    }
+    pushSequence();
+    selected.clear();
+    if (const auto* sel = data["selected"].getArray())
+        for (const auto& v : *sel)
+        {
+            const int i = (int) num (v, -1, NUM_SHAPES, -1);
+            if (i >= 0 && i < NUM_SHAPES) selected.insert (i);
+        }
+    shown = (int) num (data["shown"], 0, NUM_SHAPES - 1, 0);
+
+    if (! toLoad.empty())
+    {
+        ++loadingJobs;
+        WeakReference<Model> weak (this);
+        loader.addJob ([weak, toLoad, this]
+        {
+            struct Got { int shape; File file; std::shared_ptr<BufferData> data; String error; };
+            auto got = std::make_shared<std::vector<Got>>();
+            for (auto& l : toLoad)
+            {
+                String error;
+                std::shared_ptr<BufferData> d (readFile (l.file, error).release());
+                got->push_back ({ l.shape, l.file, d, error });
+            }
+            MessageManager::callAsync ([weak, got]
+            {
+                auto* m = weak.get();
+                if (m == nullptr) return;
+                --m->loadingJobs;
+                StringArray bad;
+                for (auto& g : *got)
+                {
+                    if (g.data == nullptr) { bad.add (g.file.getFileName()); continue; }
+                    auto b = std::make_unique<BufferData> (g.data->capacity, g.data->sr);
+                    b->L = g.data->L;
+                    b->R = g.data->R;
+                    b->len = g.data->len.load();
+                    b->fromState = true;
+                    String name = g.file.getFileName();
+                    if (name.containsIgnoreCase ("buffer") && name.endsWithIgnoreCase (".wav")) name = "recorded";
+                    m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File());
+                }
+                m->notifyBuffers();
+                if (! bad.isEmpty()) m->notifyToast ("Could not read: " + bad.joinIntoString (", ") + ".");
+            });
+        });
+    }
+    notifyShapes();
+    notifySequence();
+    notifySelection();
+    notifySettings();
+    notifySampling();
+    String note;
+    if (! toLoad.empty()) note << "loading " << (int) toLoad.size() << " buffer" << (toLoad.size() == 1 ? "" : "s");
+    if (! missing.isEmpty()) note << (note.isEmpty() ? "" : DOT) << "missing: " << missing.joinIntoString (", ");
+    lastSessionNote = note;
+    return true;
+}
+
+String Model::saveSessionTo (const File& target)
+{
+    const File f = target.withFileExtension ("json");
+    // buffers that only exist in memory go next to the session: <session>-buffer<n>.wav
+    const String prefix = f.getFileNameWithoutExtension() + "-";
+    // buffers kept only in the plugin state's folder are written next to the session too
+    const File stateRoot = stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state");
+    for (auto& in : info)
+        if (in.file.isAChildOf (stateRoot)) in.file = File();
+    const auto data = toSessionJson (f.getParentDirectory(), prefix, false);
+    if (! f.replaceWithText (JSON::toString (data))) return "Could not write \"" + f.getFileName() + "\".";
+    int written = 0;
+    for (int i = 0; i < NUM_SHAPES; ++i)
+        if (info[(size_t) i].file.getFileName().startsWith (prefix) && info[(size_t) i].file.getParentDirectory() == f.getParentDirectory()) ++written;
+    {
+        const ScopedLock sl (store.lock);
+        store.sessions[f.getFileName()] = { f, data };
+        store.selected = f.getFileName();
+    }
+    notifySessions();
+    return "Saved \"" + f.getFileName() + "\"" + (written > 0 ? DOT + String (written) + " buffer" + (written == 1 ? "" : "s") + " as WAV next to it" : String()) + ".";
+}
+
+String Model::selectSession (int index)
+{
+    lastSessionNote = {};
+    String msg = store.select (index);
+    if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + DOT + lastSessionNote + ".";
+    notifySessions();
+    return msg;
+}
+
+void Model::newSession()
+{
+    // empty buffers, shapes at random places with square quads, default settings (as the original's start)
+    const bool wasPlaying = flag ("play");
+    for (const auto& d : PARAMS)
+        if (auto* p = apvts.getParameter (d.id); p != nullptr && String (d.id) != "play")
+        { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+    setParam ("play", wasPlaying ? 1.0f : 0.0f);
+    resetShapes (true);
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        beats[(size_t) i] = DEFAULT_BEATS;
+        slotOn[(size_t) i] = true;
+        publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+    }
+    pushSequence();
+    selected.clear();
+    shown = 0;
+    background = DEFAULT_BACKGROUND;
+    guidesVisible = false;
+    {
+        const ScopedLock sl (store.lock);
+        store.selected = {};
+    }
+    notifyShapes();
+    notifySequence();
+    notifyBuffers();
+    notifySelection();
+    notifySettings();
+    notifySessions();
+    notifySampling();
+    notifyToast ("New session: empty buffers, shapes at random places, default settings.");
+}
+
+void Model::resetToDefault()
+{
+    const bool wasPlaying = flag ("play"), wasSampling = flag ("sampling");
+    for (const auto& d : PARAMS)
+        if (auto* p = apvts.getParameter (d.id)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+    setParam ("play", wasPlaying ? 1.0f : 0.0f);
+    setParam ("sampling", wasSampling ? 1.0f : 0.0f);
+    background = DEFAULT_BACKGROUND;
+    guidesVisible = false;
+    notifySettings();
+    notifyShapes();
+    notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");
+}
+
+// ---------------------------------------------------------------- plugin state
+ValueTree Model::toValueTree()
+{
+    ValueTree v ("MODEL");
+    // buffers that only exist in memory are written in the background to Music/Shell/state/<instance>/bufferN.wav
+    const File dir = (stateDir != File() ? stateDir
+                                         : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state"))
+                         .getChildFile (instanceId);
+    v.setProperty ("session", JSON::toString (toSessionJson (dir, {}, true), true), nullptr);
+    // the SAMPLING card's settings are plugin state, not session data (guide)
+    v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
+    v.setProperty ("startAtDb", recThresholdDb(), nullptr);
+    store.toState (v);
+    return v;
+}
+
+void Model::fromValueTree (const ValueTree& v)
+{
+    if (! v.hasType ("MODEL")) return;
+    for (int i = 0; i < kNumRecSources; ++i)
+        if (v.getProperty ("recSource").toString() == kRecSourceIds[i]) setRecSource ((RecSource) i);
+    setRecThresholdDb ((float) num (v.getProperty ("startAtDb", kRecThresholdOff), kRecThresholdOff, 0, kRecThresholdOff));
+    store.fromState (v);
+    notifySessions();
+    const var data = JSON::parse (v.getProperty ("session").toString());
+    if (data.isObject() && data["shapes"].isArray())
+    {
+        restoringState = true;
+        applySessionJson (data, {});
+        restoringState = false;
+    }
+}
+
+} // namespace shell

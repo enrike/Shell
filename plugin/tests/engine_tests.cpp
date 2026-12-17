@@ -1,0 +1,621 @@
+// Shell — engine tests (no JUCE). Usage: shell_engine_tests <sampleRate>
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "dsp/ShellEngine.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <new>
+#include <string>
+#include <vector>
+
+// Counts allocations, to check that process() never allocates.
+#if defined(__GNUC__) && ! defined(__clang__)
+ #pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+static std::atomic<long> gAllocs { 0 };
+static bool gTrap = false;   // SHELL_TRAP_ALLOC=1: abort at the allocation (debugging)
+void* operator new (std::size_t n)
+{
+    gAllocs.fetch_add (1, std::memory_order_relaxed);
+    if (gTrap && std::getenv ("SHELL_TRAP_ALLOC") != nullptr) std::abort();
+    if (void* p = std::malloc (n == 0 ? 1 : n)) return p;
+    throw std::bad_alloc();
+}
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+
+using namespace shell;
+
+namespace
+{
+int failures = 0, checks = 0;
+double SR = 44100.0;
+
+void check (bool ok, const std::string& what)
+{
+    ++checks;
+    if (! ok) { ++failures; std::printf ("FAIL: %s\n", what.c_str()); }
+}
+
+bool near (double a, double b, double tol) { return std::abs (a - b) <= tol; }
+
+std::unique_ptr<BufferData> makeBuffer (int len, double sr, std::function<float (int)> f)
+{
+    auto b = std::make_unique<BufferData> (len, sr);
+    for (int i = 0; i < len; ++i) b->L[(size_t) i] = b->R[(size_t) i] = f (i);
+    b->len = len;
+    return b;
+}
+
+/** Engine + pool + helpers. Every shape starts muted with no buffer; Play on; pitch and effects as asked. */
+struct Rig
+{
+    std::unique_ptr<ShellEngine> e = std::make_unique<ShellEngine>();
+    BufferPool pool { *e };
+    Params p;
+    std::vector<float> L, R, inL, inR;
+    std::function<float (long)> input = [] (long) { return 0.0f; };   // input sample at absolute frame
+    long frame = 0;
+
+    Rig()
+    {
+        e->prepare (SR);
+        for (int n = 0; n < NUM_SHAPES; ++n) e->shapes.mute[(size_t) n] = 1;
+        p.play = true;
+        p.pitchOn = true;
+        p.pitchMin = -12; p.pitchMax = 12;
+        p.syncToHost = false;
+        p.numInputs = 2;
+    }
+
+    void shape (int n, float x, float y, std::unique_ptr<BufferData> b)
+    {
+        e->shapes.x[(size_t) n] = x;
+        e->shapes.y[(size_t) n] = y;
+        e->shapes.mute[(size_t) n] = 0;
+        if (b != nullptr) pool.publish (n, std::move (b));
+    }
+
+    int frames (double s) const { return (int) std::lround (s * SR); }
+
+    /** Runs n frames in blocks; appends the output. A hook runs before each block. */
+    void run (int n, int block = 256, std::function<void (long)> before = {})
+    {
+        const size_t start = L.size();
+        L.resize (start + (size_t) n);
+        R.resize (start + (size_t) n);
+        inL.assign ((size_t) std::max (block, 1), 0.0f);
+        inR.assign ((size_t) std::max (block, 1), 0.0f);
+        for (int done = 0; done < n;)
+        {
+            const int m = std::min (block, n - done);
+            if (before) before (frame);
+            for (int i = 0; i < m; ++i) inL[(size_t) i] = inR[(size_t) i] = input (frame + i);
+            e->process (inL.data(), inR.data(), L.data() + start + done, R.data() + start + done, m, p);
+            done += m;
+            frame += m;
+        }
+    }
+
+    float peak (size_t from, size_t to) const
+    {
+        float m = 0;
+        for (size_t i = from; i < std::min (to, L.size()); ++i) m = std::max (m, std::abs (L[i]));
+        return m;
+    }
+    float minAbs (size_t from, size_t to) const
+    {
+        float m = 1e9f;
+        for (size_t i = from; i < std::min (to, L.size()); ++i) m = std::min (m, std::abs (L[i]));
+        return m;
+    }
+};
+
+const float SQUARE[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+
+void testHelpers()
+{
+    const auto v = ShellEngine::quadValues (SQUARE);
+    bool zero = true;
+    for (float x : v) zero = zero && x == 0;
+    check (zero, "the untouched square gives eight zeros");
+    const float q[8] = { 10, 20, 199 - 30, 40, 199 - 50, 199 - 60, 70, 199 - 80 };
+    const auto w = ShellEngine::quadValues (q);
+    check (w[0] == 10 && w[1] == 20 && w[2] == 30 && w[3] == 40 && w[4] == 50 && w[5] == 60 && w[6] == 70 && w[7] == 80,
+           "quad values: each vertex inward from its own corner");
+    const auto f = ShellEngine::fxFor (w);
+    check (near (f.tremRate, 1.0, 1e-6) && near (f.tremDepth, 0.1, 1e-6) && near (f.flBaseMs, 4.5, 1e-5)
+               && near (f.flFeedback, 0.2, 1e-6) && near (f.flDepthMs, 7.5, 1e-5) && near (f.flRate, 9.0, 1e-5)
+               && near (f.flWet, 0.35, 1e-6),
+           "effect settings from the quad (the original's scales)");
+
+    check (ShellEngine::slotSamples (2, 120, SR) == (int) std::lround (SR), "2 beats at 120 bpm = 1 s");
+    check (ShellEngine::slotSamples (1, 60, SR) == (int) std::lround (SR), "1 beat at 60 bpm = 1 s");
+    check (ShellEngine::slotSamples (99, 120, SR) == ShellEngine::slotSamples (MAX_BEATS, 120, SR), "beats clamped");
+
+    Params p;
+    p.pitchMin = -12; p.pitchMax = 12;
+    check (near (ShellEngine::pitchFor (1.0f, p), 12, 1e-9) && near (ShellEngine::pitchFor (0.0f, p), -12, 1e-9)
+               && near (ShellEngine::pitchFor (0.5f, p), 0, 1e-9),
+           "x -> semitones, linear over the pitch range");
+    check (near (ShellEngine::xForPitch (6, p), 0.75, 1e-6), "pitch -> x");
+    p.pitchOn = false;
+    check (ShellEngine::pitchFor (0.9f, p) == 0, "Pitch off: 0 st everywhere");
+    p.pitchOn = true;
+    p.pitchGrid = PitchGrid::Scale;
+    p.scale = 0;   // chromatic
+    check (near (ShellEngine::pitchFor (0.53f, p), 1, 1e-9), "Scale grid quantises the pitch");
+
+    check (ShellEngine::gainFor (1) == 1 && near (ShellEngine::gainFor (0.5f), 0.125, 1e-7) && ShellEngine::gainFor (0) == 0,
+           "y -> gain = y cubed");
+
+    PathData path;
+    path.t = { 0.0f, 1.0f };
+    path.x = { 0.0f, 1.0f };
+    path.y = { 0.2f, 0.4f };
+    path.duration = 1.5;
+    float x = -1, y = -1;
+    ShellEngine::pathAt (path, 0.25, x, y);
+    check (near (x, 0.25, 1e-6) && near (y, 0.25, 1e-6), "path interpolated between points");
+    ShellEngine::pathAt (path, 1.25, x, y);
+    check (near (x, 1.0, 1e-6), "path holds its last point until the loop ends");
+    ShellEngine::pathAt (path, 1.75, x, y);
+    check (near (x, 0.25, 1e-6), "path loops");
+}
+
+void testStoppedSilent()
+{
+    Rig r;
+    r.p.play = false;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
+    r.run (r.frames (0.2));
+    check (r.peak (0, r.L.size()) == 0.0f, "stopped: silence");
+}
+
+void testDryUnityAndGain()
+{
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
+    r.run (r.frames (0.4));
+    const size_t from = (size_t) r.frames (0.2);
+    // master: sum x 0.5; untouched square: dry at unity
+    check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3),
+           "y = top, untouched square: the buffer at unity (x 0.5 master)");
+    check (near (r.R[(size_t) r.frames (0.2)], 0.25, 1e-3), "stereo: right too");
+
+    Rig h;
+    h.shape (0, 0.5f, 0.5f, makeBuffer (h.frames (0.5), SR, [] (int) { return 0.5f; }));
+    h.run (h.frames (0.3));
+    check (near (h.L[(size_t) h.frames (0.25)], 0.25 * 0.125, 1e-3), "y = 0.5: gain 1/8");
+
+    Rig m;
+    m.shape (0, 0.5f, 1.0f, makeBuffer (m.frames (0.5), SR, [] (int) { return 0.5f; }));
+    m.e->shapes.mute[0] = 1;
+    m.run (m.frames (0.3));
+    check (m.peak ((size_t) m.frames (0.15), m.L.size()) < 1e-4f, "muted: silent");
+
+    Rig v;
+    v.p.masterDb = -6.0206f;
+    v.shape (0, 0.5f, 1.0f, makeBuffer (v.frames (0.5), SR, [] (int) { return 0.5f; }));
+    v.run (v.frames (0.3));
+    check (near (v.L[(size_t) v.frames (0.25)], 0.125, 1e-3), "master volume in dB");
+    float pl = v.e->status.peakL.exchange (0);
+    check (near (pl, 0.125, 0.01), "output peak meter");
+}
+
+/** Mean step between consecutive output samples of a ramp buffer (= rate x slope x 0.5). */
+double meanStep (const Rig& r, size_t from, size_t to)
+{
+    double sum = 0;
+    int cnt = 0;
+    for (size_t i = from + 1; i < to; ++i)
+    {
+        const double d = r.L[i] - r.L[i - 1];
+        if (std::abs (d) < 0.01) { sum += d; ++cnt; }   // skip the loop jumps
+    }
+    return cnt > 0 ? sum / cnt : 0;
+}
+
+void testPitchAndReverse()
+{
+    const int len = (int) (SR * 1.0);
+    auto ramp = [len] (int i) { return (float) i / (float) len; };
+    const double slope = 0.5 / len;   // per buffer sample, after the master's 0.5
+
+    Rig a;
+    a.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, ramp));
+    a.run (a.frames (0.5));
+    check (near (meanStep (a, (size_t) a.frames (0.2), a.L.size()) / slope, 1.0, 0.01), "x = middle: rate 1");
+
+    Rig b;
+    b.shape (0, 1.0f, 1.0f, makeBuffer (len, SR, ramp));
+    b.run (b.frames (0.3));
+    check (near (meanStep (b, (size_t) b.frames (0.1), b.L.size()) / slope, 2.0, 0.02), "x = right: +12 st plays twice as fast");
+
+    Rig c;
+    c.shape (0, 0.0f, 1.0f, makeBuffer (len, SR, ramp));
+    c.run (c.frames (0.5));
+    check (near (meanStep (c, (size_t) c.frames (0.2), c.L.size()) / slope, 0.5, 0.01), "x = left: -12 st half speed");
+
+    Rig d;
+    d.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, ramp));
+    d.e->shapes.reverse[0] = 1;
+    d.run (d.frames (0.5));
+    check (near (meanStep (d, (size_t) d.frames (0.2), d.L.size()) / slope, -1.0, 0.01), "reverse plays backwards");
+
+    Rig f;   // a file at half the output rate plays at half the speed in buffer samples
+    f.shape (0, 0.5f, 1.0f, makeBuffer (len, SR * 0.5, ramp));
+    f.run (f.frames (0.5));
+    check (near (meanStep (f, (size_t) f.frames (0.2), f.L.size()) / slope, 0.5, 0.01), "rate follows the buffer's sample rate");
+}
+
+void testRegionLoop()
+{
+    const int len = (int) (SR * 0.2);
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [len] (int i) { return (float) i / (float) len; }));
+    r.e->shapes.regionStart[0] = 0.25f;
+    r.e->shapes.regionEnd[0] = 0.5f;
+    r.run (r.frames (0.6));
+    // values inside the region (x 0.5 master), apart from the 5 ms crossfades
+    int outside = 0, total = 0;
+    for (size_t i = (size_t) r.frames (0.05); i < r.L.size(); ++i)
+    {
+        ++total;
+        const float v = r.L[i] / 0.5f;
+        if (v < 0.24f || v > 0.51f) ++outside;
+    }
+    check (outside < total / 20, "plays only its region");
+    // several loops in 0.6 s: region = 0.05 s
+    int jumps = 0;   // falls back to the start (crossfaded over 5 ms)
+    bool falling = false;
+    const size_t w = (size_t) r.frames (0.003);
+    for (size_t i = w; i < r.L.size(); ++i)
+    {
+        const float d = r.L[i] - r.L[i - w];
+        if (d < -0.02f && ! falling) { ++jumps; falling = true; }
+        if (d > 0) falling = false;
+    }
+    check (jumps >= 10, "loops over the region");
+}
+
+void testLoopSeamless()
+{
+    const int len = (int) (SR * 0.05);
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.0371); }));
+    r.run (r.frames (0.5));
+    float maxJump = 0;
+    for (size_t i = (size_t) r.frames (0.1) + 1; i < r.L.size(); ++i)
+        maxJump = std::max (maxJump, std::abs (r.L[i] - r.L[i - 1]));
+    check (r.peak ((size_t) r.frames (0.1), r.L.size()) > 0.2f, "loop keeps sounding");
+    check (maxJump < 0.05f, "no click at the loop point (crossfade)");
+}
+
+void testEffects()
+{
+    // tremolo: 1H = 50 -> 5 Hz, 1V = 100 -> depth 0.5: between (1 - 0.5) / 1.5 and 1
+    Rig t;
+    t.shape (0, 0.5f, 1.0f, makeBuffer (t.frames (1.0), SR, [] (int) { return 0.5f; }));
+    const float q[8] = { 50, 100, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+    for (int k = 0; k < 8; ++k) t.e->shapes.quad[0][(size_t) k] = q[k];
+    t.run (t.frames (1.0));
+    const size_t from = (size_t) t.frames (0.6);
+    check (near (t.peak (from, t.L.size()), 0.25, 0.01), "tremolo peak at the dry level");
+    check (near (t.minAbs (from, t.L.size()), 0.25 / 3.0, 0.01), "tremolo depth from 1V");
+    t.p.effectsOn = false;
+    t.run (t.frames (0.8));
+    check (near (t.minAbs (t.L.size() - (size_t) t.frames (0.2), t.L.size()), 0.25, 0.005), "Effects off: dry");
+
+    // flanger on a constant: the delayed copy with feedback adds wet / (1 - fb)
+    Rig f;
+    f.shape (0, 0.5f, 1.0f, makeBuffer (f.frames (1.0), SR, [] (int) { return 0.5f; }));
+    const float g[8] = { 0, 0, EDIT_SIZE - 40, 100, EDIT_SIZE, EDIT_SIZE, 100, EDIT_SIZE };   // 2H 40 -> 6 ms, fb 0.5, wet 0.5
+    for (int k = 0; k < 8; ++k) f.e->shapes.quad[0][(size_t) k] = g[k];
+    f.run (f.frames (1.0));
+    check (near (f.L.back(), 0.25 * (1.0 + 0.5 / (1.0 - 0.5)), 0.01), "flanger: wet level and feedback");
+}
+
+void testBlockSizeIndependence()
+{
+    std::vector<std::vector<float>> outs;
+    for (int block : { 1, 64, 333, 1024 })
+    {
+        Rig r;
+        r.shape (0, 0.3f, 0.8f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.01); }));
+        r.shape (1, 0.8f, 0.6f, makeBuffer (r.frames (0.2), SR, [] (int i) { return (float) (i % 100) / 200.0f; }));
+        const float q[8] = { 30, 60, EDIT_SIZE - 20, 40, EDIT_SIZE - 30, EDIT_SIZE - 50, 60, EDIT_SIZE };
+        for (int k = 0; k < 8; ++k) r.e->shapes.quad[1][(size_t) k] = q[k];
+        r.e->shapes.reverse[0] = 1;
+        r.p.sampling = true;
+        r.input = [] (long f) { return 0.3f * (float) std::sin ((double) f * 0.02); };
+        for (int n = 2; n < NUM_SHAPES; ++n) r.pool.ensureCapacity (n, ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
+        r.run (r.frames (2.5), block);
+        outs.push_back (r.L);
+    }
+    bool same = true;
+    for (size_t k = 1; k < outs.size(); ++k)
+        for (size_t i = 0; i < outs[0].size() && same; ++i)
+            if (std::abs (outs[k][i] - outs[0][i]) > 1e-6f) same = false;
+    check (same, "output independent of the block size");
+}
+
+/** Sampler rig: the input is the frame number scaled, so each buffer shows which frames it took. */
+struct SamplerRig : Rig
+{
+    double bpm;
+    explicit SamplerRig (double b = 120) : bpm (b)
+    {
+        p.bpm = (float) bpm;
+        input = [] (long f) { return (float) (f + 1) * 1e-6f; };
+    }
+    void prepareBuffers()
+    {
+        for (int n = 0; n < NUM_SHAPES; ++n)
+            pool.ensureCapacity (n, ShellEngine::slotSamples (e->shapes.beats[(size_t) n], bpm, SR), SR);
+    }
+    long firstFrame (int n) const   // the input frame its buffer starts with
+    {
+        const auto* b = pool.bufferOf (n);
+        if (b == nullptr || b->len.load() == 0) return -1;
+        return std::lround (b->L[0] * 1e6) - 1;
+    }
+    bool contiguous (int n) const
+    {
+        const auto* b = pool.bufferOf (n);
+        const int len = b->len.load();
+        for (int i = 1; i < len; ++i)
+            if (std::lround (b->L[(size_t) i] * 1e6) != std::lround (b->L[(size_t) i - 1] * 1e6) + 1) return false;
+        return true;
+    }
+};
+
+void testSampler()
+{
+    const int beat = (int) std::lround (SR * 0.5);   // 120 bpm
+    {
+        SamplerRig r;
+        const int beats[8] = { 1, 1, 4, 6, 3, 3, 1, 1 };   // the original's saved sequence
+        for (int n = 0; n < 8; ++n) r.e->shapes.beats[(size_t) n] = beats[n];
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (beat * 20 - 10, 256, [&] (long) { r.pool.collect(); });   // the 20 beats of one round, nearly
+        long expect = 0;
+        bool ok = true, lens = true, cont = true;
+        for (int n = 0; n < 8; ++n)
+        {
+            ok = ok && r.firstFrame (n) == expect;
+            lens = lens && r.pool.bufferOf (n)->len.load() == ShellEngine::slotSamples (beats[n], 120, SR);
+            if (n < 7) cont = cont && r.contiguous (n);
+            expect += ShellEngine::slotSamples (beats[n], 120, SR);
+        }
+        r.run (beat);
+        check (ok, "slot n records into buffer n, one after the other from the first beat");
+        check (lens, "each buffer as long as its slot");
+        check (cont, "recordings without gaps");
+        check (r.e->status.recStarts[0].load() == 2 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
+        check (r.e->status.lastRecorded.load() == 7, "the slot that has just recorded");
+    }
+    {   // off and locked slots are skipped without taking time
+        SamplerRig r;
+        r.e->shapes.slotOn[1] = 0;
+        r.e->shapes.locked[2] = 1;
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (beat * 5 + 10);
+        check (r.firstFrame (0) == 0 && r.firstFrame (3) == beat * 2, "off / locked slots skipped");
+        check (r.firstFrame (1) == -1 && r.firstFrame (2) == -1, "off / locked buffers untouched");
+    }
+    {   // sampling off: the slot being recorded finishes, then nothing
+        SamplerRig r;
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (beat);
+        r.p.sampling = false;
+        r.run (beat * 4);
+        check (r.pool.bufferOf (0)->len.load() == beat * 2 && r.contiguous (0), "the slot being recorded finishes");
+        check (r.firstFrame (1) == -1, "then sampling stops");
+        check (r.e->status.samplerState.load() == (int) SamplerState::Idle, "sampler idle");
+    }
+    {   // sampling switched on while playing waits for the next beat
+        SamplerRig r;
+        r.prepareBuffers();
+        r.run (beat / 3);
+        r.p.sampling = true;
+        r.run (beat * 3);
+        check (r.firstFrame (0) == beat, "starts on the next beat");
+    }
+    {   // Start at: waits for the input
+        SamplerRig r;
+        r.prepareBuffers();
+        const long onset = 12345;
+        r.input = [onset] (long f) { return f >= onset ? 0.5f : 0.0f; };
+        r.p.thresholdDb = -20;
+        r.p.sampling = true;
+        r.run (onset - 10);
+        check (r.e->status.samplerState.load() == (int) SamplerState::WaitingInput, "waiting for the input");
+        r.run (beat * 3);
+        check (r.e->status.recStarts[0].load() == 1 && r.e->status.recStarts[1].load() == 1, "starts when the input crosses");
+        const auto* b = r.pool.bufferOf (0);
+        check (b->L[0] == 0.5f, "the onset is the first sample");
+    }
+    {   // a longer slot or a slower tempo: the next recording takes the spare buffer; the length follows
+        SamplerRig r (60);
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (100);
+        const auto* first = r.pool.bufferOf (0);
+        check (first->len.load() == ShellEngine::slotSamples (2, 60, SR), "length at 60 bpm");
+        r.e->shapes.beats[1] = 5;   // grows before its turn
+        r.prepareBuffers();
+        r.run ((int) SR * 3);
+        check (r.pool.bufferOf (1)->len.load() == ShellEngine::slotSamples (5, 60, SR), "a slot made longer records its new length");
+    }
+    {   // the buffer being recorded keeps looping (in place) and the region is kept
+        SamplerRig r;
+        r.prepareBuffers();
+        r.shape (0, 0.5f, 1.0f, makeBuffer (beat * 2, SR, [] (int) { return 0.5f; }));
+        r.pool.ensureCapacity (0, beat * 2, SR);
+        r.e->shapes.regionStart[0] = 0.5f;
+        r.run (100);
+        r.p.sampling = true;
+        r.run (beat * 3);
+        check (r.e->shapes.regionStart[0].load() == 0.5f, "a re-recording keeps the region");
+        check (r.peak ((size_t) beat, r.L.size()) > 0.0f, "the buffer sounds while it is recorded");
+    }
+    {   // Stop also stops sampling
+        SamplerRig r;
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (beat / 2);
+        r.p.play = false;
+        r.run (beat);
+        check (r.e->status.samplerState.load() == (int) SamplerState::Idle && r.e->status.recSlot.load() == -1, "Stop ends sampling");
+    }
+}
+
+void testHostSync()
+{
+    // the host at 60 bpm, half way into a beat: the first recording starts at the next beat; Play follows the host
+    SamplerRig r (60);
+    r.p.syncToHost = true;
+    r.p.hostValid = true;
+    r.p.hostBpm = 60;
+    r.p.hostPlaying = true;
+    r.p.play = false;
+    r.p.sampling = true;
+    for (int n = 0; n < NUM_SHAPES; ++n)
+        r.pool.ensureCapacity (n, ShellEngine::slotSamples (r.e->shapes.beats[(size_t) n], 60, SR), SR);
+    const double startPpq = 0.5;
+    r.run ((int) SR * 4, 512, [&] (long f) { r.p.hostPpq = startPpq + (double) f / SR; });
+    check (r.firstFrame (0) == (long) std::lround (SR * 0.5) || r.firstFrame (0) == (long) std::lround (SR * 0.5) - 1
+               || r.firstFrame (0) == (long) std::lround (SR * 0.5) + 1,
+           "synced: first slot on the host's next beat");
+    check (r.pool.bufferOf (0)->len.load() == ShellEngine::slotSamples (2, 60, SR), "synced: length at the host tempo");
+    check (near (r.e->status.bpm.load(), 60, 1e-3), "tempo from the host");
+
+    Rig s;   // host stopped: no sound even with Play on
+    s.p.syncToHost = true;
+    s.p.hostValid = true;
+    s.p.hostPlaying = false;
+    s.shape (0, 0.5f, 1.0f, makeBuffer (s.frames (0.5), SR, [] (int) { return 0.5f; }));
+    s.run (s.frames (0.2));
+    check (s.peak (0, s.L.size()) == 0.0f, "synced: Play follows the host's transport");
+}
+
+void testPaths()
+{
+    Rig r;
+    r.shape (0, 0.1f, 0.9f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
+    auto path = std::make_unique<PathData>();
+    path->t = { 0.0f, 1.0f };
+    path->x = { 0.0f, 1.0f };
+    path->y = { 0.5f, 0.5f };
+    path->duration = 2.0;
+    r.pool.setMovePath (0, std::move (path));
+    r.run (r.frames (0.5));
+    check (near (r.e->status.x[0].load(), 0.5, 0.01), "move path replayed in real time");
+    check (near (r.e->status.y[0].load(), 0.5, 1e-6), "path y");
+    r.run (r.frames (1.75));
+    check (near (r.e->status.x[0].load(), 0.25, 0.01), "move path loops");
+    r.pool.setMovePath (0, nullptr);
+    r.run (64);
+    check (near (r.e->status.x[0].load(), 0.1, 1e-6), "stopped path: back to the table position");
+
+    auto vp = std::make_unique<PathData>();
+    vp->t = { 0.0f, 1.0f };
+    vp->x = { 0.0f, 100.0f };
+    vp->y = { 0.0f, 0.0f };
+    vp->duration = 1.0;
+    r.pool.setVertexPath (0, 0, std::move (vp));
+    r.run (r.frames (0.5));
+    check (near (r.e->status.quad[0][0].load(), 50, 1.0), "vertex path replayed");
+}
+
+void testPool()
+{
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (1000, SR, [] (int) { return 0.1f; }));
+    r.run (256);
+    r.pool.publish (0, makeBuffer (1000, SR, [] (int) { return 0.2f; }));
+    r.pool.publish (0, makeBuffer (1000, SR, [] (int) { return 0.3f; }));   // the previous one was never taken
+    r.pool.collect();
+    check (r.pool.ownedBuffers() == 2, "a buffer never taken is freed at once");
+    r.run (256);
+    r.pool.collect();
+    check (r.pool.ownedBuffers() == 1 && r.pool.bufferOf (0)->L[0] == 0.3f, "the replaced buffer is freed after a block");
+    r.pool.ensureCapacity (0, 500, SR);
+    check (r.pool.ownedBuffers() == 1, "no spare when the buffer is big enough");
+    r.pool.ensureCapacity (0, 5000, SR);
+    check (r.pool.ownedBuffers() == 2 && r.e->buffers.spare[0].load() != nullptr, "a spare when it is not");
+    r.pool.ensureCapacity (0, 500, SR);
+    r.pool.collect();
+    check (r.pool.ownedBuffers() == 1, "an unneeded spare is freed");
+}
+
+void testNoAllocation()
+{
+    SamplerRig r;
+    r.prepareBuffers();
+    r.shape (0, 0.2f, 0.7f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.03); }));
+    auto path = std::make_unique<PathData>();
+    path->t = { 0.0f, 0.5f };
+    path->x = { 0.1f, 0.9f };
+    path->y = { 0.4f, 0.6f };
+    path->duration = 1.0;
+    r.pool.setMovePath (0, std::move (path));
+    r.p.sampling = true;
+    std::vector<float> l (512), rr (512), in (512, 0.1f);
+    r.e->process (in.data(), in.data(), l.data(), rr.data(), 512, r.p);   // warm up
+    const long before = gAllocs.load();
+    gTrap = true;
+    for (int k = 0; k < (int) (SR * 3 / 512); ++k) r.e->process (in.data(), in.data(), l.data(), rr.data(), 512, r.p);
+    gTrap = false;
+    const long after = gAllocs.load();
+    check (after == before, "process() never allocates");
+}
+
+void testStress()
+{
+    Rig r;
+    for (int n = 0; n < NUM_SHAPES; ++n)
+    {
+        r.shape (n, (float) n / 7.0f, 1.0f, makeBuffer (r.frames (0.1 + 0.05 * n), SR * (n % 2 ? 0.5 : 1.0),
+                                                       [n] (int i) { return 0.9f * (float) std::sin (i * 0.01 * (n + 1)); }));
+        const float q[8] = { 199, 199, 0, 199, 0, 0, 199, 0 };   // every vertex at the opposite corner: the strongest effects
+        for (int k = 0; k < 8; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = q[k];
+    }
+    r.run (r.frames (3.0));
+    bool finite = true;
+    for (float v : r.L) finite = finite && std::isfinite (v);
+    check (finite && r.peak (0, r.L.size()) < 100.0f, "strongest effects on all eight: finite and bounded");
+}
+
+} // namespace
+
+int main (int argc, char** argv)
+{
+    if (argc > 1) SR = std::atof (argv[1]);
+    if (SR <= 0) SR = 44100.0;
+    testHelpers();
+    testStoppedSilent();
+    testDryUnityAndGain();
+    testPitchAndReverse();
+    testRegionLoop();
+    testLoopSeamless();
+    testEffects();
+    testBlockSizeIndependence();
+    testSampler();
+    testHostSync();
+    testPaths();
+    testPool();
+    testNoAllocation();
+    testStress();
+    std::printf ("%s: %d checks, %d failures (%.0f Hz)\n", failures ? "FAILED" : "OK", checks, failures, SR);
+    return failures ? 1 : 0;
+}

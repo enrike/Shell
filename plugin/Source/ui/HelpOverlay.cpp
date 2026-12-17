@@ -1,0 +1,110 @@
+// Shell — quick help. SPDX-License-Identifier: GPL-3.0-or-later
+#include "HelpOverlay.h"
+
+namespace shell
+{
+using namespace juce;
+using namespace ixi::ui;
+
+const char* const HELP_TEXT = R"(THE IDEA
+Shell is a live looping sampler. It records the sound that comes in, a few beats at a time, into eight buffers, and plays the eight buffers in loops at once. Each buffer belongs to one of the eight shapes on the field. Where a shape is sets how its loop sounds: left <-> right = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), bottom <-> top = volume. The shape itself, a square whose four corners can be pulled in, is the loop's effect: a flanger and a tremolo.
+
+GET STARTED
+- Press Play (top bar, or Space).
+- Click sample -> at the top of the field (or press R): on the next beat slot 1 records into buffer 1 (the black shape), then slot 2 into buffer 2 (red)... round the eight, again and again, until you click it (or R) again. Each buffer loops as soon as it has sound.
+- Or right-click a shape and import a sound file into its buffer (or drop audio files on the window: they go to the selected shapes).
+- Move the shapes. Pull the corners of the square in the SHAPE card.
+
+THE SEQUENCE BAR (top of the field, as the original)
+- sample -> : sampling on / off (R). Red while on.
+- 120 bpm: drag it up / down to change the tempo (30 to 300 bpm). In a plugin with Sync to host on, the host's tempo is used.
+- The eight squares are the eight slots, one per buffer. Drag a square down to make the slot longer: 1 to 12 beats (the number above it). Right-click: the slot off (faint) or on; a slot that is off is skipped. While sampling, the square being recorded is red and the one that has just recorded is green.
+- A new length (or tempo) is used the next time that buffer records. Locked shapes are skipped too.
+
+SHAPES
+- Click selects a shape and shows it in the SHAPE card; Shift / Ctrl / Cmd + click adds or removes; drag on empty space to box-select. Ctrl / Cmd + A selects all. Keys 1 to 8 show and select shape 1 to 8.
+- Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only volume). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
+- Alt + drag records the movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
+- Double-click a shape: back to the square (no effects).
+- Right-click a shape: mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places.
+- A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. Hover a shape to see its pitch, volume, buffer and effect values.
+
+THE SHAPE CARD
+- The eight buttons show the shapes (click one to show it here, also when it is moving).
+- The square: drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its effect: 1 across = tremolo speed, 1 down = tremolo depth, 2 across = flanger delay, 2 down = flanger feedback, 3 across = flanger depth, 3 up = flanger speed, 4 across = flanger level (4 up does nothing, as in the original). The values are shown under it. Alt + drag records the vertex (or the four) and replays it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
+- Mute, Reverse, Lock, Reset (the square), Random (a random shape).
+- Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
+- Import sound: a file into this shape's buffer (into every selected shape if it is one of them). Files keep their own length.
+
+SAMPLING
+- Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.
+- Start at (off when all the way left): wait until the sound reaches that level, then start at once (otherwise sampling starts on the next beat).
+- Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
+- Clear all buffers (click twice).
+
+SETTINGS & SESSIONS, TOP BAR
+- Session: Save writes a .json file with the settings, the shapes (place, square, paths, region), the sequence and the eight buffers: buffers that only exist in Shell are written as WAV next to it (<session>-buffer1.wav...), imported ones are found by their path. Saved and imported sessions go to the menu; pick one to load it. new session (click twice): empty buffers, shapes at random places; reset to default (click twice): every setting back to default.
+- Pitch Range: the pitch at the left and right edges (-36 to +36 st; double-click: +/-12). Grid: what a dragged shape sticks to (Off, Cents, Scale, Harmonic); Scale and Harmonic also keep every shape's pitch on the grid.
+- Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport.
+- The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/Shell/state).
+- Top bar: Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol; Rec WAV records the master output (24-bit) to Music/Shell.
+
+SHORTCUTS
+Space ................. Play / stop
+R ..................... Sampling on / off
+1 ... 8 ............... Show shape 1 ... 8
+Arrows (+Shift) ....... Move the selected shapes
+Ctrl / Cmd + A ........ Select all shapes
+Shift + drag .......... Move only across or only up / down
+Alt + drag ............ Record the movement (shape or vertex)
+Double-click .......... Back to the square
+Right click ........... Shape menu / slot on-off / vertex menu
+G ..................... Show / hide guides
+Esc ................... Close this help / stop every movement
+H / ? ................. This help
+
+Shell was first made by ixi software in 2003 (Macromedia Director and Pure Data); this is its JUCE version, by www.ixi-audio.net.
+Shell is free software under the GNU GPL v3 or later.)";
+
+HelpOverlay::HelpOverlay()
+{
+    body.setMultiLine (true, true);
+    body.setReadOnly (true);
+    body.setScrollbarsShown (true);
+    body.setCaretVisible (false);
+    body.setFont (sans (12.5f));
+    body.setColour (TextEditor::backgroundColourId, Colours::white);
+    body.setColour (TextEditor::outlineColourId, Colours::transparentBlack);
+    body.setColour (TextEditor::focusedOutlineColourId, Colours::transparentBlack);
+    body.setColour (TextEditor::textColourId, slate700);
+    body.setText (String::fromUTF8 (HELP_TEXT), false);
+    body.setWantsKeyboardFocus (false);
+    addAndMakeVisible (body);
+    closeBtn.onClick = [this] { setVisible (false); };
+    addAndMakeVisible (closeBtn);
+}
+
+void HelpOverlay::paint (Graphics& g)
+{
+    g.fillAll (slate900.withAlpha (0.45f));
+    g.setColour (Colours::white); g.fillRoundedRectangle (panelArea.toFloat(), 8.0f);
+    g.setColour (slate800); g.drawRoundedRectangle (panelArea.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (slate900); g.setFont (sans (15.0f, true));
+    g.drawText ("Shell", panelArea.getX() + 16, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.setColour (muted); g.setFont (sans (11.0f));
+    g.drawText ("quick help", panelArea.getX() + 66, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.setFont (mono (9.0f));
+    g.drawText ("Esc to close", panelArea.getRight() - 116, panelArea.getY() + 10, 100, 22, Justification::centredRight);
+    g.setColour (slate200);
+    g.fillRect (panelArea.getX(), panelArea.getY() + 40, panelArea.getWidth(), 1);
+    g.fillRect (panelArea.getX(), panelArea.getBottom() - 48, panelArea.getWidth(), 1);
+}
+
+void HelpOverlay::resized()
+{
+    panelArea = getLocalBounds().reduced (16).withSizeKeepingCentre (std::min (680, getWidth() - 32), std::min (760, (int) (getHeight() * 0.88)));
+    body.setBounds (panelArea.getX() + 12, panelArea.getY() + 44, panelArea.getWidth() - 24, panelArea.getHeight() - 96);
+    closeBtn.setBounds (panelArea.getRight() - 16 - 70, panelArea.getBottom() - 38, 70, 28);
+}
+
+} // namespace shell

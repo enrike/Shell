@@ -47,3 +47,22 @@ Decisions taken with the owner while building Shell. Shared ones go to
   example session).
 - **(19) Repository**: Claude creates `main` (initial commit: README + LICENSE). The owner renamed the repository
   to `enrike/Shell`.
+
+## Building v0.1.0 (2026-12-17)
+
+- **Guide checklist (§12)**: what applies and how is in `docs/DESIGN.md` §8. In short: everything applies except
+  the sample library row (each shape has its own buffer); the SAMPLING card is adapted (it is the app's core:
+  round the eight buffers on the beat, recordings in memory, no time limit); MIDI is declared and unused.
+- **Pitch Grid on a horizontal axis**: the guide's guides are horizontal lines (pitch = height); in Shell pitch is
+  x, so the guide lines are vertical and their labels / cent ticks run along the bottom of the field.
+- **Session keys** (guide): the field colour is `backgroundColor`; the SAMPLING card's Source and Start at are plugin
+  state (`recSource`, `startAtDb` on the model's ValueTree), not session data.
+- **SHAPE card, compact**: the five shape buttons (Mute, Reverse, Lock, Reset, Random) in one row and the quad
+  editor at 186 px, so the whole panel fits at the default 1280 × 960 without a scroll bar.
+- **Vertex menu Start** (decision 13): Stop keeps the vertex's path, Start replays it; Reset (vertex or shape)
+  forgets it. Kept in memory only (sessions store the paths that are playing).
+- **Effects tail**: the flanger's feedback (up to 0.9 on a 60 ms delay) rings for seconds after Stop, as in the
+  original; `getTailLengthSeconds` = 4 s (about −60 dB).
+- **LV2 beats**: JUCE's LV2 wrapper gives no beat position; the processor counts beats from the song position in
+  samples as the guide says (§6: add them up block by block while the song plays on, samples × tempo after a
+  start, seek or loop).

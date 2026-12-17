@@ -1,0 +1,195 @@
+// Shell — the quad editor of the SHAPE card (the original's 200 x 200 edit area, docs/ORIGINAL.md §2.4): the shown
+// shape's quad in large, the vertex numbers, the tail. Drag a vertex (near it) to move it, drag inside to move the
+// four (it stops when a vertex would leave the square), Alt + drag records the movement, double-click = the square,
+// right-click a vertex = Reset / Stop. SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <JuceHeader.h>
+#include "../Model.h"
+#include "../ixi/look/IxiUiKit.h"
+#include "FieldComponent.h"
+
+namespace shell
+{
+
+class QuadEditor : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    explicit QuadEditor (Model& m) : model (m)
+    {
+        setTooltip ("Drag a vertex (or inside, to move the four): pulled in from its corner, each vertex sets an effect. "
+                    "Alt + drag records the movement. Double-click: the square. Right-click a vertex: reset / stop");
+        startTimerHz (15);
+    }
+
+    float scale() const { return area().getWidth() / EDIT_SIZE; }
+    juce::Rectangle<float> area() const
+    {
+        const float s = (float) std::min (getWidth(), getHeight()) - 16.0f;
+        return juce::Rectangle<float> (s, s).withCentre (getLocalBounds().toFloat().getCentre());
+    }
+    juce::Point<float> toPx (float x, float y) const { const auto a = area(); return { a.getX() + x * scale(), a.getY() + y * scale() }; }
+    juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
+
+    int vertexAt (juce::Point<float> px) const
+    {
+        const auto q = model.quadOf (model.shown);
+        int best = -1;
+        float bestD = 20.0f * scale();   // the original: < 20 px
+        for (int k = 0; k < 4; ++k)
+        {
+            const float d = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]).getDistanceFrom (px);
+            if (d < bestD) { bestD = d; best = k; }
+        }
+        return best;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        using namespace ixi::ui;
+        const auto a = area();
+        g.setColour (juce::Colours::white);
+        g.fillRect (a);
+        g.setColour (slate200);
+        g.drawRect (a.expanded (1.0f), 1.0f);
+        const int i = model.shown;
+        const auto q = model.quadOf (i);
+        drawShape (g, a, q, SHAPE_COLOURS[i].withAlpha (model.shapes[(size_t) i].mute ? 0.4f : 1.0f), 1.5f);
+        g.setFont (mono (9.0f));
+        for (int k = 0; k < 4; ++k)
+        {
+            const auto p = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
+            const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
+            g.setColour (moving ? juce::Colour (0xffdc2626) : slate700);
+            g.fillEllipse (p.x - 2.5f, p.y - 2.5f, 5.0f, 5.0f);
+            // the number inside the quad, next to its vertex (as the original)
+            const float dx = (k == 0 || k == 3) ? 8.0f : -14.0f, dy = (k == 0 || k == 1) ? 6.0f : -16.0f;
+            g.drawText (juce::String (k + 1), juce::Rectangle<float> (p.x + dx, p.y + dy, 10, 10), juce::Justification::centred);
+        }
+        if (recording)
+        {
+            g.setColour (juce::Colour (0xffdc2626));
+            g.drawText (juce::String::fromUTF8 ("\xe2\x97\x8f rec"), a.reduced (4).removeFromBottom (12), juce::Justification::bottomRight);
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        const int i = model.shown;
+        const int v = vertexAt (e.position);
+        if (e.mods.isPopupMenu())
+        {
+            if (v < 0) return;
+            juce::PopupMenu m;
+            m.addSectionHeader ("Vertex " + juce::String (v + 1));
+            m.addItem (1, "Reset (back to its corner)");
+            const auto& sh = model.shapes[(size_t) i];
+            m.addItem (3, "Start (its stopped movement)", ! sh.vertexPaths[(size_t) v].valid() && sh.stoppedVertexPaths[(size_t) v].valid());
+            m.addItem (2, "Stop (its recorded movement)", sh.vertexPaths[(size_t) v].valid());
+            juce::Component::SafePointer<QuadEditor> safe (this);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, i, v] (int r)
+            {
+                if (safe == nullptr) return;
+                if (r == 1) safe->model.resetVertex (i, v);
+                if (r == 2) safe->model.stopVertexPath (i, v);
+                if (r == 3) safe->model.startVertexPath (i, v);
+            });
+            return;
+        }
+        vertex = v;
+        // grabbing a vertex (or the quad) stops its recorded movement
+        if (vertex >= 0) model.stopVertexPath (i, vertex);
+        else model.stopVertexPaths (i);
+        from = model.shapes[(size_t) i].quad;
+        start = e.position;
+        recording = e.mods.isAltDown();
+        if (recording)
+        {
+            recStart = juce::Time::getMillisecondCounterHiRes();
+            for (auto& p : paths) p = {};
+            record();
+        }
+        startTimerHz (60);
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        const int i = model.shown;
+        const auto d = (e.position - start) / scale();
+        auto q = from;
+        if (vertex >= 0)
+        {
+            q[(size_t) (2 * vertex)] = juce::jlimit (0.0f, EDIT_SIZE, from[(size_t) (2 * vertex)] + d.x);
+            q[(size_t) (2 * vertex + 1)] = juce::jlimit (0.0f, EDIT_SIZE, from[(size_t) (2 * vertex + 1)] + d.y);
+        }
+        else
+        {
+            // the whole quad: it stops as soon as a vertex would leave the square (as the original)
+            float dx = d.x, dy = d.y;
+            for (int k = 0; k < 4; ++k)
+            {
+                dx = juce::jlimit (-from[(size_t) (2 * k)], EDIT_SIZE - from[(size_t) (2 * k)], dx);
+                dy = juce::jlimit (-from[(size_t) (2 * k + 1)], EDIT_SIZE - from[(size_t) (2 * k + 1)], dy);
+            }
+            for (int k = 0; k < 4; ++k) { q[(size_t) (2 * k)] += dx; q[(size_t) (2 * k + 1)] += dy; }
+        }
+        model.setQuad (i, q);
+        record();
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (recording)
+        {
+            record();
+            recording = false;
+            const int i = model.shown;
+            for (int k = 0; k < 4; ++k)
+            {
+                if (vertex >= 0 && k != vertex) continue;
+                auto p = paths[(size_t) k];
+                if (p.t.size() < 2) continue;
+                p.duration = (double) p.t.back() + 1.0 / 30.0;
+                model.setVertexPath (i, k, std::move (p));
+            }
+            model.notifyToast (vertex >= 0 ? "Recorded vertex " + juce::String (vertex + 1) + ": it replays in a loop."
+                                           : juce::String ("Recorded the quad's movement: it replays in a loop."));
+        }
+        vertex = -1;
+        startTimerHz (15);
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent&) override { model.resetQuad (model.shown); }
+
+private:
+    void timerCallback() override
+    {
+        if (recording) record();
+        repaint();
+    }
+
+    void record()
+    {
+        if (! recording) return;
+        const float t = (float) ((juce::Time::getMillisecondCounterHiRes() - recStart) / 1000.0);
+        const auto q = model.shapes[(size_t) model.shown].quad;
+        for (int k = 0; k < 4; ++k)
+        {
+            auto& p = paths[(size_t) k];
+            if (! p.t.empty() && t - p.t.back() < 0.005f) continue;
+            p.t.push_back (t);
+            p.x.push_back (q[(size_t) (2 * k)]);
+            p.y.push_back (q[(size_t) (2 * k + 1)]);
+        }
+    }
+
+    Model& model;
+    int vertex = -1;
+    std::array<float, 8> from {};
+    juce::Point<float> start;
+    bool recording = false;
+    double recStart = 0;
+    std::array<PathData, 4> paths;
+};
+
+} // namespace shell

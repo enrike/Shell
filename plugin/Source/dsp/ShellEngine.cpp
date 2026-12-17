@@ -1,0 +1,655 @@
+// Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
+#include "ShellEngine.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace shell
+{
+
+namespace
+{
+constexpr double kTwoPi = 6.283185307179586;
+
+float clampf (float v, float lo, float hi) noexcept { return v < lo ? lo : (v > hi ? hi : v); }
+
+float hermite (float xm1, float x0, float x1, float x2, float t) noexcept
+{
+    const float c = (x1 - xm1) * 0.5f;
+    const float v = x0 - x1;
+    const float w = c + v;
+    const float a = w + v + (x2 - x0) * 0.5f;
+    const float b = w + a;
+    return ((a * t - b) * t + c) * t + x0;
+}
+
+void raisePeak (std::atomic<float>& a, float v) noexcept
+{
+    if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed);
+}
+
+bool sameRate (double a, double b) noexcept { return std::abs (a - b) < 1e-6; }
+} // namespace
+
+float dbToGain (float db) noexcept { return db <= MIN_DB ? 0.0f : std::pow (10.0f, db / 20.0f); }
+
+BufferData::BufferData (int cap, double sampleRate)
+    : L ((size_t) std::max (0, cap), 0.0f), R ((size_t) std::max (0, cap), 0.0f), capacity (std::max (0, cap)), sr (sampleRate)
+{
+}
+
+// ---------------------------------------------------------------- static helpers
+double ShellEngine::pitchFor (float x, const Params& p) noexcept
+{
+    if (! p.pitchOn) return 0.0;
+    const double lo = p.pitchMin, hi = std::max ((double) p.pitchMax, lo + 1.0);
+    const double st = lo + (double) clampf (x, 0.0f, 1.0f) * (hi - lo);
+    return quantisePitch (p.pitchGrid, p.scale, st, lo, hi);
+}
+
+float ShellEngine::xForPitch (double st, const Params& p) noexcept
+{
+    const double lo = p.pitchMin, hi = std::max ((double) p.pitchMax, lo + 1.0);
+    return clampf ((float) ((st - lo) / (hi - lo)), 0.0f, 1.0f);
+}
+
+std::array<float, 8> ShellEngine::quadValues (const float* q) noexcept
+{
+    const float E = EDIT_SIZE;
+    return { std::abs (q[0]),     std::abs (q[1]),       // 1H 1V: vertex 1 from the top left corner
+             std::abs (E - q[2]), std::abs (q[3]),       // 2H 2V: vertex 2 from the top right corner
+             std::abs (E - q[4]), std::abs (E - q[5]),   // 3H 3V: vertex 3 from the bottom right corner
+             std::abs (q[6]),     std::abs (E - q[7]) }; // 4H 4V: vertex 4 from the bottom left corner (4V unused)
+}
+
+ShellEngine::Fx ShellEngine::fxFor (const std::array<float, 8>& v) noexcept
+{
+    Fx f;
+    f.tremRate   = 0.1f * v[0];                          // Hz
+    f.tremDepth  = clampf (v[1] / 200.0f, 0.0f, 1.0f);
+    f.flBaseMs   = 0.15f * v[2];
+    f.flFeedback = clampf (v[3] / 200.0f, 0.0f, 0.9f);   // below 1, so it never runs away
+    f.flDepthMs  = 0.15f * v[4];
+    f.flRate     = 0.15f * v[5];                         // Hz
+    f.flWet      = clampf (v[6] / 200.0f, 0.0f, 1.0f);
+    return f;
+}
+
+int ShellEngine::slotSamples (int beats, double bpm, double sampleRate) noexcept
+{
+    beats = std::clamp (beats, MIN_BEATS, MAX_BEATS);
+    bpm = std::max (1.0, bpm);
+    return (int) std::lround ((double) beats * 60.0 / bpm * sampleRate);
+}
+
+void ShellEngine::pathAt (const PathData& path, double t, float& x, float& y) noexcept
+{
+    if (! path.valid()) return;
+    t = std::fmod (t, path.duration);
+    if (t < 0) t += path.duration;
+    const auto& T = path.t;
+    const size_t n = T.size();
+    if (n == 1 || t <= T[0]) { x = path.x[0]; y = path.y[0]; return; }
+    if (t >= T[n - 1]) { x = path.x[n - 1]; y = path.y[n - 1]; return; }
+    const size_t i = (size_t) (std::upper_bound (T.begin(), T.end(), (float) t) - T.begin());   // T[i-1] <= t < T[i]
+    const size_t a = i - 1;
+    const float span = T[i] - T[a];
+    const float f = span > 0 ? (float) ((t - T[a]) / span) : 0.0f;
+    x = path.x[a] + (path.x[i] - path.x[a]) * f;
+    y = path.y[a] + (path.y[i] - path.y[a]) * f;
+}
+
+// ---------------------------------------------------------------- engine
+ShellEngine::ShellEngine()
+{
+    for (int n = 0; n < NUM_SHAPES; ++n)
+    {
+        shapes.x[(size_t) n] = 0.5f;
+        shapes.y[(size_t) n] = 0.5f;
+        const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        for (int k = 0; k < 8; ++k) { shapes.quad[(size_t) n][(size_t) k] = sq[k]; status.quad[(size_t) n][(size_t) k] = sq[k]; }
+        shapes.regionStart[(size_t) n] = 0.0f;
+        shapes.regionEnd[(size_t) n] = 1.0f;
+        shapes.beats[(size_t) n] = DEFAULT_BEATS;
+        shapes.slotOn[(size_t) n] = 1;
+        status.x[(size_t) n] = 0.5f;
+        status.y[(size_t) n] = 0.5f;
+    }
+}
+
+void ShellEngine::prepare (double sampleRate)
+{
+    srD = sampleRate > 0 ? sampleRate : 44100.0;
+    sr.store (srD);
+    kGlide = (float) (1.0 - std::exp (-1.0 / (GLIDE_S * srD)));
+    kFx = (float) (1.0 - std::exp (-1.0 / (FX_GLIDE_S * srD)));
+    kMaster = (float) (1.0 - std::exp (-1.0 / (TAU_MASTER * srD)));
+    startStep = (float) (1.0 / (START_S * srD));
+    stopStep = (float) (1.0 / (STOP_S * srD));
+    xfadeN = std::max (1.0, LOOP_XFADE_S * srD);
+    delayLen = (int) (MAX_DELAY_S * srD) + 4;
+    for (auto& v : voice)
+    {
+        v.dL.assign ((size_t) delayLen, 0.0f);
+        v.dR.assign ((size_t) delayLen, 0.0f);
+    }
+    frameCounter = 0;
+    status.frames = 0;
+    reset();
+}
+
+void ShellEngine::reset() noexcept
+{
+    for (auto& v : voice)
+    {
+        v.main = {};
+        v.tail = {};
+        v.started = false;
+        v.g = v.gT = 0;
+        std::fill (std::begin (v.fx), std::end (v.fx), 0.0f);
+        std::fill (std::begin (v.fxT), std::end (v.fxT), 0.0f);
+        v.flPhase = v.trPhase = 0;
+        std::fill (v.dL.begin(), v.dL.end(), 0.0f);
+        std::fill (v.dR.begin(), v.dR.end(), 0.0f);
+        v.dPos = 0;
+    }
+    env = 0;
+    wasPlaying = false;
+    beatPos = 0;
+    sState = SamplerState::Idle;
+    recSlot = -1;
+    recBuf = nullptr;
+    recPos = recLen = 0;
+    nextSlot = 0;
+    status.samplerState = 0;
+    status.recSlot = -1;
+}
+
+void ShellEngine::takeBuffers() noexcept
+{
+    for (int n = 0; n < NUM_SHAPES; ++n)
+    {
+        BufferData* b = buffers.incoming[(size_t) n].exchange (nullptr);
+        if (b == nullptr) continue;
+        auto& v = voice[(size_t) n];
+        if (recBuf != nullptr && recBuf == v.buf)
+        {   // the buffer being recorded was replaced: that recording ends here
+            recBuf->version.fetch_add (1);
+            recBuf = nullptr;
+            recSlot = -1;
+            nextSlot = (n + 1) % NUM_SHAPES;
+            sState = SamplerState::WaitingBeat;
+        }
+        v.buf = b;
+        v.started = false;
+    }
+}
+
+bool ShellEngine::startRecording (const Params&, double bpm) noexcept
+{
+    for (int k = 0; k < NUM_SHAPES; ++k)
+    {
+        const int s = (nextSlot + k) % NUM_SHAPES;
+        if (shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) == 0
+            || shapes.locked[(size_t) s].load (std::memory_order_relaxed) != 0)
+            continue;   // off or locked: skipped without taking time
+        int need = slotSamples (shapes.beats[(size_t) s].load (std::memory_order_relaxed), bpm, srD);
+        auto& v = voice[(size_t) s];
+        BufferData* b = v.buf;
+        const bool fits = b != nullptr && sameRate (b->sr, srD) && b->capacity >= need;
+        if (! fits)
+        {
+            // a bigger buffer (or one at this sample rate) prepared by the message thread
+            BufferData* sp = buffers.spare[(size_t) s].exchange (nullptr);
+            if (sp != nullptr && sameRate (sp->sr, srD) && sp->capacity > 0)
+            {
+                v.buf = b = sp;
+                v.started = false;
+            }
+        }
+        if (b == nullptr || ! sameRate (b->sr, srD) || b->capacity < 2) continue;   // nothing to record into
+        need = std::min (need, b->capacity);
+        b->len.store (need, std::memory_order_relaxed);
+        b->imported.store (false, std::memory_order_relaxed);
+        b->fromState.store (false, std::memory_order_relaxed);
+        b->version.fetch_add (1, std::memory_order_relaxed);
+        recBuf = b;
+        recSlot = s;
+        recPos = 0;
+        recLen = need;
+        sState = SamplerState::Recording;
+        status.recStarts[(size_t) s].fetch_add (1, std::memory_order_relaxed);
+        return true;
+    }
+    return false;
+}
+
+void ShellEngine::control (const Params& p) noexcept
+{
+    const double dt = (double) CONTROL_N / srD;
+    for (int n = 0; n < NUM_SHAPES; ++n)
+    {
+        auto& v = voice[(size_t) n];
+        const size_t i = (size_t) n;
+
+        float px = shapes.x[i].load (std::memory_order_relaxed), py = shapes.y[i].load (std::memory_order_relaxed);
+        const PathData* mp = shapes.movePath[i].load (std::memory_order_acquire);
+        if (mp != v.lastMove) { v.lastMove = mp; v.moveT = 0; }
+        if (mp != nullptr && mp->valid())
+        {
+            pathAt (*mp, v.moveT, px, py);
+            v.moveT = std::fmod (v.moveT + dt, mp->duration);
+        }
+        v.px = clampf (px, 0.0f, 1.0f);
+        v.py = clampf (py, 0.0f, 1.0f);
+
+        for (int k = 0; k < 4; ++k)
+        {
+            float qx = shapes.quad[i][(size_t) (2 * k)].load (std::memory_order_relaxed);
+            float qy = shapes.quad[i][(size_t) (2 * k + 1)].load (std::memory_order_relaxed);
+            const PathData* vp = shapes.vertexPath[i][(size_t) k].load (std::memory_order_acquire);
+            if (vp != v.lastVertex[k]) { v.lastVertex[k] = vp; v.vertexT[k] = 0; }
+            if (vp != nullptr && vp->valid())
+            {
+                pathAt (*vp, v.vertexT[k], qx, qy);
+                v.vertexT[k] = std::fmod (v.vertexT[k] + dt, vp->duration);
+            }
+            v.quad[2 * k] = qx;
+            v.quad[2 * k + 1] = qy;
+        }
+
+        const double st = pitchFor (v.px, p);
+        const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
+        double rate = std::exp2 (st / 12.0) * bufSr / srD;
+        if (shapes.reverse[i].load (std::memory_order_relaxed) != 0) rate = -rate;
+        v.rateT = rate;
+        v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (v.py);
+
+        if (p.effectsOn)
+        {
+            const Fx f = fxFor (quadValues (v.quad));
+            const float t[7] = { f.tremRate, f.tremDepth, f.flBaseMs, f.flFeedback, f.flDepthMs, f.flRate, f.flWet };
+            std::copy (std::begin (t), std::end (t), std::begin (v.fxT));
+        }
+        else
+            std::fill (std::begin (v.fxT), std::end (v.fxT), 0.0f);
+    }
+}
+
+float ShellEngine::readAt (const BufferData& b, const std::vector<float>& ch, double pos) const noexcept
+{
+    const int len = b.len.load (std::memory_order_relaxed);
+    const int i = (int) std::floor (pos);
+    const float t = (float) (pos - i);
+    auto at = [&] (int k) { return k >= 0 && k < len ? ch[(size_t) k] : 0.0f; };
+    return hermite (at (i - 1), at (i), at (i + 1), at (i + 2), t);
+}
+
+void ShellEngine::region (const Voice& v, int len, int& s0, int& s1) const noexcept
+{
+    const size_t n = (size_t) (&v - voice.data());
+    float a = clampf (shapes.regionStart[n].load (std::memory_order_relaxed), 0.0f, 1.0f);
+    float b = clampf (shapes.regionEnd[n].load (std::memory_order_relaxed), 0.0f, 1.0f);
+    if (b < a) std::swap (a, b);
+    s0 = (int) std::floor ((double) a * len);
+    s1 = (int) std::ceil ((double) b * len);
+    s0 = std::clamp (s0, 0, len);
+    s1 = std::clamp (s1, 0, len);
+    if (s1 - s0 < 2) { s0 = 0; s1 = len; }
+}
+
+void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
+{
+    const double span = (double) (s1 - s0);
+    const double pos = v.main.pos;
+    const bool fwd = v.rate >= 0;
+    const double fade = xfadeN * std::abs (v.rate);   // buffer samples the crossfade takes
+    if (pos >= s0 && pos < s1)
+    {
+        // near the loop point: the ending pass fades out over its last 5 ms while the next one fades in from the start
+        const double left = fwd ? (double) s1 - pos : pos - (double) s0;
+        if (v.tail.on || left > fade || span <= 2.0 * fade) return;
+        v.tail = v.main;
+        v.tail.step = -v.tail.amp / (float) xfadeN;
+        v.main.pos = fwd ? (double) s0 + (fade - left) : (double) s1 - 1.0 - (fade - left);
+    }
+    else
+    {
+        // outside the region (it is too short for a crossfade before the end, or the region or the buffer changed)
+        v.tail = v.main;
+        v.tail.step = -v.tail.amp / (float) xfadeN;
+        double p = std::fmod (pos - s0, span);
+        if (p < 0) p += span;
+        v.main.pos = s0 + p;
+    }
+    v.tail.on = v.tail.amp > 0;
+    v.main.amp = 0;
+    v.main.step = (float) (1.0 / xfadeN);
+}
+
+void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
+{
+    auto& v = voice[(size_t) n];
+    float xL = 0, xR = 0;
+
+    v.g += (v.gT - v.g) * kGlide;
+    v.rate += (v.rateT - v.rate) * (double) kGlide;
+
+    BufferData* b = v.buf;
+    const int len = b != nullptr ? b->len.load (std::memory_order_relaxed) : 0;
+    if (len >= 2 && env > 0)
+    {
+        int s0 = 0, s1 = len;
+        region (v, len, s0, s1);
+        if (! v.started)
+        {
+            v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
+            v.main = {};
+            v.main.pos = v.rate >= 0 ? (double) s0 : (double) s1 - 1.0;
+            v.main.amp = 1;
+            v.main.on = true;
+            v.tail.on = false;
+            v.started = true;
+        }
+        wrap (v, s0, s1);
+
+        float aL = readAt (*b, b->L, v.main.pos) * v.main.amp;
+        float aR = readAt (*b, b->R, v.main.pos) * v.main.amp;
+        if (v.main.amp < 1.0f) v.main.amp = std::min (1.0f, v.main.amp + v.main.step);
+        v.main.pos += v.rate;
+        if (v.tail.on)
+        {
+            aL += readAt (*b, b->L, v.tail.pos) * v.tail.amp;
+            aR += readAt (*b, b->R, v.tail.pos) * v.tail.amp;
+            v.tail.pos += v.rate;
+            v.tail.amp += v.tail.step;
+            if (v.tail.amp <= 0) v.tail.on = false;
+        }
+        const float g = v.g * env;
+        xL = aL * g;
+        xR = aR * g;
+    }
+    else if (env <= 0)
+        v.started = false;   // next Play starts from the beginning of the region
+
+    // effects: y = tremolo (x + flanger (x)), normalised so the untouched square gives x (docs/DESIGN.md §3)
+    for (int k = 0; k < 7; ++k) v.fx[k] += (v.fxT[k] - v.fx[k]) * kFx;
+    const float tremRate = v.fx[0], tremDepth = v.fx[1], flBase = v.fx[2], flFb = v.fx[3], flDepth = v.fx[4],
+                flRate = v.fx[5], flWet = v.fx[6];
+
+    const double delayMs = (double) flBase + (double) flDepth * std::cos (v.flPhase);
+    double d = delayMs * 0.001 * srD;
+    d = std::clamp (d, 1.0, (double) delayLen - 3.0);
+    double rp = (double) v.dPos - d;
+    if (rp < 0) rp += delayLen;
+    const int i0 = (int) rp;
+    const float fr = (float) (rp - i0);
+    const int i1 = (i0 + 1) % delayLen;
+    const float wL = v.dL[(size_t) i0] + (v.dL[(size_t) i1] - v.dL[(size_t) i0]) * fr;
+    const float wR = v.dR[(size_t) i0] + (v.dR[(size_t) i1] - v.dR[(size_t) i0]) * fr;
+    v.dL[(size_t) v.dPos] = xL + flFb * wL;
+    v.dR[(size_t) v.dPos] = xR + flFb * wR;
+    if (++v.dPos >= delayLen) v.dPos = 0;
+    v.flPhase += kTwoPi * (double) flRate / srD;
+    if (v.flPhase >= kTwoPi) v.flPhase -= kTwoPi;
+
+    const float m = (1.0f + tremDepth * (float) std::cos (v.trPhase)) / (1.0f + tremDepth);
+    v.trPhase += kTwoPi * (double) tremRate / srD;
+    if (v.trPhase >= kTwoPi) v.trPhase -= kTwoPi;
+
+    outL = (xL + flWet * wL) * m;
+    outR = (xR + flWet * wR) * m;
+}
+
+void ShellEngine::process (const float* inL, const float* inR, float* outL, float* outR, int n, const Params& p) noexcept
+{
+    buffers.blockSeq.fetch_add (1);   // odd: in process()
+    takeBuffers();
+
+    const bool synced = p.syncToHost && p.hostValid;
+    const double bpm = synced ? std::clamp (p.hostBpm, 1.0, 999.0) : (double) clampf (p.bpm, MIN_BPM, MAX_BPM);
+    const bool playing = synced ? p.hostPlaying : p.play;
+    const double bps = bpm / 60.0 / srD;   // beats per sample
+
+    if (synced && playing) beatPos = p.hostPpq;
+    if (playing && ! wasPlaying)
+    {
+        if (! synced) beatPos = 0;
+        for (auto& v : voice) if (env <= 0) v.started = false;
+    }
+    // beat edges: on the first sample if Play starts on a beat; a host that jumps back starts counting again
+    if (playing && (! wasPlaying || beatPos < lastBeat)) lastBeat = std::ceil (beatPos - 1e-9) - 1.0;
+    wasPlaying = playing;
+
+    const bool samplingOn = p.sampling && playing;
+    const bool thresholdOn = p.thresholdDb > kRecThresholdOff + 0.5f;
+    const float thrGain = thresholdOn ? dbToGain (p.thresholdDb) : 0.0f;
+    if (! playing && sState == SamplerState::Recording && recBuf != nullptr)
+    {   // Stop also stops sampling: the recording ends where it is
+        recBuf->version.fetch_add (1, std::memory_order_relaxed);
+        recBuf = nullptr;
+        recSlot = -1;
+    }
+    if (! playing) sState = SamplerState::Idle;
+
+    const float mT = dbToGain (p.masterDb);
+    const float* in0 = inL;
+    const float* in1 = p.numInputs >= 2 && inR != nullptr ? inR : inL;
+    float pkL = 0, pkR = 0;
+
+    for (int i = 0; i < n; ++i)
+    {
+        if (frameCounter % CONTROL_N == 0) control (p);
+        ++frameCounter;
+
+        if (playing) env = std::min (1.0f, env + startStep);
+        else env = std::max (0.0f, env - stopStep);
+
+        bool edge = false;
+        if (playing)
+        {
+            const double fb = std::floor (beatPos + 1e-9);
+            if (fb > lastBeat) { edge = true; lastBeat = fb; }
+            beatPos += bps;
+        }
+
+        float l = 0, r = 0;
+        for (int v = 0; v < NUM_SHAPES; ++v)
+        {
+            float vl, vr;
+            renderVoice (v, vl, vr);
+            l += vl;
+            r += vr;
+        }
+        mGain += (mT - mGain) * kMaster;
+        l *= 0.5f * mGain;
+        r *= 0.5f * mGain;
+        outL[i] = l;
+        outR[i] = r;
+        pkL = std::max (pkL, std::abs (l));
+        pkR = std::max (pkR, std::abs (r));
+
+        // ---- the sampler's source
+        const float a0 = in0 != nullptr && p.numInputs > 0 ? in0[i] : 0.0f;
+        const float a1 = in1 != nullptr && p.numInputs > 0 ? in1[i] : 0.0f;
+        float sL = 0, sR = 0;
+        switch (p.source)
+        {
+            case RecSource::Input1:  sL = sR = a0; break;
+            case RecSource::Input2:  sL = sR = a1; break;
+            case RecSource::Input12: sL = a0; sR = a1; break;
+            case RecSource::Output:  sL = l; sR = r; break;
+            case RecSource::InputPlusOutput: sL = a0 + l; sR = a1 + r; break;
+        }
+        inPkL = std::max (inPkL, std::abs (sL));
+        inPkR = std::max (inPkR, std::abs (sR));
+
+        // ---- the sampler (docs/DESIGN.md §3): slot n records its beats into buffer n, round the eight
+        switch (sState)
+        {
+            case SamplerState::Idle:
+                if (samplingOn)
+                {
+                    nextSlot = 0;
+                    sState = thresholdOn ? SamplerState::WaitingInput : SamplerState::WaitingBeat;
+                    if (! thresholdOn && edge) startRecording (p, bpm);
+                }
+                break;
+            case SamplerState::WaitingInput:
+                if (! samplingOn) sState = SamplerState::Idle;
+                else if (std::max (std::abs (sL), std::abs (sR)) >= thrGain && ! startRecording (p, bpm))
+                    sState = SamplerState::WaitingBeat;
+                break;
+            case SamplerState::WaitingBeat:
+                if (! samplingOn) sState = SamplerState::Idle;
+                else if (edge) startRecording (p, bpm);
+                break;
+            case SamplerState::Recording:
+                break;
+        }
+        if (sState == SamplerState::Recording && recBuf != nullptr)
+        {
+            if (recPos < recBuf->capacity)
+            {
+                recBuf->L[(size_t) recPos] = sL;
+                recBuf->R[(size_t) recPos] = sR;
+            }
+            if (++recPos >= recLen)
+            {
+                recBuf->version.fetch_add (1, std::memory_order_relaxed);
+                status.lastRecorded.store (recSlot, std::memory_order_relaxed);
+                nextSlot = (recSlot + 1) % NUM_SHAPES;
+                recBuf = nullptr;
+                recSlot = -1;
+                sState = SamplerState::WaitingBeat;
+                if (! samplingOn) sState = SamplerState::Idle;
+                else startRecording (p, bpm);   // the next slot follows at once (on the beat)
+            }
+        }
+    }
+
+    // ---- status
+    for (int v = 0; v < NUM_SHAPES; ++v)
+    {
+        const auto& vo = voice[(size_t) v];
+        const size_t i = (size_t) v;
+        status.x[i].store (vo.px, std::memory_order_relaxed);
+        status.y[i].store (vo.py, std::memory_order_relaxed);
+        for (int k = 0; k < 8; ++k) status.quad[i][(size_t) k].store (vo.quad[k], std::memory_order_relaxed);
+        status.level[i].store (vo.g * env, std::memory_order_relaxed);
+        const int len = vo.buf != nullptr ? vo.buf->len.load (std::memory_order_relaxed) : 0;
+        status.playPos[i].store (len > 0 && vo.started ? (float) (vo.main.pos / len) : 0.0f, std::memory_order_relaxed);
+        buffers.current[i].store (vo.buf, std::memory_order_release);
+    }
+    status.samplerState.store ((int32_t) sState, std::memory_order_relaxed);
+    status.recSlot.store (sState == SamplerState::Recording ? recSlot : -1, std::memory_order_relaxed);
+    status.recProgress.store (sState == SamplerState::Recording && recLen > 0 ? (float) recPos / (float) recLen : 0.0f,
+                              std::memory_order_relaxed);
+    status.playing.store (playing ? 1 : 0, std::memory_order_relaxed);
+    status.synced.store (synced ? 1 : 0, std::memory_order_relaxed);
+    status.bpm.store ((float) bpm, std::memory_order_relaxed);
+    status.beat.store (beatPos, std::memory_order_relaxed);
+    raisePeak (status.peakL, pkL);
+    raisePeak (status.peakR, pkR);
+    raisePeak (status.inPeakL, inPkL);
+    raisePeak (status.inPeakR, inPkR);
+    inPkL = inPkR = 0;
+    status.frames.fetch_add (n, std::memory_order_relaxed);
+
+    buffers.blockSeq.fetch_add (1);   // even: out of process()
+}
+
+// ---------------------------------------------------------------- BufferPool (message thread)
+void BufferPool::publish (int n, std::unique_ptr<BufferData> b)
+{
+    if (n < 0 || n >= NUM_SHAPES || b == nullptr) return;
+    BufferData* raw = b.get();
+    buffers.push_back (std::move (b));
+    engine.buffers.incoming[(size_t) n].exchange (raw);   // a buffer still waiting there was never taken
+    collect();
+}
+
+const BufferData* BufferPool::bufferOf (int n) const noexcept
+{
+    if (n < 0 || n >= NUM_SHAPES) return nullptr;
+    if (auto* p = engine.buffers.incoming[(size_t) n].load()) return p;
+    return engine.buffers.current[(size_t) n].load();
+}
+
+BufferData* BufferPool::bufferOf (int n) noexcept
+{
+    return const_cast<BufferData*> (static_cast<const BufferPool*> (this)->bufferOf (n));
+}
+
+void BufferPool::ensureCapacity (int n, int need, double sampleRate)
+{
+    if (n < 0 || n >= NUM_SHAPES || need <= 0) return;
+    auto fits = [&] (const BufferData* b) { return b != nullptr && sameRate (b->sr, sampleRate) && b->capacity >= need; };
+    auto& spare = engine.buffers.spare[(size_t) n];
+    if (fits (bufferOf (n)))
+    {
+        spare.exchange (nullptr);   // not needed (freed by collect)
+        return;
+    }
+    if (fits (spare.load())) return;
+    auto b = std::make_unique<BufferData> (need + need / 4, sampleRate);   // some room, so a slow BPM drag does not reallocate each step
+    BufferData* raw = b.get();
+    buffers.push_back (std::move (b));
+    spare.exchange (raw);
+}
+
+void BufferPool::setMovePath (int n, std::unique_ptr<PathData> p)
+{
+    if (n < 0 || n >= NUM_SHAPES) return;
+    const PathData* raw = p.get();
+    if (p != nullptr) paths.push_back (std::move (p));
+    engine.shapes.movePath[(size_t) n].exchange (raw);
+    collect();
+}
+
+void BufferPool::setVertexPath (int n, int vertex, std::unique_ptr<PathData> p)
+{
+    if (n < 0 || n >= NUM_SHAPES || vertex < 0 || vertex >= 4) return;
+    const PathData* raw = p.get();
+    if (p != nullptr) paths.push_back (std::move (p));
+    engine.shapes.vertexPath[(size_t) n][(size_t) vertex].exchange (raw);
+    collect();
+}
+
+bool BufferPool::referenced (const BufferData* b) const noexcept
+{
+    for (int n = 0; n < NUM_SHAPES; ++n)
+        if (engine.buffers.incoming[(size_t) n].load() == b || engine.buffers.spare[(size_t) n].load() == b
+            || engine.buffers.current[(size_t) n].load() == b)
+            return true;
+    return false;
+}
+
+bool BufferPool::referenced (const PathData* p) const noexcept
+{
+    for (int n = 0; n < NUM_SHAPES; ++n)
+    {
+        if (engine.shapes.movePath[(size_t) n].load() == p) return true;
+        for (int k = 0; k < 4; ++k)
+            if (engine.shapes.vertexPath[(size_t) n][(size_t) k].load() == p) return true;
+    }
+    return false;
+}
+
+void BufferPool::collect()
+{
+    // Frees what no table refers to, if the audio thread was not inside process() while we looked (between two
+    // blocks it only holds what `current` shows).
+    const uint32_t seq1 = engine.buffers.blockSeq.load();
+    if ((seq1 & 1u) != 0) return;
+    std::vector<size_t> deadB, deadP;
+    for (size_t i = 0; i < buffers.size(); ++i)
+        if (! referenced (buffers[i].get())) deadB.push_back (i);
+    for (size_t i = 0; i < paths.size(); ++i)
+        if (! referenced (paths[i].get())) deadP.push_back (i);
+    if (engine.buffers.blockSeq.load() != seq1) return;
+    for (auto it = deadB.rbegin(); it != deadB.rend(); ++it) buffers.erase (buffers.begin() + (std::ptrdiff_t) *it);
+    for (auto it = deadP.rbegin(); it != deadP.rend(); ++it) paths.erase (paths.begin() + (std::ptrdiff_t) *it);
+}
+
+} // namespace shell
