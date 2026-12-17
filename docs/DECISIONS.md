@@ -17,8 +17,8 @@ Decisions taken with the owner while building Shell. Shared ones go to
 - **(1) Material**: nothing else; the Windows package alpha 0.1 is all there is.
 - **(2) Number of shapes**: **8 fixed** shapes, buffers and slots for now; making the number configurable is an
   idea for later.
-- **(3) Slot unit / place of the sequence bar**: shown to the owner with a picture (original strip on the field vs
-  a SEQUENCE card in the panel); pending. Until answered, `docs/DESIGN.md` assumes beats and a panel card.
+- **(3) Sequence bar**: **identical to the original**, on the field (a strip at the top: `sample →`, `120 bpm`,
+  eight squares dragged vertically), not a panel card; slot lengths in **beats** (1–12), as the original.
 - **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
 - **(5) Sampling**: as proposed — R (and the SAMPLING card) starts and stops it (see 11), round the eight buffers, locked buffers skipped,
   slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in

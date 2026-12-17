@@ -26,9 +26,16 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
-  (25 %). Locked: a small padlock. Selected: the guide's selection frame. While its buffer records: a green frame
-  with a progress arc (how much of the slot has been recorded) instead of the original's 200 ms green line.
-  Trigger feedback (guide): a ring when its buffer starts a new recording.
+  (25 %). Locked: a small padlock. Selected: the guide's selection frame. While its buffer records: the original's
+  green frame, and a green line from its slot to the shape for 200 ms when the recording starts. Trigger feedback
+  (guide): a ring when its buffer starts a new recording.
+- **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
+  left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
+  original); then the eight slots: 13-unit grey squares, each dragged vertically inside a band of 105 units
+  (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
+  original's drag), the number of beats above it; right-click = slot off (30 %) / on; the slot that has just
+  recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; it starts at
+  the left of the field (the original's edit area, which sat there, moves to the panel).
 - **x → pitch**: semitones, linear from Pitch Range min (left) to max (right), default ±12 st; the guide's Grid
   (Off / Cents / Scale / Harmonic), adapted because the pitch axis is **horizontal**: the guide lines and the ruler
   run along the bottom (written in DECISIONS when built). Pitch off → 0 st (fixes §6.8).
@@ -87,13 +94,10 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex menu); the
      eight values in mono (`1H 24  1V 33 …`); Mute / Reverse / Lock toggles; `Import sound` and `Reset shape` /
      `Random shape`; the guide's **Region (Start / End)** of its buffer.
-  2. **SEQUENCE** — BPM (and Sync to host), the eight slots as eight small vertical sliders in the shapes'
-     colours (1–12 beats, value above; right-click or a click on its number = on / off), the slot being recorded
-     highlighted.
-  3. **SAMPLING** — the guide's card adapted: source, mini meter, Start at, badge READY / WAITING / ● REC slot n,
+  2. **SAMPLING** — the guide's card adapted: source, mini meter, Start at, badge READY / WAITING / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton).
-  4. **SETTINGS & SESSIONS** — Session rows; Pitch Range + Grid; Background | Hide Guides (G); Effects on / off,
-     Pitch on / off.
+  3. **SETTINGS & SESSIONS** — Session rows; Pitch Range + Grid; Background | Hide Guides (G); Effects on / off,
+     Pitch on / off, Sync to host on / off.
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **Alt + drag** = record the
   movement (also on a vertex in the quad editor); double-click = reset its quad; right-click = shape menu (mute,
@@ -161,5 +165,5 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 1. Skeleton from the templates + empty editor; build here (also with g++-11).
 2. Engine + tests (clock, buffers, players, effects, sampler).
 3. Model + field + SHAPE card (shapes, quad editor, paths).
-4. SEQUENCE, SAMPLING, SETTINGS & SESSIONS, help.
+4. Sequence bar, SAMPLING, SETTINGS & SESSIONS, help.
 5. Screenshot, README, STATUS; the owner tries the Linux build ("sube").
