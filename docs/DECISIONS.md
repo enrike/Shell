@@ -15,8 +15,10 @@ Decisions taken with the owner while building Shell. Shared ones go to
 ## Owner's answers (2026-12-17)
 
 - **(1) Material**: nothing else; the Windows package alpha 0.1 is all there is.
-- **(2) Number of shapes** and **(3) slot unit / place of the sequence bar**: asked again in plainer words; until
-  answered, `docs/DESIGN.md` assumes 8 fixed shapes and slots counted in beats, in a panel card.
+- **(2) Number of shapes**: **8 fixed** shapes, buffers and slots for now; making the number configurable is an
+  idea for later.
+- **(3) Slot unit / place of the sequence bar**: shown to the owner with a picture (original strip on the field vs
+  a SEQUENCE card in the panel); pending. Until answered, `docs/DESIGN.md` assumes beats and a panel card.
 - **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
 - **(5) Sampling**: as proposed — Space/R starts and stops (see 11), round the eight buffers, locked buffers skipped,
   slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in
@@ -31,7 +33,7 @@ Decisions taken with the owner while building Shell. Shared ones go to
   2H flanger delay 0–30 ms, 2V feedback 0–100 %, 3H LFO depth 0–30 ms, 3V LFO rate 0–30 Hz, 4H flanger level);
   4V stays unused; the global Effects on / off stays; no new effects. Depth and level become linear (0…1 over the
   vertex's travel) as part of fixing the bugs (§6.11, answer 16).
-- **(9) Output**: follows from 5: stereo buffers, stereo output.
+- **(9) Output**: stereo (stereo buffers, stereo output).
 - **(10) Look**: the original's polygons with the "tail" and its eight colours, drawn larger.
 - **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §6).
 - **(12)** Constrain a drag with **Shift**; copy a sound with the **context menu**.

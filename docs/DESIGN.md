@@ -23,7 +23,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 - **The field is the whole usable space of the window** (guide §3). Positions normalised 0–1; sizes in units of the
   field's height (600 = the original stage height).
-- **Eight shapes** (decision 2 pending: fixed, as the original). A shape is drawn as the original: its quad scaled
+- **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
   (25 %). Locked: a small padlock. Selected: the guide's selection frame. While its buffer records: a green frame
