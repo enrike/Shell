@@ -6,16 +6,17 @@ Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md a
 
 - Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
   https://github.com/enrike/ixi-juce-guide.
-- The GitHub repo `enrike/shell` is empty (no `main` yet).
-- Branch `original-analysis` (local only): `docs/ORIGINAL.md` (analysis of the original), `CLAUDE.md` (working
-  rules from the guide's template), README (short), LICENSE (GPL-3.0).
+- GitHub repo `enrike/Shell`: `main` holds only the initial commit (README + LICENSE), pushed by Claude at the
+  owner's request (decision 19).
+- Branch `original-analysis` (local only, on `main`): `docs/ORIGINAL.md` (analysis of the original), the owner's
+  answers in `docs/DECISIONS.md`, `docs/DESIGN.md` (proposal of the app structure), `CLAUDE.md`, README.
 - No app code yet.
 
 ## Next
 
-1. The owner reviews `docs/ORIGINAL.md` and answers its questions (§7); write the answers in `docs/DECISIONS.md`.
-2. Propose how Shell fits the common template: panel cards, host parameters, which parts of the guide apply (§12
-   checklist, written in `docs/DECISIONS.md`). Only then start the code.
+1. The owner answers questions 2 (number of shapes) and 3 (slot unit, place of the sequence) again and reviews
+   `docs/DESIGN.md`.
+2. Then branch `first-version` from `original-analysis` and build v0.1.0 in the order of DESIGN.md §10.
 
 ## Reading the original again
 

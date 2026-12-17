@@ -7,11 +7,11 @@
   push builds the Linux Standalone only (no plugins, tests, pluginval or other platforms; the full tests run here).
   Pushes to `main` and pull requests build nothing. The full build (three platforms, every format, tests,
   pluginval) runs only for a `v*` tag or when the owner asks for it (manual run: `gh api -X POST
-  repos/enrike/shell/actions/workflows/build.yml/dispatches -f ref=<branch>`). Cosmetic and minor changes are not
+  repos/enrike/Shell/actions/workflows/build.yml/dispatches -f ref=<branch>`). Cosmetic and minor changes are not
   pushed just to build them: build and test them here, show a screenshot crop, and let them go with the next batch
   worth trying or with the merge. Give the owner the direct artifact link of the run when it finishes.
 - Merge only when the owner asks for it, after testing: open and merge the PR with the REST API (`gh api
-  repos/enrike/shell/pulls` and `.../pulls/<n>/merge`; `gh pr` uses GraphQL, which is blocked here), then update
+  repos/enrike/Shell/pulls` and `.../pulls/<n>/merge`; `gh pr` uses GraphQL, which is blocked here), then update
   `main` locally and start the next branch from it. Never merge without the owner's word. If the merge is blocked
   from the session, tell the owner and let them do it.
 - Same rules as the other ixi apps; shared decisions live in https://github.com/enrike/ixi-juce-guide (read it first,

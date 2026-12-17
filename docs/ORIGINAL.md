@@ -496,6 +496,5 @@ the effects cannot really be switched off in Pd.
     start / stop sampling, or later?
 18. **Demo sounds**: the eight `newset0_*.wav` (drum-like loops, 2.5–5 s) could be the example session for tests and
     screenshots. May I put them (or synthetic sounds instead) in the repository?
-19. **Repository**: `enrike/shell` is empty (no `main`). When you say "sube", should I push an initial `main` with only
-    README + LICENSE and the analysis on a branch, or do you prefer to create `main` yourself? (The repo name is
-    lower case; the app and its files would be called **Shell**.)
+19. **Repository**: `enrike/Shell` is empty (no `main`). When you say "sube", should I push an initial `main` with only
+    README + LICENSE and the analysis on a branch, or do you prefer to create `main` yourself?

@@ -11,5 +11,36 @@ Decisions taken with the owner while building Shell. Shared ones go to
 - **Reading the original**: the Director movies (`app`, `ge_m`, `pr_m`) keep no Lingo source text, so they were
   decompiled with ProjectorRays; the Pd patches were read as text (a small script lists objects and connections,
   inlets ordered by x as Pd does). The original files are not in the repository.
-- Pending: the owner's answers to `docs/ORIGINAL.md` §7, then the proposal of how Shell fits the common template
-  (cards, host parameters, guide §12 checklist), written here before any app code.
+
+## Owner's answers (2026-12-17)
+
+- **(1) Material**: nothing else; the Windows package alpha 0.1 is all there is.
+- **(2) Number of shapes** and **(3) slot unit / place of the sequence bar**: asked again in plainer words; until
+  answered, `docs/DESIGN.md` assumes 8 fixed shapes and slots counted in beats, in a panel card.
+- **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
+- **(5) Sampling**: as proposed — Space/R starts and stops (see 11), round the eight buffers, locked buffers skipped,
+  slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in
+  memory and are written as WAV files when a session is saved (a deliberate difference from the guide's SAMPLING
+  card, which writes one file per recording). **Buffers are stereo.**
+- **(6) Pitch**: as the guide: semitones, linear across the field (x), between Pitch Range min / max (default
+  ±12 st), with the Grid (Off / Cents / Scale / Harmonic). Tape-style (pitch and speed together), as the guide's
+  apps and the original.
+- **(7) Volume from y**: left to Claude: bottom = silent, top = 0 dB, a cubic curve (`gain = t³`, close to the
+  original: −18 dB at half height, −60 dB at 10 %), smoothed.
+- **(8) Effects**: as the original: the same seven mappings and ranges (1H tremolo rate 0–20 Hz, 1V tremolo depth,
+  2H flanger delay 0–30 ms, 2V feedback 0–100 %, 3H LFO depth 0–30 ms, 3V LFO rate 0–30 Hz, 4H flanger level);
+  4V stays unused; the global Effects on / off stays; no new effects. Depth and level become linear (0…1 over the
+  vertex's travel) as part of fixing the bugs (§6.11, answer 16).
+- **(9) Output**: follows from 5: stereo buffers, stereo output.
+- **(10) Look**: the original's polygons with the "tail" and its eight colours, drawn larger.
+- **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §6).
+- **(12)** Constrain a drag with **Shift**; copy a sound with the **context menu**.
+- **(13) Context menus**: kept; the vertex menu's **Start** resumes a stopped path.
+- **(14)** Buffers loop all the time, also while they are recorded.
+- **(15) Presets**: dropped; the guide's sessions instead.
+- **(16) Bugs** of the original (`ORIGINAL.md` §6): all fixed.
+- **(17) Plugin type**: left to Claude: an **audio effect** (it processes its input), see `docs/DESIGN.md` §1.
+- **(18) Demo sounds**: the eight `newset0_*.wav` of the original go into the repository (tests, screenshots,
+  example session).
+- **(19) Repository**: Claude creates `main` (initial commit: README + LICENSE). The owner renamed the repository
+  to `enrike/Shell`.
