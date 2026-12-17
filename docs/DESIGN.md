@@ -34,8 +34,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   original); then the eight slots: 13-unit grey squares, each dragged vertically inside a band of 105 units
   (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
   original's drag), the number of beats above it; right-click = slot off (30 %) / on; the slot that has just
-  recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; it starts at
-  the left of the field (the original's edit area, which sat there, moves to the panel).
+  recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; the whole
+  strip is **centred horizontally** at the top of the field (owner, 2026-12-17) and stays centred when the window is
+  resized.
 - **x → pitch**: semitones, linear from Pitch Range min (left) to max (right), default ±12 st; the guide's Grid
   (Off / Cents / Scale / Harmonic), adapted because the pitch axis is **horizontal**: the guide lines and the ruler
   run along the bottom (written in DECISIONS when built). Pitch off → 0 st (fixes §6.8).
