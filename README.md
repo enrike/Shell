@@ -9,7 +9,7 @@ the loops keep changing by themselves.
 Shell started in 2003 as a Macromedia Director interface driving a Pure Data sound engine (ixi software); this is a
 new version written in C++ with JUCE.
 
-**Status: in development.**
+**Status: in development.** The analysis of the original is in [docs/ORIGINAL.md](docs/ORIGINAL.md).
 
 ## License
 
