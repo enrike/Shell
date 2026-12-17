@@ -20,7 +20,7 @@ Decisions taken with the owner while building Shell. Shared ones go to
 - **(3) Slot unit / place of the sequence bar**: shown to the owner with a picture (original strip on the field vs
   a SEQUENCE card in the panel); pending. Until answered, `docs/DESIGN.md` assumes beats and a panel card.
 - **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
-- **(5) Sampling**: as proposed — Space/R starts and stops (see 11), round the eight buffers, locked buffers skipped,
+- **(5) Sampling**: as proposed — R (and the SAMPLING card) starts and stops it (see 11), round the eight buffers, locked buffers skipped,
   slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in
   memory and are written as WAV files when a session is saved (a deliberate difference from the guide's SAMPLING
   card, which writes one file per recording). **Buffers are stereo.**
@@ -35,7 +35,7 @@ Decisions taken with the owner while building Shell. Shared ones go to
   vertex's travel) as part of fixing the bugs (§6.11, answer 16).
 - **(9) Output**: stereo (stereo buffers, stereo output).
 - **(10) Look**: the original's polygons with the "tail" and its eight colours, drawn larger.
-- **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §6).
+- **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §5: Space = Play / Stop, R = sampling, Alt + drag records a movement).
 - **(12)** Constrain a drag with **Shift**; copy a sound with the **context menu**.
 - **(13) Context menus**: kept; the vertex menu's **Start** resumes a stopped path.
 - **(14)** Buffers loop all the time, also while they are recorded.
