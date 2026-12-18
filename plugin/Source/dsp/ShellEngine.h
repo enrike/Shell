@@ -50,6 +50,21 @@ constexpr double STOP_S = 0.030;       // stop: 30 ms fade-out (ixi-juce-guide �
 constexpr double START_S = 0.005;      // play: fade-in
 constexpr double TAU_MASTER = 0.015;   // master volume smoothing
 constexpr double MAX_DELAY_S = 0.1;    // flanger delay line (the quad gives at most ~60 ms)
+constexpr double HISTORY_S = 2.2;      // per voice: the delay line of Filter + Delay / the grains' history (1 beat at 30 bpm)
+constexpr double STUTTER_S = 1.1;      // per voice: the slice a stutter repeats (half a beat at 30 bpm)
+constexpr int MAX_GRAINS = 12;
+constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
+
+/** The effect a shape's quad drives: three modes, eight values each (owner, 2026-12-18). */
+enum class EffectMode { FlangerTremolo = 0, FilterDelay = 1, GranularStutter = 2 };
+constexpr int kNumEffects = 3;
+inline constexpr const char* kEffectNames[kNumEffects] = { "Flanger + Tremolo", "Filter + Delay", "Granular / Stutter" };
+inline constexpr const char* kEffectIds[kNumEffects] = { "flanger", "filterdelay", "granular" };
+/** What each of the quad's values (1H 1V 2H 2V 3H 3V 4H 4V) does in each mode. */
+inline constexpr const char* kEffectParamNames[kNumEffects][8] = {
+    { "tremolo rate", "tremolo depth", "flanger delay", "flanger feedback", "flanger depth", "flanger speed", "flanger level", "nothing (as the original)" },
+    { "low-pass", "resonance", "high-pass", "filter LFO depth", "filter LFO speed", "delay time (beats)", "delay level", "delay feedback (ping-pong)" },
+    { "stutter length (beats)", "stutter amount", "grain size", "grain density", "grain position spread", "grain pitch spread", "grain level", "reversed grains" } };
 
 constexpr float MIN_DB = -60.0f, MAX_DB = 6.0f;   // volumes in dB, as the other apps; MIN_DB = silence
 
@@ -91,6 +106,9 @@ struct ShapeTable
 {
     std::array<std::atomic<float>, NUM_SHAPES> x {}, y {};                  // 0..1: left -> right (pan), bottom -> top (pitch)
     std::array<std::atomic<float>, NUM_SHAPES> volume {};                   // 0..1 (drawn as the shape's size), gain = volume³
+    std::array<std::atomic<int32_t>, NUM_SHAPES> effect {};                 // EffectMode
+    std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
+    std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees, MIN_ROTATION..MAX_ROTATION
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
@@ -181,6 +199,15 @@ public:
     /** The flanger and tremolo settings of a quad (docs/DESIGN.md §3). */
     struct Fx { float tremRate, tremDepth, flBaseMs, flFeedback, flDepthMs, flRate, flWet; };
     static Fx fxFor (const std::array<float, 8>& v) noexcept;
+    /** The sound of a fill colour (HSL lightness and saturation, 0..1, and its opacity): tone -1 (dark: low-pass)
+        .. 0 (none or mid grey) .. +1 (light: high-pass), drive 0..1 (saturated: soft clipping). */
+    static void fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept;
+    /** How a rotation (degrees) speeds the effect's movement: x 0.25 at -180, x 1 at 0, x 4 at +180. */
+    static float speedFor (float rotation) noexcept;
+    /** Filter + Delay's delay time in beats for its value 0..1 (1/16 to 1 beat in eight steps). */
+    static double delayBeatsFor (float n) noexcept;
+    /** Granular / Stutter's slice in beats for its value 0..1 (0 = off, then 1/32 to 1/2 beat). */
+    static double stutterBeatsFor (float n) noexcept;
     /** Samples of one slot recording at this tempo. */
     static int slotSamples (int beats, double bpm, double sampleRate) noexcept;
     /** Position (x, y) of a path at time t (seconds, looped). */
@@ -188,6 +215,22 @@ public:
 
 private:
     struct Head { double pos = 0; float amp = 0, step = 0; bool on = false; };
+    /** State-variable filter (TPT): low-pass and high-pass outputs. */
+    struct Svf
+    {
+        float ic1 = 0, ic2 = 0;
+        void run (float x, float g, float k, float& lp, float& hp) noexcept
+        {
+            const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+            const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+            ic1 = 2.0f * v1 - ic1;
+            ic2 = 2.0f * v2 - ic2;
+            lp = v2;
+            hp = x - k * v1 - v2;
+        }
+        void clear() noexcept { ic1 = ic2 = 0; }
+    };
+    struct Grain { double pos = 0, rate = 1; int len = 0, age = 0; bool on = false; };
     struct Voice
     {
         BufferData* buf = nullptr;
@@ -196,7 +239,29 @@ private:
         float g = 0, gT = 0;            // volume and mute, glides to gT
         float pl = 1, pr = 1, plT = 1, prT = 1;   // balance (x), glides to plT / prT
         double rate = 1, rateT = 1;
-        float fx[7] {}, fxT[7] {};      // Fx fields, glide to their targets
+        int mode = 0, modeT = 0;        // EffectMode now / wanted (the switch fades out and in)
+        float sw = 1;                   // the switch's fade
+        float fx[8] {}, fxT[8] {};      // Flanger + Tremolo: the Fx fields; the others: the quad's values 0..1
+        float tone = 0, toneT = 0, drive = 0, driveT = 0, speed = 1, speedT = 1;
+        // Filter + Delay (coefficients at control rate)
+        Svf lpL, lpR, hpL, hpR;
+        float lpG = 1, lpK = 1.414f, hpG = 0.001f, hpK = 1.414f, filtMix = 0;
+        double lfoPhase = 0;
+        float dTime = 1, dTimeT = 1;    // delay in samples
+        // the fill's tone filter and drive
+        Svf toneL, toneR;
+        float toneG = 1, toneK = 1.414f, toneMix = 0;
+        bool toneLow = true;
+        // delay line / grain history, and the stutter's slice
+        std::vector<float> hL, hR, stL, stR;
+        int hPos = 0;
+        int64_t sliceIdx = -1;
+        bool repeating = false;
+        int sliceLen = 1, slicePhase = 0, repeats = 0, written = 0;
+        float stG = 0;
+        std::array<Grain, MAX_GRAINS> grains {};
+        int grainWait = 0;
+        uint32_t rng = 1;
         double flPhase = 0, trPhase = 0;
         std::vector<float> dL, dR;      // flanger delay lines
         int dPos = 0;
@@ -208,6 +273,11 @@ private:
     };
 
     void control (const Params& p) noexcept;
+    void fxTargets (Voice& v, int n) noexcept;      // the targets of v's current mode
+    void clearEffect (Voice& v) noexcept;           // effect state back to silence (mode switch)
+    void effectFilterDelay (Voice& v, float& l, float& r) noexcept;
+    void effectGranular (Voice& v, float& l, float& r) noexcept;
+    float nextRandom (Voice& v) noexcept;           // 0..1
     void takeBuffers() noexcept;
     bool startRecording (const Params& p, double bpm) noexcept;
     void renderVoice (int v, float& l, float& r) noexcept;
@@ -224,7 +294,11 @@ private:
     bool wasPlaying = false;
     double xfadeN = 220;
     int64_t frameCounter = 0;
-    int delayLen = 0;
+    int delayLen = 0, histLen = 0, stutLen = 0;
+    bool effectsOn = true;
+    double curBeat = 0, curBpm = DEFAULT_BPM;       // for the tempo-synced effects
+    bool beatRunning = false;
+    float swStep = 0.01f;
 
     // clock and sampler
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen
