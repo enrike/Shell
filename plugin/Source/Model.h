@@ -63,7 +63,8 @@ juce::String formatSeconds (double s);
 struct Shape
 {
     int index = 0;                      // 0..7: buffer, slot and colour
-    float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pitch), bottom -> top (volume)
+    float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pan), bottom -> top (pitch)
+    float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
     std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
     bool mute = false, reverse = false, lock = false;
     float regionStart = 0.0f, regionEnd = 1.0f;
@@ -116,7 +117,7 @@ public:
     std::set<int> selected;
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
-    bool guidesVisible = false;
+    bool guidesVisible = true;
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
 
@@ -126,8 +127,8 @@ public:
     void setParam (const char* id, float value);   // with a gesture, as a user edit
     void toggleParam (const char* id) { setParam (id, flag (id) ? 0.0f : 1.0f); }
     Params engineParams() const;                   // for ShellEngine::pitchFor
-    double pitchOf (float x) const;                // semitones a shape there plays (grid applied)
-    float snapX (float x, int centsStep = 10) const;   // where a dragged shape sticks for the pitch grid
+    double pitchOf (float y) const;                // semitones a shape there plays (grid applied)
+    float snapY (float y, int centsStep = 10) const;   // where a dragged shape sticks for the pitch grid
     float bpmNow() const;                          // the tempo in use (the host's when synced)
 
     // ---- shapes ----
@@ -148,6 +149,8 @@ public:
     void setMute (int i, bool on);
     void setReverse (int i, bool on);
     void setLock (int i, bool on);
+    void setVolume (int i, float volume);              // 0..1
+    float volumeOf (int i) const { return shapes[(size_t) i].volume; }
     void setRegion (int i, float start, float end);
     void snapToPitch0 (int i);
     void randomPlaces();

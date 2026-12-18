@@ -267,6 +267,29 @@ struct Runner : private Timer
                 m.setQuad (0, { 50, 50, 150, 50, 150, 150, 50, 150 });
                 field.mouseDoubleClick (mouseAt (field, field.toPx (m.positionOf (0)), {}, 2));
                 check (std::abs (m.shapes[0].quad[0]) < 0.01f && std::abs (m.shapes[0].quad[4] - (float) EDIT_SIZE) < 0.01f, "double-click: back to the square");
+                // the mouse wheel: volume and size; over a selected shape, every selected one
+                {
+                    m.setSelection ({});
+                    m.setVolume (0, 0.5f);
+                    m.setVolume (3, 0.5f);
+                    const float size0 = field.shapePx (0);
+                    MouseWheelDetails wd {};
+                    wd.deltaY = 0.4f;
+                    field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (0))), wd);
+                    check (std::abs (m.volumeOf (0) - 0.6f) < 1e-4f && field.shapePx (0) > size0 && std::abs (m.volumeOf (3) - 0.5f) < 1e-6f,
+                           "mouse wheel over a shape: louder and bigger (" + String (m.volumeOf (0), 2) + ")");
+                    m.setSelection ({ 0, 3 });
+                    wd.deltaY = -0.8f;
+                    field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (0))), wd);
+                    check (std::abs (m.volumeOf (0) - 0.4f) < 1e-4f && std::abs (m.volumeOf (3) - 0.3f) < 1e-4f, "over a selected shape: every selected shape");
+                    m.selectOnly (3);
+                    auto& vs = editor->getInspector().content.volSlider;
+                    vs.setValue (0.9, sendNotificationSync);
+                    check (std::abs (m.volumeOf (3) - 0.9f) < 1e-4f, "the SHAPE card's Volume slider");
+                    m.setVolume (0, DEFAULT_VOLUME);
+                    m.setVolume (3, DEFAULT_VOLUME);
+                    m.selectOnly (0);
+                }
                 (void) field.getTooltip();
                 ++step; return;
             }
@@ -342,6 +365,7 @@ struct Runner : private Timer
                 // ---- plugin state: buffers that only exist in memory go to the state folder (in the background)
                 m.setQuad (7, { 10, 20, 180, 30, 170, 160, 20, 190 });
                 m.setMute (6, true);
+                m.setVolume (6, 0.33f);
                 m.copySound (3, 5);
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
@@ -369,7 +393,8 @@ struct Runner : private Timer
                     same = same && lens[(size_t) i] == (int) std::lround (m2.bufferSeconds (i) * 1000)
                            && m.positionOf (i).getDistanceFrom (m2.positionOf (i)) < 1e-3f;
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
-                check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock, "state: quads, mute, lock");
+                check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
+                       "state: quads, mute, lock, volume");
                 AudioBuffer<float> b2 (2, 256);
                 double sum = 0;
                 m2.setPlaying (true);
@@ -415,6 +440,7 @@ struct Runner : private Timer
                 check (same, "session: the eight buffers back, same lengths");
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
+                check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
                 // the session menu is part of the plugin state
                 MemoryBlock st;
                 proc->getStateInformation (st);

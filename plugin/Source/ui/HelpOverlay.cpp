@@ -7,7 +7,7 @@ using namespace juce;
 using namespace ixi::ui;
 
 const char* const HELP_TEXT = R"(THE IDEA
-Shell is a live looping sampler. It records the sound that comes in, a few beats at a time, into eight buffers, and plays the eight buffers in loops at once. Each buffer belongs to one of the eight shapes on the field. Where a shape is sets how its loop sounds: left <-> right = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), bottom <-> top = volume. The shape itself, a square whose four corners can be pulled in, is the loop's effect: a flanger and a tremolo.
+Shell is a live looping sampler. It records the sound that comes in, a few beats at a time, into eight buffers, and plays the eight buffers in loops at once. Each buffer belongs to one of the eight shapes on the field. Where a shape is sets how its loop sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = pan. Its size is its volume (mouse wheel over it, or Volume in the SHAPE card). The shape itself, a square whose four corners can be pulled in, is the loop's effect: a flanger and a tremolo.
 
 GET STARTED
 - Press Play (top bar, or Space).
@@ -23,16 +23,16 @@ THE SEQUENCE BAR (top of the field, as the original)
 
 SHAPES
 - Click selects a shape and shows it in the SHAPE card; Shift / Ctrl / Cmd + click adds or removes; drag on empty space to box-select. Ctrl / Cmd + A selects all. Keys 1 to 8 show and select shape 1 to 8.
-- Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only volume). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
+- Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
 - Alt + drag records the movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
 - Double-click a shape: back to the square (no effects).
 - Right-click a shape: mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places.
-- A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. Hover a shape to see its pitch, volume, buffer and effect values.
+- A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer and effect values.
 
 THE SHAPE CARD
 - The eight buttons show the shapes (click one to show it here, also when it is moving).
 - The square: drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its effect: 1 across = tremolo speed, 1 down = tremolo depth, 2 across = flanger delay, 2 down = flanger feedback, 3 across = flanger depth, 3 up = flanger speed, 4 across = flanger level (4 up does nothing, as in the original). The values are shown under it. Alt + drag records the vertex (or the four) and replays it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
-- Mute, Reverse, Lock, Reset (the square), Random (a random shape).
+- Mute, Reverse, Lock, Reset (the square), Random (a random shape). Volume: the shape's volume, also its size on the field (double-click: the default).
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
 - Import sound: a file into this shape's buffer (into every selected shape if it is one of them). Files keep their own length.
 
@@ -44,7 +44,7 @@ SAMPLING
 
 SETTINGS & SESSIONS, TOP BAR
 - Session: Save writes a .json file with the settings, the shapes (place, square, paths, region), the sequence and the eight buffers: buffers that only exist in Shell are written as WAV next to it (<session>-buffer1.wav...), imported ones are found by their path. Saved and imported sessions go to the menu; pick one to load it. new session (click twice): empty buffers, shapes at random places; reset to default (click twice): every setting back to default.
-- Pitch Range: the pitch at the left and right edges (-36 to +36 st; double-click: +/-12). Grid: what a dragged shape sticks to (Off, Cents, Scale, Harmonic); Scale and Harmonic also keep every shape's pitch on the grid.
+- Pitch Range: the pitch at the bottom and top edges (-36 to +36 st; double-click: +/-12). Grid: what a dragged shape sticks to (Off, Cents, Scale, Harmonic); Scale and Harmonic also keep every shape's pitch on the grid.
 - Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport.
 - The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/Shell/state).
 - Top bar: Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol; Rec WAV records the master output (24-bit) to Music/Shell.

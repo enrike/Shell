@@ -125,7 +125,18 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn,
-           &region, &bufferInfo });
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal });
+    volLbl.setText ("Volume");
+    volSlider.setRange (0.0, 1.0, 0.0);
+    volSlider.setDoubleClickReturnValue (true, DEFAULT_VOLUME);
+    volSlider.setTooltip ("This shape's volume, also its size on the field (mouse wheel over a shape). "
+                          "With the shape selected, every selected shape. Double-click: back to the default");
+    volSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        const auto targets = model.selected.count (model.shown) > 0 ? model.selected : std::set<int> { model.shown };
+        for (int k : targets) model.setVolume (k, (float) volSlider.getValue());
+    };
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         auto b = std::make_unique<ShapeButton> (model, i);
@@ -282,6 +293,11 @@ void InspectorContent::syncFromModel()
     muteBtn.setStyle (s.mute ? Btn::active() : Btn::normal());
     reverseBtn.setStyle (s.reverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (s.lock ? Btn::locked() : Btn::normal());
+    volSlider.setValue (s.volume, dontSendNotification);
+    {
+        const float gain = ShellEngine::gainFor (s.volume);
+        volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
+    }
     for (auto& b : shapeButtons) b->repaint();
     quad.repaint();
 
@@ -452,7 +468,7 @@ void InspectorContent::resized()
             shapeButtons[(size_t) i]->setBounds (ix + i * (bw + gap), y, i == NUM_SHAPES - 1 ? ix + iw - (ix + i * (bw + gap)) : bw, bw + 2);
         y += bw + 2 + 6;
     }
-    const int qs = std::min (iw, 186);
+    const int qs = std::min (iw, 166);
     quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
     y += qs + 2;
     values.setBounds (ix, y, iw, 13);
@@ -460,6 +476,8 @@ void InspectorContent::resized()
     values2.setBounds (ix, y, iw, 13);
     y += 13 + 6;
     rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
+    y += 4;
+    labelled (volLbl, volSlider, &volVal, 52, 56, 20);
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;

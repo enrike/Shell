@@ -73,10 +73,12 @@ struct Rig
         p.numInputs = 2;
     }
 
-    void shape (int n, float x, float y, std::unique_ptr<BufferData> b)
+    /** A shape at pitch position `py` (its height) with volume `vol`, in the middle (pan centre) unless `px` says. */
+    void shape (int n, float py, float vol, std::unique_ptr<BufferData> b, float px = 0.5f)
     {
-        e->shapes.x[(size_t) n] = x;
-        e->shapes.y[(size_t) n] = y;
+        e->shapes.x[(size_t) n] = px;
+        e->shapes.y[(size_t) n] = py;
+        e->shapes.volume[(size_t) n] = vol;
         e->shapes.mute[(size_t) n] = 0;
         if (b != nullptr) pool.publish (n, std::move (b));
     }
@@ -143,7 +145,17 @@ void testHelpers()
     check (near (ShellEngine::pitchFor (1.0f, p), 12, 1e-9) && near (ShellEngine::pitchFor (0.0f, p), -12, 1e-9)
                && near (ShellEngine::pitchFor (0.5f, p), 0, 1e-9),
            "x -> semitones, linear over the pitch range");
-    check (near (ShellEngine::xForPitch (6, p), 0.75, 1e-6), "pitch -> x");
+    check (near (ShellEngine::yForPitch (6, p), 0.75, 1e-6), "pitch -> y");
+    {
+        float l = 0, r = 0;
+        ShellEngine::panFor (0.5f, l, r);
+        const bool mid = near (l, 1, 1e-6) && near (r, 1, 1e-6);
+        ShellEngine::panFor (1.0f, l, r);
+        const bool right = near (l, 0, 1e-6) && near (r, 1, 1e-6);
+        ShellEngine::panFor (0.25f, l, r);
+        const bool leftish = near (l, 1, 1e-6) && near (r, 1.4142136 * std::sin (0.25 * 1.5707963), 1e-5);
+        check (mid && right && leftish, "balance from x: both sides in the middle, the far side fades out");
+    }
     p.pitchOn = false;
     check (ShellEngine::pitchFor (0.9f, p) == 0, "Pitch off: 0 st everywhere");
     p.pitchOn = true;
@@ -185,13 +197,19 @@ void testDryUnityAndGain()
     const size_t from = (size_t) r.frames (0.2);
     // master: sum x 0.5; untouched square: dry at unity
     check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3),
-           "y = top, untouched square: the buffer at unity (x 0.5 master)");
+           "full volume, untouched square: the buffer at unity (x 0.5 master)");
     check (near (r.R[(size_t) r.frames (0.2)], 0.25, 1e-3), "stereo: right too");
 
     Rig h;
     h.shape (0, 0.5f, 0.5f, makeBuffer (h.frames (0.5), SR, [] (int) { return 0.5f; }));
     h.run (h.frames (0.3));
-    check (near (h.L[(size_t) h.frames (0.25)], 0.25 * 0.125, 1e-3), "y = 0.5: gain 1/8");
+    check (near (h.L[(size_t) h.frames (0.25)], 0.25 * 0.125, 1e-3), "volume 0.5: gain 1/8");
+
+    Rig pr;
+    pr.shape (0, 0.5f, 1.0f, makeBuffer (pr.frames (0.5), SR, [] (int) { return 0.5f; }), 1.0f);
+    pr.run (pr.frames (0.3));
+    check (std::abs (pr.L[(size_t) pr.frames (0.25)]) < 1e-4f && near (pr.R[(size_t) pr.frames (0.25)], 0.25, 1e-3),
+           "x at the right: only the right channel, at unity");
 
     Rig m;
     m.shape (0, 0.5f, 1.0f, makeBuffer (m.frames (0.5), SR, [] (int) { return 0.5f; }));
@@ -511,7 +529,7 @@ void testHostSync()
 void testPaths()
 {
     Rig r;
-    r.shape (0, 0.1f, 0.9f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
+    r.shape (0, 0.9f, 0.9f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }), 0.1f);
     auto path = std::make_unique<PathData>();
     path->t = { 0.0f, 1.0f };
     path->x = { 0.0f, 1.0f };

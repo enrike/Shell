@@ -15,7 +15,6 @@ static constexpr float SLOT_SIZE = 13.0f;       // the squares
 static constexpr float SLOT_TOP = 35.0f, SLOT_BOTTOM = 140.0f;   // a square's top moves between these
 static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
-static constexpr float TEXT_UNITS = 11.0f;      // text height
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };   // the original's record frame / line / just-recorded slot
 
@@ -57,12 +56,12 @@ Point<float> FieldComponent::toNorm (Point<float> px) const
 
 int FieldComponent::shapeAt (Point<float> px) const
 {
-    const float half = shapePx() * 0.5f + 3.0f;
     // the selected ones are drawn on top: look at them first
     for (int pass = 0; pass < 2; ++pass)
         for (int i = NUM_SHAPES - 1; i >= 0; --i)
         {
             if ((model.selected.count (i) > 0) != (pass == 0)) continue;
+            const float half = std::max (8.0f, shapePx (i) * 0.5f) + 3.0f;
             const auto c = toPx (model.positionOf (i));
             if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return i;
         }
@@ -72,7 +71,7 @@ int FieldComponent::shapeAt (Point<float> px) const
 int FieldComponent::pitchStepCents() const
 {
     const auto p = model.engineParams();
-    const float pxPerSt = (float) getWidth() / std::max (1.0f, (float) (p.pitchMax - p.pitchMin));
+    const float pxPerSt = (float) getHeight() / std::max (1.0f, (float) (p.pitchMax - p.pitchMin));
     return pxPerSt / 10.0f >= 2.0f ? 10 : 50;
 }
 
@@ -157,62 +156,110 @@ void FieldComponent::paintGuides (Graphics& g)
     gg.fillAll (model.background);
     if (! model.guidesVisible) { g.drawImageAt (guides, 0, 0); return; }
 
-    // the pitch axis is horizontal: vertical lines, labels and the cent ruler along the bottom (DECISIONS)
-    const float W = (float) getWidth(), H = (float) getHeight();
-    const Colour lc = ink() == Colours::black ? Colours::black : Colours::white;
-    auto xOf = [&] (double st) { return (float) (W * (st - p.pitchMin) / (p.pitchMax - p.pitchMin)); };
-    gg.setFont (mono (9.0f));
+    // the same guides as Lauki (pitch on the vertical): a dashed line on every semitone, the cent ruler on the
+    // left, solid lines on the Scale / Harmonic grid, labels on the left, the pan centre and the axis labels
+    const float w = (float) getWidth(), h = (float) getHeight();
+    const float lo = p.pitchMin, hi = std::max (p.pitchMax, p.pitchMin + 1.0f), span = hi - lo;
+    const float pxPerSt = h / span;
+    auto yOfCents = [&] (float cents) { return h * (1.0f - (cents / 100.0f - lo) / span); };
+    const int minC = roundToInt (lo * 100), maxC = roundToInt (hi * 100);
+
     if (p.pitchOn)
     {
-        const double lo = p.pitchMin, hi = p.pitchMax;
-        auto vline = [&] (double st, float alpha, const String& label)
+        const float dashes[] = { 3.0f, 3.0f };
+        for (int k = (int) std::ceil (minC / 100.0) * 100; k <= maxC; k += 100)
         {
-            const float x = std::round (xOf (st));
-            gg.setColour (lc.withAlpha (alpha));
-            gg.fillRect (x, 0.0f, 1.0f, H);
-            if (label.isNotEmpty())
-            {
-                gg.setColour (lc.withAlpha (0.45f));
-                gg.drawText (label, Rectangle<float> (x + 3, H - 15, 60, 11), Justification::bottomLeft);
-            }
+            const float y = std::round (yOfCents ((float) k)) + 0.5f;
+            if (y < 0 || y >= h) continue;
+            gg.setColour (Colour (0xff94a3b8).withAlpha (k == 0 ? 0.55f : 0.30f));
+            gg.drawDashedLine (Line<float> (0, y, w, y), dashes, 2, 1.0f);
+        }
+        const int tick = pitchStepCents();
+        for (int k = (int) std::ceil ((double) minC / tick) * tick; k <= maxC; k += tick)
+        {
+            const float y = std::round (yOfCents ((float) k));
+            const bool semi = k % 100 == 0, halfT = k % 50 == 0;
+            const float tw = semi ? 11.0f : halfT ? 7.0f : 4.0f, th = semi ? 1.5f : 1.0f;
+            gg.setColour (semi ? slate400 : slate300);
+            gg.fillRect (0.0f, y - th / 2, tw, th);
+        }
+        auto gridLine = [&] (double st, bool strong)
+        {
+            const float y = std::round (yOfCents ((float) (st * 100.0)));
+            if (y < 0 || y >= h) return -1.0f;
+            gg.setColour (Colour (0xff475569).withAlpha (strong ? 0.70f : 0.38f));
+            gg.fillRect (0.0f, y, w, 1.0f);
+            return y;
         };
-        const float semitonePx = W / (float) (hi - lo);
-        if (p.pitchGrid == PitchGrid::Cents)
-        {
-            const int tick = pitchStepCents();
-            for (int k = (int) std::ceil (lo * 100.0 / tick) * tick; k <= (int) std::floor (hi * 100.0); k += tick)
-            {
-                const bool semi = k % 100 == 0, half = k % 50 == 0;
-                const float th = semi ? 11.0f : half ? 7.0f : 4.0f, tw = semi ? 1.5f : 1.0f;
-                gg.setColour (lc.withAlpha (semi ? 0.35f : 0.22f));
-                gg.fillRect (std::round (xOf (k / 100.0)) - tw / 2, H - th, tw, th);
-            }
-        }
-        if (p.pitchGrid == PitchGrid::Harmonic)
-        {
-            const int count = harmonicCount (lo, hi);
-            for (int h = 1; h <= count; ++h)
-                vline (harmonicSemitones (lo, h), h == 1 || (h & (h - 1)) == 0 ? 0.16f : 0.08f,
-                       semitonePx * 12.0f * (float) (std::log2 (h + 1.0) - std::log2 ((double) h)) > 22.0f || (h & (h - 1)) == 0 ? "h" + String (h) : String());
-        }
-        else
+        if (p.pitchGrid == PitchGrid::Scale)
         {
             for (int st = (int) std::ceil (lo); st <= (int) std::floor (hi); ++st)
+                if (inScale (st, p.scale)) gridLine (st, st % 12 == 0);
+        }
+        else if (p.pitchGrid == PitchGrid::Harmonic)
+        {
+            gg.setFont (mono (9.0f, true));
+            float lastLabel = 1e9f;
+            for (int k = 1, n = harmonicCount (lo, hi); k <= n; ++k)
             {
-                const bool octave = st % 12 == 0;
-                if (p.pitchGrid == PitchGrid::Scale && ! inScale (st, p.scale)) continue;
-                if (! octave && semitonePx < 4.0f) continue;
-                const bool edge = st <= (int) std::ceil (lo) || st >= (int) std::floor (hi);
-                const String label = (octave || semitonePx >= 40.0f) && ! edge ? (st > 0 ? "+" : "") + String (st) + " st" : String();
-                vline ((double) st, octave ? (st == 0 ? 0.22f : 0.15f) : 0.06f, label);
+                const bool octave = (k & (k - 1)) == 0;
+                const float y = gridLine (harmonicSemitones (lo, k), octave);
+                if (y < 34 || y > h - 34 || std::abs (y - h / 2.0f) < 16 || lastLabel - y < 12) continue;
+                lastLabel = y;
+                gg.setColour (muted);
+                gg.drawText ("h" + String (k), Rectangle<float> (w - 52, y - 13, 40, 12), Justification::bottomRight);
             }
         }
+
+        int labelSemi = 24;
+        for (int st : { 1, 2, 3, 6, 12, 24 }) if (pxPerSt * (float) st >= 14) { labelSemi = st; break; }
+        gg.setColour (muted);
+        gg.setFont (mono (10.0f, true));
+        const int labelStep = labelSemi * 100;
+        for (int k = (int) std::ceil ((double) minC / labelStep) * labelStep; k <= maxC; k += labelStep)
+        {
+            const float y = std::round (yOfCents ((float) k));
+            if (y < 22 || y > h - 22) continue;
+            const int st = k / 100;
+            gg.drawText (st > 0 ? "+" + String (st) : String (st), Rectangle<float> (16, y - 7, 40, 14), Justification::centredLeft);
+        }
+        gg.setColour (slate400);
+        gg.setFont (mono (9.0f, true));
+        gg.drawText ("st", 8, 6, 20, 12, Justification::topLeft);
+    }
+
+    // pan: ticks top and bottom, the centre cross
+    gg.setColour (Colour (0xff94a3b8).withAlpha (0.55f));
+    gg.fillRect (w / 2 - 1, 0.0f, 2.0f, 10.0f);
+    gg.fillRect (w / 2 - 1, h - 10, 2.0f, 10.0f);
+    gg.fillRect (w / 2 - 11, h / 2 - 1, 22.0f, 2.0f);
+    gg.fillRect (w / 2 - 1, h / 2 - 11, 2.0f, 22.0f);
+
+    // axis labels (the top one on the left: the sequence bar is at the top centre)
+    auto fmtSt = [] (float st) { const int v = roundToInt (st); return (v > 0 ? "+" : "") + String (v) + " st (" + (v > 0 ? "+" : "") + String (v * 100) + " ct)"; };
+    auto axisLabel = [&] (const String& t, Rectangle<float> anchor, Justification j)
+    {
+        gg.setFont (mono (11.0f));
+        const float tw = GlyphArrangement::getStringWidth (gg.getCurrentFont(), t) + 16, th = 19;
+        Rectangle<float> r (tw, th);
+        if (j == Justification::topLeft) r.setPosition (anchor.getX(), anchor.getY());
+        else if (j == Justification::bottomLeft) r.setPosition (anchor.getX(), anchor.getBottom() - th);
+        else if (j == Justification::centredLeft) r.setCentre (anchor.getX() + tw / 2, anchor.getCentreY());
+        else r.setCentre (anchor.getRight() - tw / 2, anchor.getCentreY());
+        gg.setColour (Colours::white.withAlpha (0.9f)); gg.fillRoundedRectangle (r, 3.0f);
+        gg.setColour (Colour (0xffcbd5e1)); gg.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+        gg.setColour (Colour (0xff475569)); gg.drawText (t, r, Justification::centred);
+    };
+    const auto area = Rectangle<float> (0, 0, w, h);
+    if (p.pitchOn)
+    {
+        axisLabel ("+ PITCH (" + fmtSt (hi) + ")", area.reduced (12).withTrimmedLeft (52), Justification::topLeft);
+        axisLabel ("- PITCH (" + fmtSt (lo) + ")", area.reduced (12).withTrimmedLeft (52), Justification::bottomLeft);
     }
     else
-    {
-        gg.setColour (lc.withAlpha (0.45f));
-        gg.drawText ("Pitch off", Rectangle<float> (4, H - 15, 120, 11), Justification::bottomLeft);
-    }
+        axisLabel ("PITCH OFF (0 st)", area.reduced (12).withTrimmedLeft (52), Justification::bottomLeft);
+    axisLabel ("L (-1.0)", area.withTrimmedLeft (64), Justification::centredLeft);
+    axisLabel ("R (+1.0)", area.reduced (12), Justification::centredRight);
     g.drawImageAt (guides, 0, 0);
 }
 
@@ -220,8 +267,8 @@ void FieldComponent::paintBar (Graphics& g)
 {
     const float u = unitPx();
     const Colour c = ink();
-    const Font f = sans (std::max (8.5f, TEXT_UNITS * u / 1.18f));
-    g.setFont (f);
+    // the panel's fonts (owner): labels in sans, the slot values in mono, at fixed small sizes
+    g.setFont (sans (12.0f));
 
     // sample -> : red while sampling (click or R)
     const bool sampling = model.isSampling();
@@ -238,6 +285,7 @@ void FieldComponent::paintBar (Graphics& g)
         const float a = on ? 1.0f : 0.3f;   // right-click: off (the original's 30 %)
         const int beats = drag == Drag::Slot && dragSlot == k ? beatsForY (slotDragY) : model.beats[(size_t) k];
         g.setColour (c.withAlpha (a));
+        g.setFont (mono (10.0f));
         g.drawText (String (beats), Rectangle<float> (r.getX() - 6.0f * u, (NUMBER_Y - 8.0f) * u, r.getWidth() + 12.0f * u, 16.0f * u),
                     Justification::centred, false);
         if (sampling && k == last && rec != k) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
@@ -256,13 +304,14 @@ void FieldComponent::paintShape (Graphics& g, int i)
 {
     const auto& s = model.shapes[(size_t) i];
     const auto c = toPx (model.positionOf (i));
-    const float sz = shapePx();
+    const float sz = shapePx (i);
     const auto r = Rectangle<float> (sz, sz).withCentre (c);
     const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (s.mute ? MUTED_ALPHA : 1.0f);
     drawShape (g, r, model.quadOf (i), col, 1.5f);
 
     const double now = Time::getMillisecondCounterHiRes();
     const double since = now - startedAt[(size_t) i];
+    paintPlayhead (g, i, r);
     if (model.recSlot() == i)
     {
         // the original's green frame while its buffer records
@@ -304,6 +353,37 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
 }
 
+void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
+{
+    // where the loop is: a grey line under the shape, red up to the play position in its region (owner)
+    if (model.bufferSeconds (i) <= 0) return;
+    const auto& s = model.shapes[(size_t) i];
+    const float span = std::max (1.0e-6f, s.regionEnd - s.regionStart);
+    float t = model.isPlaying() ? (model.playPosOf (i) - s.regionStart) / span : 0.0f;
+    t = jlimit (0.0f, 1.0f, t);
+    const auto line = Rectangle<float> (r.getX(), r.getBottom() + 5.0f, r.getWidth(), 2.0f);
+    const float a = s.mute ? MUTED_ALPHA : 1.0f;
+    g.setColour ((ink() == Colours::black ? slate300 : Colour (0xff6b7280)).withAlpha (a));
+    g.fillRect (line);
+    if (t > 0)
+    {
+        g.setColour (Colour (0xffe11d48).withAlpha (a));
+        g.fillRect (line.withWidth (line.getWidth() * t));
+    }
+}
+
+void FieldComponent::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
+{
+    // the mouse wheel over a shape: its volume (and its size); over a selected one, every selected shape's
+    const int i = shapeAt (e.position);
+    if (i < 0) return;
+    const float d = (w.isReversed ? -w.deltaY : w.deltaY) * (e.mods.isShiftDown() ? 0.05f : 0.25f);
+    if (std::abs (d) < 1.0e-6f) return;
+    std::set<int> targets { i };
+    if (model.selected.count (i) > 0) targets = model.selected;
+    for (int k : targets) model.setVolume (k, model.volumeOf (k) + d);
+}
+
 void FieldComponent::paint (Graphics& g)
 {
     paintGuides (g);
@@ -336,8 +416,8 @@ void FieldComponent::paint (Graphics& g)
         g.setColour ((ink() == Colours::black ? slate700 : Colours::white).withAlpha (0.7f));
         g.setFont (sans (13.0f));
         g.drawFittedText (String::fromUTF8 ("Click sample \xe2\x86\x92 (or press R) to record the input round the eight shapes, "
-                                            "or right-click a shape to import a sound. Then move the shapes: left \xe2\x86\x94 right = pitch, "
-                                            "bottom \xe2\x86\x95 top = volume; their shape is the effect."),
+                                            "or right-click a shape to import a sound. Then move the shapes: bottom \xe2\x86\x95 top = pitch, "
+                                            "left \xe2\x86\x94 right = pan, the mouse wheel = volume (size); their shape is the effect."),
                           getLocalBounds().reduced (40).removeFromBottom (60), Justification::centred, 3);
     }
 }
@@ -506,7 +586,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         }
         std::vector<std::pair<int, Point<float>>> pos;
         for (auto& [index, from] : dragFrom)
-            pos.push_back ({ index, { model.snapX (jlimit (0.0f, 1.0f, from.x + dx), pitchStepCents()), from.y + dy } });
+            pos.push_back ({ index, { from.x + dx, model.snapY (jlimit (0.0f, 1.0f, from.y + dy), pitchStepCents()) } });
         model.moveShapes (pos);
         recordPoint();
     }
@@ -514,9 +594,9 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     {
         box = Rectangle<float> (dragStart, e.position);
         std::set<int> ids = boxBase;
-        const float half = shapePx() * 0.5f;
         for (int i = 0; i < NUM_SHAPES; ++i)
         {
+            const float half = shapePx (i) * 0.5f;
             const auto c = toPx (model.positionOf (i));
             if (box.intersects (Rectangle<float> (c.x - half, c.y - half, 2 * half, 2 * half))) ids.insert (i);
         }
@@ -620,13 +700,15 @@ String FieldComponent::getTooltip()
     const auto& s = model.shapes[(size_t) i];
     const auto pos = model.positionOf (i);
     const auto p = model.engineParams();
-    const float gain = ShellEngine::gainFor (pos.y);
+    const float gain = ShellEngine::gainFor (s.volume);
+    const float pan = pos.x * 2.0f - 1.0f;
     const auto v = ShellEngine::quadValues (model.quadOf (i).data());
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", locked" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
-      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.x)) : String ("off")) << "\n"
-      << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << "\n"
+      << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
+      << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
       << "effects: 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2]) << "  2V " << roundToInt (v[3])

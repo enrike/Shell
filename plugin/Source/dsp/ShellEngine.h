@@ -34,7 +34,10 @@ constexpr int NUM_SHAPES = 8;          // as the original (decision 2)
 constexpr int CONTROL_N = 32;          // control period in samples
 
 constexpr float FIELD_H = 600.0f;      // field height in units (the original's stage height)
-constexpr float SHAPE_UNITS = 32.0f;   // shape width on the field (the original's 24 px thumbnails, a little larger)
+constexpr float SHAPE_UNITS = 32.0f;   // shape width on the field at the default volume (the original's 24 px, a little larger)
+constexpr float DEFAULT_VOLUME = 0.8f; // a shape's volume 0..1 (gain = volume³: -5.8 dB)
+/** A shape's size on the field from its volume, in SHAPE_UNITS: 0.4 when silent, 1 at the default, 1.15 at full. */
+inline float shapeScaleFor (float volume) noexcept { return 0.4f + 0.75f * volume; }
 constexpr float EDIT_SIZE = 199.0f;    // the quad's square: corners (0,0) .. (199,199), as the original's edit area
 
 constexpr float MIN_BPM = 30.0f, MAX_BPM = 300.0f, DEFAULT_BPM = 120.0f;
@@ -86,7 +89,8 @@ struct PathData
 /** Shape and sequence tables: written by the message thread, read by the audio thread. */
 struct ShapeTable
 {
-    std::array<std::atomic<float>, NUM_SHAPES> x {}, y {};                  // 0..1: left -> right (pitch), bottom -> top (volume)
+    std::array<std::atomic<float>, NUM_SHAPES> x {}, y {};                  // 0..1: left -> right (pan), bottom -> top (pitch)
+    std::array<std::atomic<float>, NUM_SHAPES> volume {};                   // 0..1 (drawn as the shape's size), gain = volume³
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
@@ -164,12 +168,14 @@ public:
     void reset() noexcept;              // silence, positions back to the start (no fade)
 
     // --- shared with the UI and the tests ---
-    /** Semitones a shape at x (0..1) plays with these parameters (grid applied; 0 with Pitch off). */
-    static double pitchFor (float x, const Params& p) noexcept;
-    /** The x (0..1) of a pitch in semitones in the range. */
-    static float xForPitch (double st, const Params& p) noexcept;
-    /** Gain of a shape at height y (0..1): y cubed. */
-    static float gainFor (float y) noexcept { return y <= 0 ? 0.0f : (y >= 1 ? 1.0f : y * y * y); }
+    /** Semitones a shape at height y (0..1) plays with these parameters (grid applied; 0 with Pitch off). */
+    static double pitchFor (float y, const Params& p) noexcept;
+    /** The height y (0..1) of a pitch in semitones in the range. */
+    static float yForPitch (double st, const Params& p) noexcept;
+    /** Gain of a shape's volume (0..1): volume cubed. */
+    static float gainFor (float volume) noexcept { return volume <= 0 ? 0.0f : (volume >= 1 ? 1.0f : volume * volume * volume); }
+    /** Balance of a shape at x (0..1) that keeps the stereo image: both 1 in the middle, the far side fades out. */
+    static void panFor (float x, float& left, float& right) noexcept;
     /** The eight values of a quad (1H 1V 2H 2V 3H 3V 4H 4V): each vertex's distance inward from its own corner. */
     static std::array<float, 8> quadValues (const float* quad) noexcept;
     /** The flanger and tremolo settings of a quad (docs/DESIGN.md §3). */
@@ -187,7 +193,8 @@ private:
         BufferData* buf = nullptr;
         Head main, tail;                // tail: the previous pass, fading out after the loop point
         bool started = false;           // positioned at the start of the region
-        float g = 0, gT = 0;            // volume (y) and mute, glides to gT
+        float g = 0, gT = 0;            // volume and mute, glides to gT
+        float pl = 1, pr = 1, plT = 1, prT = 1;   // balance (x), glides to plT / prT
         double rate = 1, rateT = 1;
         float fx[7] {}, fxT[7] {};      // Fx fields, glide to their targets
         double flPhase = 0, trPhase = 0;

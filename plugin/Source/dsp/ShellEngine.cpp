@@ -39,15 +39,22 @@ BufferData::BufferData (int cap, double sampleRate)
 }
 
 // ---------------------------------------------------------------- static helpers
-double ShellEngine::pitchFor (float x, const Params& p) noexcept
+double ShellEngine::pitchFor (float y, const Params& p) noexcept
 {
     if (! p.pitchOn) return 0.0;
     const double lo = p.pitchMin, hi = std::max ((double) p.pitchMax, lo + 1.0);
-    const double st = lo + (double) clampf (x, 0.0f, 1.0f) * (hi - lo);
+    const double st = lo + (double) clampf (y, 0.0f, 1.0f) * (hi - lo);
     return quantisePitch (p.pitchGrid, p.scale, st, lo, hi);
 }
 
-float ShellEngine::xForPitch (double st, const Params& p) noexcept
+void ShellEngine::panFor (float x, float& left, float& right) noexcept
+{
+    const float a = clampf (x, 0.0f, 1.0f) * 1.5707963f;   // 0..pi/2
+    left = std::min (1.0f, 1.4142136f * std::cos (a));
+    right = std::min (1.0f, 1.4142136f * std::sin (a));
+}
+
+float ShellEngine::yForPitch (double st, const Params& p) noexcept
 {
     const double lo = p.pitchMin, hi = std::max ((double) p.pitchMax, lo + 1.0);
     return clampf ((float) ((st - lo) / (hi - lo)), 0.0f, 1.0f);
@@ -106,6 +113,7 @@ ShellEngine::ShellEngine()
     {
         shapes.x[(size_t) n] = 0.5f;
         shapes.y[(size_t) n] = 0.5f;
+        shapes.volume[(size_t) n] = DEFAULT_VOLUME;
         const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
         for (int k = 0; k < 8; ++k) { shapes.quad[(size_t) n][(size_t) k] = sq[k]; status.quad[(size_t) n][(size_t) k] = sq[k]; }
         shapes.regionStart[(size_t) n] = 0.0f;
@@ -146,6 +154,7 @@ void ShellEngine::reset() noexcept
         v.tail = {};
         v.started = false;
         v.g = v.gT = 0;
+        v.pl = v.pr = v.plT = v.prT = 1;
         std::fill (std::begin (v.fx), std::end (v.fx), 0.0f);
         std::fill (std::begin (v.fxT), std::end (v.fxT), 0.0f);
         v.flPhase = v.trPhase = 0;
@@ -258,12 +267,13 @@ void ShellEngine::control (const Params& p) noexcept
             v.quad[2 * k + 1] = qy;
         }
 
-        const double st = pitchFor (v.px, p);
+        const double st = pitchFor (v.py, p);
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
         if (shapes.reverse[i].load (std::memory_order_relaxed) != 0) rate = -rate;
         v.rateT = rate;
-        v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (v.py);
+        v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (shapes.volume[i].load (std::memory_order_relaxed));
+        panFor (v.px, v.plT, v.prT);
 
         if (p.effectsOn)
         {
@@ -333,6 +343,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     float xL = 0, xR = 0;
 
     v.g += (v.gT - v.g) * kGlide;
+    v.pl += (v.plT - v.pl) * kGlide;
+    v.pr += (v.prT - v.pr) * kGlide;
     v.rate += (v.rateT - v.rate) * (double) kGlide;
 
     BufferData* b = v.buf;
@@ -397,8 +409,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     v.trPhase += kTwoPi * (double) tremRate / srD;
     if (v.trPhase >= kTwoPi) v.trPhase -= kTwoPi;
 
-    outL = (xL + flWet * wL) * m;
-    outR = (xR + flWet * wR) * m;
+    outL = (xL + flWet * wL) * m * v.pl;
+    outR = (xR + flWet * wR) * m * v.pr;
 }
 
 void ShellEngine::process (const float* inL, const float* inR, float* outL, float* outR, int n, const Params& p) noexcept

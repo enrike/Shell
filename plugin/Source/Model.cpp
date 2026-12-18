@@ -156,6 +156,7 @@ void Model::resetShapes (bool random)
         // the original's start: random places (kept below the sequence bar), square quads
         s.x = random ? 0.06f + 0.88f * rng.nextFloat() : 0.1f + 0.8f * (float) i / (NUM_SHAPES - 1);
         s.y = random ? 0.08f + 0.6f * rng.nextFloat() : 0.4f;
+        s.volume = DEFAULT_VOLUME;
         s.quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
         s.mute = s.reverse = s.lock = false;
         s.regionStart = 0;
@@ -201,13 +202,13 @@ Params Model::engineParams() const
     return p;
 }
 
-double Model::pitchOf (float x) const { return ShellEngine::pitchFor (x, engineParams()); }
+double Model::pitchOf (float y) const { return ShellEngine::pitchFor (y, engineParams()); }
 
-float Model::snapX (float x, int centsStep) const
+float Model::snapY (float y, int centsStep) const
 {
     const auto p = engineParams();
-    if (! p.pitchOn || p.pitchGrid == PitchGrid::Off) return x;
-    const double lo = p.pitchMin, hi = p.pitchMax, st = lo + x * (hi - lo);
+    if (! p.pitchOn || p.pitchGrid == PitchGrid::Off) return y;
+    const double lo = p.pitchMin, hi = p.pitchMax, st = lo + y * (hi - lo);
     double snapped = st;
     if (p.pitchGrid == PitchGrid::Cents) snapped = std::round (st * 100.0 / centsStep) * centsStep / 100.0;
     else snapped = quantisePitch (p.pitchGrid, p.scale, st, lo, hi);
@@ -248,6 +249,7 @@ void Model::pushShape (int i)
     const auto n = (size_t) i;
     t.x[n].store (s.x, relaxed);
     t.y[n].store (s.y, relaxed);
+    t.volume[n].store (s.volume, relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
     t.mute[n].store (s.mute ? 1 : 0, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
@@ -385,6 +387,7 @@ void Model::randomQuad (int i)
 void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute = on; pushShape (i); notifyShapes(); } }
 void Model::setReverse (int i, bool on) { if (auto* s = getShape (i)) { s->reverse = on; pushShape (i); notifyShapes(); } }
 void Model::setLock (int i, bool on)    { if (auto* s = getShape (i)) { s->lock = on; pushShape (i); notifyShapes(); } }
+void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volume = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 
 void Model::setRegion (int i, float start, float end)
 {
@@ -402,7 +405,7 @@ void Model::snapToPitch0 (int i)
     auto* s = getShape (i);
     if (s == nullptr) return;
     if (s->moving()) stopMovement (i);
-    s->x = ShellEngine::xForPitch (0.0, engineParams());
+    s->y = ShellEngine::yForPitch (0.0, engineParams());
     pushShape (i);
     notifyShapes();
 }
@@ -786,6 +789,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         Array<var> q;
         for (float v : s.quad) q.add (std::round (v * 100.0) / 100.0);
         o->setProperty ("quad", q);
+        o->setProperty ("volume", r4 (s.volume));
         o->setProperty ("mute", s.mute);
         o->setProperty ("reverse", s.reverse);
         o->setProperty ("lock", s.lock);
@@ -844,7 +848,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
 void Model::applyLook (const var& g)
 {
     background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
-    guidesVisible = (bool) g["guides"];
+    guidesVisible = g.hasProperty ("guides") ? (bool) g["guides"] : true;
 }
 
 void Model::applySettingsJson (const var& g)
@@ -889,6 +893,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         const auto* q = v["quad"].getArray();
         for (int k = 0; k < 8; ++k)
             s.quad[(size_t) k] = q != nullptr && q->size() == 8 ? (float) num ((*q)[k], -400, 600, sq[k]) : sq[k];
+        s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
         s.mute = (bool) v["mute"];
         s.reverse = (bool) v["reverse"];
         s.lock = (bool) v["lock"];
@@ -1036,7 +1041,7 @@ void Model::newSession()
     selected.clear();
     shown = 0;
     background = DEFAULT_BACKGROUND;
-    guidesVisible = false;
+    guidesVisible = true;
     {
         const ScopedLock sl (store.lock);
         store.selected = {};
@@ -1059,7 +1064,7 @@ void Model::resetToDefault()
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
     setParam ("sampling", wasSampling ? 1.0f : 0.0f);
     background = DEFAULT_BACKGROUND;
-    guidesVisible = false;
+    guidesVisible = true;
     notifySettings();
     notifyShapes();
     notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");

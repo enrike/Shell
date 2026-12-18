@@ -37,10 +37,13 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; the whole
   strip is **centred horizontally** at the top of the field (owner, 2026-12-17) and stays centred when the window is
   resized.
-- **x → pitch**: semitones, linear from Pitch Range min (left) to max (right), default ±12 st; the guide's Grid
-  (Off / Cents / Scale / Harmonic), adapted because the pitch axis is **horizontal**: the guide lines and the ruler
-  run along the bottom (written in DECISIONS when built). Pitch off → 0 st (fixes §6.8).
-- **y → volume**: `gain = t³` (t = 0 at the bottom, 1 at the top), smoothed.
+- **y → pitch** (owner, 2026-12-18; first built on x): semitones, linear from Pitch Range min (bottom) to max (top),
+  default ±12 st; the guide's Grid (Off / Cents / Scale / Harmonic) and guides drawn as in Lauki. Pitch off → 0 st
+  (fixes §6.8).
+- **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
+- **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
+  wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
+- **Playhead**: a line under each shape, grey, red up to the play position in its region.
 - **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed
   in a loop, in real time (positions with time stamps, interpolated), **on the audio thread** (guide §6), so they
   play with the editor closed and offline; the UI reads the positions back to draw them.
@@ -141,7 +144,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 | Sample menu and library row | **no**: there is no library; each shape has its own buffer (import into the selected shapes) |
 | Several selected items take a new sound | yes (import) |
 | Region (Start / End) | yes, one per shape, in the SHAPE card |
-| Pitch grid | yes, adapted to a horizontal pitch axis |
+| Pitch grid | yes, as Lauki (pitch on the vertical) |
 | SETTINGS & SESSIONS | yes |
 | Sessions | yes, with the buffers written as WAV next to the session |
 | Standalone, JACK | yes |

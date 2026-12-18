@@ -3,7 +3,8 @@
 **Shell** is a live looping sampler by [ixi audio](https://www.ixi-audio.net). The sound coming in (an
 instrument, drums, a microphone) fills eight buffers in turn, each one a loop of a few beats at a common tempo,
 round and round while you play. Every buffer is a small shape on a field: where you put it sets its pitch
-(left–right) and its volume (bottom–top), and how you bend its four vertices sets the effects applied to it. Shapes
+(bottom–top) and its place in the stereo field (left–right), its size is its volume, and how you bend its four
+vertices sets the effects applied to it. Shapes
 can be dragged, and their movements recorded and replayed, so the loops keep changing by themselves.
 
 ![Shell: the field with the sequence bar at the top and the eight shapes, the shape, sampling and session panel on the right](docs/screenshot.png)
@@ -17,9 +18,10 @@ inside a DAW, on Windows, macOS and Linux.
 
 ### How it works
 
-- **Shapes.** Eight shapes, each with its own stereo buffer that loops all the time. Left / right is the pitch
-  (within the Pitch Range, −12…+12 semitones by default, tape style: pitch and speed together), bottom / top the
-  volume. Click selects, drag moves (the selected shapes move together), Shift + drag keeps one direction,
+- **Shapes.** Eight shapes, each with its own stereo buffer that loops all the time. Bottom / top is the pitch
+  (within the Pitch Range, −12…+12 semitones by default, tape style: pitch and speed together), left / right the
+  pan, and the size the volume (mouse wheel over a shape, or Volume in the SHAPE card). A line under each shape
+  shows where its loop is playing. Click selects, drag moves (the selected shapes move together), Shift + drag keeps one direction,
   right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, lock…).
 - **The quad.** Each shape is a four-vertex polygon; pulling a vertex in from its corner sets an effect: vertex 1
   tremolo speed and depth, 2 flanger delay and feedback, 3 flanger depth and speed, 4 flanger level. The untouched
@@ -148,7 +150,8 @@ the first time (see Install).
   short fades and a crossfaded loop, so there are no clicks when a loop wraps, a shape is muted or a buffer
   changes. The effects keep the original's seven mappings and ranges, with linear depth and level instead of the
   Pd dB curves that made half of each vertex's travel silent. Pitch in semitones with an adjustable range and the
-  common pitch Grid; volume follows a cubic curve.
+  common pitch Grid, on the vertical as in the other ixi apps; left–right is now the pan, and the volume (a cubic
+  curve) is the shape's size.
 * **Sampling**: slot n always records into buffer n, the sampler skips locked buffers and off slots without
   drifting, the slots start on the beat (the host's beat in a DAW), and changing a slot or the BPM no longer
   resizes every buffer.

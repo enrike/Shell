@@ -22,13 +22,17 @@ docs/DESIGN.md.
     state, Rec WAV, drop; writes `editor.png` / `editor@2x.png` / `editor_dark.png` when given a folder), host
     (VST3 + LV2 in a JUCE host). All pass; also built with g++-11.
 
+- 2026-12-18, owner's review of the first build (on `first-version`): pitch on the vertical with Lauki's guides,
+  x = pan, volume = the shape's size (mouse wheel, Volume slider), a playhead under each shape, smaller sequence
+  bar text (DECISIONS, "Owner's review").
+
 ## Next
 
-1. The owner looks at the screenshot and tries the Linux build ("sube" pushes `first-version`; CI builds the
-   Linux Standalone).
-2. Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6: a play head that counts
-   samples on its own); `docs/screenshot.png` for the README once the owner approves the look; an example session
-   with the demo sounds.
+1. The owner tries the new build ("sube" pushes `first-version`).
+2. Open questions put to the owner (2026-12-18): the polygon's colour driving the sound, other effects / choosing
+   what each vertex controls, hiding the sequence bar.
+3. Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6: a play head that counts
+   samples on its own); an example session with the demo sounds.
 
 ## Reading the original again
 

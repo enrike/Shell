@@ -53,8 +53,6 @@ Decisions taken with the owner while building Shell. Shared ones go to
 - **Guide checklist (§12)**: what applies and how is in `docs/DESIGN.md` §8. In short: everything applies except
   the sample library row (each shape has its own buffer); the SAMPLING card is adapted (it is the app's core:
   round the eight buffers on the beat, recordings in memory, no time limit); MIDI is declared and unused.
-- **Pitch Grid on a horizontal axis**: the guide's guides are horizontal lines (pitch = height); in Shell pitch is
-  x, so the guide lines are vertical and their labels / cent ticks run along the bottom of the field.
 - **Session keys** (guide): the field colour is `backgroundColor`; the SAMPLING card's Source and Start at are plugin
   state (`recSource`, `startAtDb` on the model's ValueTree), not session data.
 - **SHAPE card, compact**: the five shape buttons (Mute, Reverse, Lock, Reset, Random) in one row and the quad
@@ -66,3 +64,15 @@ Decisions taken with the owner while building Shell. Shared ones go to
 - **LV2 beats**: JUCE's LV2 wrapper gives no beat position; the processor counts beats from the song position in
   samples as the guide says (§6: add them up block by block while the song plays on, samples × tempo after a
   start, seek or loop).
+
+## Owner's review of the first build (2026-12-18)
+
+- **Pitch on the vertical**, guides as in Lauki and the other apps (replaces decision 7 and the horizontal pitch
+  axis of the first build). **x = pan** (owner's choice): a balance that keeps the stereo image.
+- **Volume = the shape's size** (owner's choice "size + slider"): mouse wheel over a shape (over a selected one, every
+  selected shape; Shift finer) and a Volume slider in the SHAPE card; saved in sessions (`volume`, 0–1).
+- **Playhead** under each shape: a grey line, red up to the play position in its region.
+- **Sequence bar text**: the panel's fonts at fixed small sizes (labels sans 12 px, slot values mono 10 px), no
+  longer scaled with the window.
+- **Guides on by default** (as Lauki: Hide Guides).
+- **SHAPE card**: the quad editor at 166 px to make room for Volume (the panel still fits at 1280 × 960).

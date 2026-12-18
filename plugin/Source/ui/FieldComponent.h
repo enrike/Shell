@@ -24,7 +24,8 @@ public:
 
     // geometry (also used by the tests)
     float unitPx() const { return (float) std::max (1, getHeight()) / FIELD_H; }   // pixels per unit
-    float shapePx() const { return std::max (16.0f, SHAPE_UNITS * unitPx()); }
+    /** A shape's size on the field: its volume (shapeScaleFor). */
+    float shapePx (int index) const { return std::max (8.0f, SHAPE_UNITS * unitPx() * shapeScaleFor (model.volumeOf (index))); }
     juce::Point<float> toPx (juce::Point<float> n) const { return { n.x * (float) getWidth(), (1.0f - n.y) * (float) getHeight() }; }
     juce::Point<float> toNorm (juce::Point<float> px) const;
     int shapeAt (juce::Point<float> px) const;              // index, -1 = none (the top one)
@@ -45,6 +46,7 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hoverIndex = -1; }
     juce::String getTooltip() override;
@@ -62,6 +64,7 @@ private:
     void paintGuides (juce::Graphics&);
     void paintBar (juce::Graphics&);
     void paintShape (juce::Graphics&, int index);
+    void paintPlayhead (juce::Graphics&, int index, juce::Rectangle<float> shapeBounds);
     void endDrag();
     void updateCursor();
     void recordPoint();

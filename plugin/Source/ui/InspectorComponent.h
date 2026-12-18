@@ -79,6 +79,7 @@ public:
     ixi::SessionRow sessionRow { "Shell" };
     QuadEditor quad;
     ixi::ui::RegionSection region;
+    juce::Slider volSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // the shown shape's volume
 
 private:
     void shapesChanged() override { syncFromModel(); }
@@ -114,6 +115,7 @@ private:
     Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f },
         resetBtn { "Reset", Btn::normal(), 11.0f }, randomBtn { "Random", Btn::normal(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
+    Txt volLbl, volVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     int shownRegionShape = -1;
 
     // SAMPLING
