@@ -77,6 +77,17 @@ static Colour hexToColour (const String& s, Colour fallback)
     return Colour::fromString ("ff" + t);
 }
 
+/** "#aarrggbb" (or "#rrggbb", opaque) -> colour. */
+static Colour argbHexToColour (const String& s, Colour fallback)
+{
+    auto t = s.trim().toLowerCase();
+    if (t.startsWithChar ('#')) t = t.substring (1);
+    if (! t.containsOnly ("0123456789abcdef")) return fallback;
+    if (t.length() == 6) return Colour::fromString ("ff" + t);
+    if (t.length() == 8) return Colour::fromString (t);
+    return fallback;
+}
+
 static double num (const var& v, double lo, double hi, double fallback)
 {
     if (! (v.isDouble() || v.isInt() || v.isInt64() || v.isBool())) return fallback;
@@ -157,6 +168,9 @@ void Model::resetShapes (bool random)
         s.x = random ? 0.06f + 0.88f * rng.nextFloat() : 0.1f + 0.8f * (float) i / (NUM_SHAPES - 1);
         s.y = random ? 0.08f + 0.6f * rng.nextFloat() : 0.4f;
         s.volume = DEFAULT_VOLUME;
+        s.effect = 0;
+        s.fill = Colour (0x00000000);
+        s.rotation = 0;
         s.quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
         s.mute = s.reverse = s.lock = false;
         s.regionStart = 0;
@@ -250,6 +264,12 @@ void Model::pushShape (int i)
     t.x[n].store (s.x, relaxed);
     t.y[n].store (s.y, relaxed);
     t.volume[n].store (s.volume, relaxed);
+    t.effect[n].store (jlimit (0, kNumEffects - 1, s.effect), relaxed);
+    float tone = 0, drive = 0;
+    ShellEngine::fillSound (s.fill.getLightness(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), tone, drive);
+    t.tone[n].store (tone, relaxed);
+    t.drive[n].store (drive, relaxed);
+    t.rotation[n].store (jlimit (MIN_ROTATION, MAX_ROTATION, s.rotation), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
     t.mute[n].store (s.mute ? 1 : 0, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
@@ -388,6 +408,10 @@ void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute 
 void Model::setReverse (int i, bool on) { if (auto* s = getShape (i)) { s->reverse = on; pushShape (i); notifyShapes(); } }
 void Model::setLock (int i, bool on)    { if (auto* s = getShape (i)) { s->lock = on; pushShape (i); notifyShapes(); } }
 void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volume = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
+
+void Model::setEffect (int i, int mode)  { if (auto* s = getShape (i)) { s->effect = jlimit (0, kNumEffects - 1, mode); pushShape (i); notifyShapes(); } }
+void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
+void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = jlimit (MIN_ROTATION, MAX_ROTATION, d); pushShape (i); notifyShapes(); } }
 
 void Model::setRegion (int i, float start, float end)
 {
@@ -776,6 +800,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("effectsOn", flag ("effectsOn"));
     settings->setProperty ("backgroundColor", colourToHex (background));
     settings->setProperty ("guides", guidesVisible);
+    settings->setProperty ("sequenceVisible", sequenceVisible);
     root->setProperty ("settings", var (settings.release()));
 
     Array<var> arr, seq, sel;
@@ -790,6 +815,9 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         for (float v : s.quad) q.add (std::round (v * 100.0) / 100.0);
         o->setProperty ("quad", q);
         o->setProperty ("volume", r4 (s.volume));
+        o->setProperty ("effect", kEffectIds[jlimit (0, kNumEffects - 1, s.effect)]);
+        o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
+        o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
         o->setProperty ("mute", s.mute);
         o->setProperty ("reverse", s.reverse);
         o->setProperty ("lock", s.lock);
@@ -849,6 +877,7 @@ void Model::applyLook (const var& g)
 {
     background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
     guidesVisible = g.hasProperty ("guides") ? (bool) g["guides"] : true;
+    sequenceVisible = g.hasProperty ("sequenceVisible") ? (bool) g["sequenceVisible"] : true;
 }
 
 void Model::applySettingsJson (const var& g)
@@ -894,6 +923,10 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         for (int k = 0; k < 8; ++k)
             s.quad[(size_t) k] = q != nullptr && q->size() == 8 ? (float) num ((*q)[k], -400, 600, sq[k]) : sq[k];
         s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
+        s.effect = 0;
+        for (int k = 0; k < kNumEffects; ++k) if (v["effect"].toString() == kEffectIds[k]) s.effect = k;
+        s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
+        s.rotation = (float) num (v["rotation"], MIN_ROTATION, MAX_ROTATION, 0);
         s.mute = (bool) v["mute"];
         s.reverse = (bool) v["reverse"];
         s.lock = (bool) v["lock"];
@@ -1042,6 +1075,7 @@ void Model::newSession()
     shown = 0;
     background = DEFAULT_BACKGROUND;
     guidesVisible = true;
+    sequenceVisible = true;
     {
         const ScopedLock sl (store.lock);
         store.selected = {};
@@ -1065,6 +1099,7 @@ void Model::resetToDefault()
     setParam ("sampling", wasSampling ? 1.0f : 0.0f);
     background = DEFAULT_BACKGROUND;
     guidesVisible = true;
+    sequenceVisible = true;
     notifySettings();
     notifyShapes();
     notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");

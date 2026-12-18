@@ -44,6 +44,7 @@ private:
     void toast (const juce::String& s) override { toastView.show (s); toastView.toFront (false); }
     void toggleInspector();
     void toggleGuides();
+    void toggleSequence();   // Hide Sequence (S)
     void chooseSound (std::set<int> targets);
     void saveSession();
     void importSession();

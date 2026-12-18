@@ -4,7 +4,8 @@
 instrument, drums, a microphone) fills eight buffers in turn, each one a loop of a few beats at a common tempo,
 round and round while you play. Every buffer is a small shape on a field: where you put it sets its pitch
 (bottom–top) and its place in the stereo field (left–right), its size is its volume, and how you bend its four
-vertices sets the effects applied to it. Shapes
+vertices sets the effects applied to it; its fill colour and its rotation colour the sound and set the effect's
+speed. Shapes
 can be dragged, and their movements recorded and replayed, so the loops keep changing by themselves.
 
 ![Shell: the field with the sequence bar at the top and the eight shapes, the shape, sampling and session panel on the right](docs/screenshot.png)
@@ -23,21 +24,27 @@ inside a DAW, on Windows, macOS and Linux.
   pan, and the size the volume (mouse wheel over a shape, or Volume in the SHAPE card). A line under each shape
   shows where its loop is playing. Click selects, drag moves (the selected shapes move together), Shift + drag keeps one direction,
   right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, lock…).
-- **The quad.** Each shape is a four-vertex polygon; pulling a vertex in from its corner sets an effect: vertex 1
-  tremolo speed and depth, 2 flanger delay and feedback, 3 flanger depth and speed, 4 flanger level. The untouched
-  square is the dry sound. Edit it in the SHAPE card; double-click a shape for the square again.
+- **The quad and the effect.** Each shape is a four-vertex polygon; pulling a vertex in from its corner sets one of
+  eight values (each vertex across and up / down). Each shape has its own **Effect**, which gives the eight values
+  their meaning: **Flanger + Tremolo** (the original's: tremolo speed and depth, flanger delay, feedback, depth,
+  speed and level), **Filter + Delay** (low-pass, resonance, high-pass, a filter LFO, a beat-synced ping-pong
+  delay) or **Granular / Stutter** (beat-repeat slices and grains). The untouched square is the dry sound in every
+  mode. Edit it in the SHAPE card; double-click a shape for the square again.
+- **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
+  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger. Turning a shape
+  (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
 - **Movement.** Alt + drag a shape (or a vertex in the SHAPE card) records the movement, which then replays in a
   loop, also with the window closed. Esc stops everything where it is.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
   `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
-  right-click switches a slot off.
+  right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
 - **Sampling** (R): on the next beat slot 1 records its length into buffer 1, then slot 2 into buffer 2, and so on
   round the eight until you stop it; off slots and locked buffers are skipped. The buffers keep playing while they
   are recorded. Source: an input, Shell's own output or both; **Start at** waits for the sound.
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
   its slots start on the song's beats.
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid.
-- **Sessions** store the shapes, their movements, the sequence and the settings; the recorded buffers are written
+- **Sessions** store the shapes (with their effect, fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
   as WAV files next to the session, imported sounds are referenced by path.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Sampling, BPM, Volume…) are
   automatable parameters.
@@ -126,7 +133,7 @@ the first time (see Install).
 
 | File | Contents |
 |------|----------|
-| `plugin/Source/dsp/ShellEngine.*` | Audio engine (audio thread, no GUI): clock, the eight buffers and their players, tremolo + flanger from the quad, the sampler, movement paths |
+| `plugin/Source/dsp/ShellEngine.*` | Audio engine (audio thread, no GUI): clock, the eight buffers and their players, the three effect modes driven by the quad, fill tone / drive, the sampler, movement paths |
 | `plugin/Source/dsp/PitchGrid.h` | Pitch grid (Off / Cents / Scale / Harmonic) and scales, same as the other ixi apps |
 | `plugin/Source/Model.*` | State and logic on the message thread: shapes, selection, sequence, buffers, sessions, plugin state |
 | `plugin/Source/PluginProcessor.*` | Parameters, the host's tempo and transport, plugin state, Rec WAV |
@@ -148,8 +155,9 @@ the first time (see Install).
 * The **field** is the whole window, not a fixed 800 × 600 stage: positions are relative to it.
 * **Sound**: stereo buffers and a stereo output (the original was mono); everything runs on the audio thread with
   short fades and a crossfaded loop, so there are no clicks when a loop wraps, a shape is muted or a buffer
-  changes. The effects keep the original's seven mappings and ranges, with linear depth and level instead of the
-  Pd dB curves that made half of each vertex's travel silent. Pitch in semitones with an adjustable range and the
+  changes. The Flanger + Tremolo mode keeps the original's seven mappings and ranges, with linear depth and level
+  instead of the Pd dB curves that made half of each vertex's travel silent; two new modes (Filter + Delay,
+  Granular / Stutter), the fill colour (tone and drive) and the rotation (effect speed) are new. Pitch in semitones with an adjustable range and the
   common pitch Grid, on the vertical as in the other ixi apps; left–right is now the pan, and the volume (a cubic
   curve) is the shape's size.
 * **Sampling**: slot n always records into buffer n, the sampler skips locked buffers and off slots without
@@ -159,7 +167,7 @@ the first time (see Install).
   stored one point per Director frame), also with the window closed and when rendering offline.
 * **Keys**: Space plays / stops, R starts / stops sampling, Alt + drag records a movement, Shift + drag keeps one
   direction, Ctrl / Cmd + A selects all (it toggled the marks before), Esc stops the movements, G hides the
-  guides, H the help.
+  guides, S the sequence bar, H the help; the mouse wheel sets the volume, Ctrl / Cmd + wheel the rotation.
 * Presets become sessions (`.json` files with the recorded buffers as WAV files next to them).
 * The other bugs of the original listed in `docs/ORIGINAL.md` §6 are fixed (a preset loaded longer slots than
   saved, an off slot lost its sound, the vertex menu's Start did nothing, a dragged group could stop following…).

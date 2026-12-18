@@ -58,6 +58,21 @@ private:
     int index;
 };
 
+/** The SHAPE card's Fill swatch: the fill colour over a checkerboard (its alpha), a slash when there is none. */
+class FillSwatch : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    juce::Colour colour { 0x00000000 };
+    std::function<void()> onClick, onClear;
+    void setColour (juce::Colour c) { if (c != colour) { colour = c; repaint(); } }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu()) { if (onClear) onClear(); }
+        else if (onClick) onClick();
+    }
+};
+
 class InspectorContent : public juce::Component, private Model::Listener
 {
 public:
@@ -67,7 +82,7 @@ public:
     void syncFromModel();
     void syncParams();
     int idealHeight() const { return contentHeight; }
-    std::function<void()> onToggleGuides, onSaveSession, onImportSession;
+    std::function<void()> onToggleGuides, onToggleSequence, onSaveSession, onImportSession;
     std::function<void (std::set<int>)> onImport;
     std::function<void (int)> onShapeMenu;
 
@@ -80,6 +95,11 @@ public:
     QuadEditor quad;
     ixi::ui::RegionSection region;
     juce::Slider volSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // the shown shape's volume
+    juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
+    juce::ComboBox effectBox;                                                              // its effect mode
+    FillSwatch fillSwatch;
+    ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
+    void openFillPicker();
 
 private:
     void shapesChanged() override { syncFromModel(); }
@@ -116,6 +136,8 @@ private:
         resetBtn { "Reset", Btn::normal(), 11.0f }, randomBtn { "Random", Btn::normal(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
     Txt volLbl, volVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt rotLbl, rotVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt effectLbl, fillLbl;
     int shownRegionShape = -1;
 
     // SAMPLING

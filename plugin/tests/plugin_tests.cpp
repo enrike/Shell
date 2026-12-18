@@ -166,6 +166,14 @@ struct Runner : private Timer
                 m.setMute (4, true);
                 m.setLock (6, true);
                 m.setRegion (2, 0.1f, 0.8f);
+                // the second round: fills, effect modes, rotations
+                m.setFill (1, Colour (0x55ffb4b4));
+                m.setFill (2, Colour (0x7022a0e0));
+                m.setFill (5, Colour (0x40303030));
+                m.setEffect (2, 1);
+                m.setEffect (7, 2);
+                m.setRotation (3, 30.0f);
+                m.setRotation (7, -20.0f);
                 m.setSelection ({ 2 });
                 m.setRecSource (RecSource::Output);
                 m.setSampling (true);
@@ -332,7 +340,79 @@ struct Runner : private Timer
                     m.resetVertex (1, 0);
                     check (! m.shapes[1].vertexPaths[0].valid() && ! m.shapes[1].stoppedVertexPaths[0].valid(), "Reset forgets it");
                 }
-                ++step; return;
+                step = 40; return;
+            }
+            case 40:
+            {
+                // ---- the second round of the review: effect mode, fill, rotation, Hide Sequence (S)
+                auto& c = editor->getInspector().content;
+                auto& t = proc->engine.shapes;
+                for (int i = 0; i < NUM_SHAPES; ++i) { m.setEffect (i, 0); m.setFill (i, Colour (0x00000000)); m.setRotation (i, 0); }
+                m.selectOnly (2);
+                c.effectBox.setSelectedItemIndex (1, sendNotificationSync);
+                check (m.shapes[2].effect == 1 && t.effect[2].load() == 1 && m.shapes[5].effect == 0, "Effect menu: Filter + Delay for the shown shape (and the engine)");
+                m.setSelection ({ 2, 5 });
+                m.show (2);
+                c.effectBox.setSelectedItemIndex (2, sendNotificationSync);
+                check (m.shapes[2].effect == 2 && m.shapes[5].effect == 2 && m.shapes[0].effect == 0, "Effect menu: every selected shape");
+                check (c.quad.getTooltip().contains ("grain size") && c.quad.getTooltip().contains ("Granular"), "the square's tooltip names the mode's values");
+
+                // fill: lightness -> tone, saturation -> drive, both scaled by the alpha
+                auto near = [] (float a, float b) { return std::abs (a - b) < 0.01f; };
+                m.setFill (2, Colours::white);
+                check (near (t.tone[2].load(), 1.0f) && near (t.drive[2].load(), 0.0f), "white fill: high-pass tone, no drive");
+                m.setFill (2, Colour (0x80000000));
+                check (near (t.tone[2].load(), -128.0f / 255.0f) && near (t.drive[2].load(), 0.0f), "black fill at half alpha: half the low-pass tone");
+                m.setFill (2, Colour (0xffff0000));
+                check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f), "pure red fill: no tone, full drive (hue does nothing)");
+                m.setFill (2, Colour (0xff808080));
+                check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f), "mid grey: neutral");
+                m.setFill (5, Colour (0xffff0000));
+                c.fillSwatch.mouseDown (mouseAt (c.fillSwatch, c.fillSwatch.getLocalBounds().getCentre().toFloat(), ModifierKeys::rightButtonModifier));
+                check (m.shapes[2].fill.getAlpha() == 0 && m.shapes[5].fill.getAlpha() == 0 && near (t.drive[5].load(), 0.0f),
+                       "right-click the Fill swatch: no fill (every selected shape)");
+
+                // rotation: Ctrl / Cmd + wheel, the slider, double-click = 0, clamped
+                m.selectOnly (2);
+                const float vol = m.volumeOf (2);
+                MouseWheelDetails wd {};
+                wd.deltaY = 0.2f;
+                field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys::ctrlModifier), wd);
+                check (near (m.rotationOf (2), 18.0f) && near (t.rotation[2].load(), 18.0f) && std::abs (m.volumeOf (2) - vol) < 1e-6f,
+                       "Ctrl + wheel turns the shape (" + String (m.rotationOf (2), 1) + " deg), the volume stays");
+                m.setSelection ({ 2, 6 });
+                field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys (ModifierKeys::ctrlModifier | ModifierKeys::shiftModifier)), wd);
+                check (near (m.rotationOf (2), 21.6f) && near (m.rotationOf (6), 3.6f), "over a selected shape: every selected one (Shift: finer)");
+                m.selectOnly (2);
+                c.rotSlider.setValue (-90.0, sendNotificationSync);
+                check (near (m.rotationOf (2), -90.0f) && c.rotSlider.isDoubleClickReturnEnabled() && std::abs (c.rotSlider.getDoubleClickReturnValue()) < 1e-9,
+                       "the Rotation slider (double-click: 0)");
+                m.setRotation (2, 500.0f);
+                check (near (m.rotationOf (2), MAX_ROTATION), "rotation stays within -180..180");
+                m.setRotation (2, 45.0f);
+                {
+                    // a turned shape is hit in the corners its square reaches
+                    const auto ctr = field.toPx (m.positionOf (2));
+                    const float reach = field.shapePx (2) * 0.5f * 1.3f;
+                    check (field.shapeAt (ctr + Point<float> (reach, 0)) == 2, "a turned shape is hit where it is drawn");
+                }
+                m.setRotation (2, 0.0f);
+                m.setRotation (6, 0.0f);
+
+                // Hide Sequence (S): neither drawn nor clickable; sampling goes on
+                const auto slot0 = field.slotArea (0).getCentre();
+                editor->keyPressed (KeyPress ('s', {}, 's'));
+                check (! m.sequenceVisible && field.slotAt (slot0) < 0, "S hides the sequence bar: its slots take no clicks");
+                check (c.seqBtn.getButtonText() == "Show Sequence (S)", "and the SAMPLING card's button says Show Sequence");
+                const bool wasSampling = m.isSampling();
+                field.mouseDown (mouseAt (field, field.sampleLabelArea().getCentre()));
+                field.mouseUp (mouseAt (field, field.sampleLabelArea().getCentre()));
+                check (m.isSampling() == wasSampling, "nor does sample ->");
+                editor->keyPressed (KeyPress ('s', {}, 's'));
+                check (m.sequenceVisible && field.slotAt (slot0) == 0 && c.seqBtn.getButtonText() == "Hide Sequence (S)", "S shows it again");
+                m.selectOnly (0);
+                (void) field.getTooltip();
+                step = 5; return;
             }
             case 5:
             {
@@ -366,6 +446,10 @@ struct Runner : private Timer
                 m.setQuad (7, { 10, 20, 180, 30, 170, 160, 20, 190 });
                 m.setMute (6, true);
                 m.setVolume (6, 0.33f);
+                m.setEffect (4, 1);
+                m.setFill (4, Colour (0x80ffeedd));
+                m.setRotation (4, -45.5f);
+                m.sequenceVisible = false;
                 m.copySound (3, 5);
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
@@ -395,6 +479,10 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
+                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f
+                           && proc2->engine.shapes.effect[4].load() == 1 && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
+                       "state: effect, fill, rotation (and pushed to the engine)");
+                check (! m2.sequenceVisible, "state: the sequence bar hidden");
                 AudioBuffer<float> b2 (2, 256);
                 double sum = 0;
                 m2.setPlaying (true);
@@ -413,6 +501,9 @@ struct Runner : private Timer
                     const auto txt = sessFile.loadFileAsString();
                     check (txt.contains ("\"backgroundColor\": \"#334455\"") && ! txt.contains ("\"source\"") && ! txt.contains ("startAt"),
                            "session: backgroundColor; the SAMPLING settings stay out (plugin state)");
+                    check (txt.contains ("\"effect\": \"filterdelay\"") && txt.contains ("\"fill\": \"#80ffeedd\"") && txt.contains ("\"rotation\": -45.5")
+                               && txt.contains ("\"sequenceVisible\": false"),
+                           "session keys: effect (id), fill (#aarrggbb), rotation, sequenceVisible");
                 }
                 bool written = true, byPath = true;
                 for (int i = 0; i < NUM_SHAPES; ++i)
@@ -428,6 +519,8 @@ struct Runner : private Timer
                 bool empty = true;
                 for (int i = 0; i < NUM_SHAPES; ++i) empty = empty && m.bufferSeconds (i) <= 0;
                 check (empty, "new session: empty buffers");
+                check (m.sequenceVisible && m.shapes[4].effect == 0 && m.shapes[4].fill.getAlpha() == 0 && std::abs (m.rotationOf (4)) < 1e-6f,
+                       "new session: no fill, no rotation, the first effect, the bar shown");
                 check (m.selectSession (0).contains ("loaded"), "pick the session again");
                 ++step; return;
             }
@@ -441,6 +534,10 @@ struct Runner : private Timer
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
                 check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
+                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && ! m.sequenceVisible,
+                       "session: effect, fill, rotation, the sequence bar hidden");
+                m.sequenceVisible = true;
+                m.notifySettings();
                 // the session menu is part of the plugin state
                 MemoryBlock st;
                 proc->getStateInformation (st);

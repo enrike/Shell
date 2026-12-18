@@ -21,6 +21,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     topBar.onToggleInspector = [this] { toggleInspector(); };
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
+    c.onToggleSequence = [this] { toggleSequence(); };
     c.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
     field.onImport = [this] (std::set<int> t) { chooseSound (t); };
@@ -88,6 +89,12 @@ void ShellEditor::toggleGuides()
     proc.model.notifySettings();
 }
 
+void ShellEditor::toggleSequence()
+{
+    proc.model.sequenceVisible = ! proc.model.sequenceVisible;
+    proc.model.notifySettings();
+}
+
 void ShellEditor::timerCallback()
 {
     topBar.tick();
@@ -152,6 +159,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
+        case 's': toggleSequence(); return true;
         case 'r': model.toggleSampling(); return true;
         default: break;
     }

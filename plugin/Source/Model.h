@@ -65,6 +65,9 @@ struct Shape
     int index = 0;                      // 0..7: buffer, slot and colour
     float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pan), bottom -> top (pitch)
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
+    int effect = 0;                     // EffectMode: what the quad's eight values drive
+    juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
+    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: the effect's speed (drawn rotated)
     std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
     bool mute = false, reverse = false, lock = false;
     float regionStart = 0.0f, regionEnd = 1.0f;
@@ -118,6 +121,7 @@ public:
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
     bool guidesVisible = true;
+    bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
 
@@ -151,6 +155,12 @@ public:
     void setLock (int i, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
+    void setEffect (int i, int mode);                  // EffectMode
+    void setFill (int i, juce::Colour c);              // transparent = no fill
+    void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION
+    float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
+    /** The targets of an edit in the SHAPE card or the wheel over shape i: every selected shape when i is one of them. */
+    std::set<int> targetsFor (int i) const { return selected.count (i) > 0 ? selected : std::set<int> { i }; }
     void setRegion (int i, float start, float end);
     void snapToPitch0 (int i);
     void randomPlaces();

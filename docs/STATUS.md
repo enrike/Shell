@@ -3,7 +3,7 @@
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md, docs/ORIGINAL.md and
 docs/DESIGN.md.
 
-## Where things are (2026-12-17)
+## Where things are (2026-12-18)
 
 - Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
   https://github.com/enrike/ixi-juce-guide.
@@ -26,7 +26,8 @@ docs/DESIGN.md.
   x = pan, volume = the shape's size (mouse wheel, Volume slider), a playhead under each shape, smaller sequence
   bar text (DECISIONS, "Owner's review").
 
-- 2026-12-18, second round of the owner's review (on `first-version`, **engine done, UI not yet**). Decisions:
+- 2026-12-18, second round of the owner's review (on `first-version`, **engine, model and UI done**, local
+  commits, not pushed). Decisions:
   - Three effect modes per shape, chosen per shape; the quad's 8 values (1H..4V) mean something else in each:
     **Flanger + Tremolo** (as before), **Filter + Delay** (LP, resonance, HP, LFO depth / rate on the filter,
     beat-synced ping-pong delay time / level / feedback), **Granular / Stutter** (beat-repeat slice and
@@ -43,25 +44,32 @@ docs/DESIGN.md.
   - Engine and engine tests (84 checks at 44.1 / 48 / 96 kHz, block-size independence and no-allocation with
     all modes) are committed; ctest 5/5 with g++ and g++-11.
 
+- Second round, model + UI (2026-12-18):
+  - `Shape`: `effect`, `fill` (Colour with alpha, transparent = none), `rotation`; `Model::pushShape` writes the
+    engine's effect, tone / drive (`fillSound` with the fill's HSL lightness / saturation and alpha) and rotation.
+    `Model::targetsFor (i)`: the shapes an edit of shape i applies to (every selected one when i is selected).
+  - Sessions / state: per shape `effect` (id), `fill` (`#aarrggbb`), `rotation`; settings `sequenceVisible`.
+    New session resets them; reset to default shows the bar again.
+  - Field: the fill drawn inside the quad, the shape drawn turned (selection frame, record frame, padlock and hit
+    area follow it); Ctrl / Cmd + wheel rotates (90° per wheel unit, Shift 18°; every selected shape when over a
+    selected one); shape menu: effect submenu; tooltip with fill, rotation and the mode's values; the bar hidden
+    with S (not drawn, not clickable, sampling goes on).
+  - SHAPE card: Effect ComboBox + Fill swatch (ColourSelector with alpha + No fill in a CallOutBox; right-click =
+    no fill) on one row, the quad editor at 132 px with the fill and a tooltip per mode, Rotation slider
+    (double-click 0), buffer length + name next to Import; shape buttons show the fill. SAMPLING card: Clear all
+    buffers | Hide Sequence (S). Panel 913 px of 916 at 1280 × 960.
+  - Help, README, DESIGN, DECISIONS ("Second round…") updated; `docs/screenshot.png` regenerated.
+  - Plugin tests: Effect menu (shown / selected shapes), fill → tone / drive (white, half-black, red, grey, swatch
+    right-click), Ctrl + wheel (+ Shift, selected shapes), Rotation slider, clamping, turned hit area, S key and
+    button text, sample → ignored while hidden, state and session round trip of the new keys, new session.
+    ctest 5/5 with g++ and g++-11.
+
 ## Next
 
-1. **Model + UI for the second round** (nothing done yet):
-   - `Shape`: effect, fill colour (with alpha; default transparent = no fill), rotation; push them to the engine
-     (tone / drive from `fillSound` with the colour's HSL lightness / saturation and alpha).
-   - Sessions / state: keys `effect` (id), `fill` (hex ARGB), `rotation`, and the sequence bar's visibility.
-   - Field: draw the fill inside the quad, draw the shape rotated; Ctrl/Cmd + wheel rotates (all selected shapes
-     when over a selected one, like the volume wheel).
-   - SHAPE card: Effect ComboBox + Fill swatch (ColourSelector with alpha in a CallOutBox, like the background
-     picker) on one row; Rotation slider row (double-click -> 0); quad tooltips per mode from
-     `kEffectParamNames`. Shape buttons and the quad editor show the fill.
-   - SAMPLING card: "Hide Sequence (S)" sharing the "Clear all buffers" row.
-   - The panel must still fit at 1280 x 960 without scrolling (now 916 px of room; save space by moving Import
-     into the buffer-info row or a smaller quad if needed).
-2. Plugin tests for all of that (effect menu, fill, rotation wheel / slider, S key, session + state round
-   trip), help text, README / DESIGN / DECISIONS, g++-11, screenshot crops for the owner, local commit; push
-   only when the owner says "sube".
-3. Guide branch `shell-porting-notes` (ixi-juce-guide) pushed, waiting for "mergea".
-4. Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
+1. The owner tries it: push `first-version` only when the owner says "sube" (the branch push builds the Linux
+   Standalone; give the artifact link).
+2. Guide branch `shell-porting-notes` (ixi-juce-guide) pushed, waiting for "mergea".
+3. Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
    the demo sounds.
 
 ## Reading the original again

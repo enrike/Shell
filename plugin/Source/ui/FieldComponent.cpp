@@ -18,20 +18,34 @@ static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };   // the original's record frame / line / just-recorded slot
 
-void drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, Colour c, float thickness)
+Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, Colour c, float thickness, Colour fill, float rotation)
 {
     const float sx = r.getWidth() / EDIT_SIZE, sy = r.getHeight() / EDIT_SIZE;
     auto pt = [&] (float x, float y) { return Point<float> (r.getX() + x * sx, r.getY() + y * sy); };
-    Path p;
-    p.startNewSubPath (pt (q[0], q[1]));
-    p.lineTo (pt (q[2], q[3]));
-    p.lineTo (pt (q[4], q[5]));
-    p.lineTo (pt (q[6], q[7]));
-    p.closeSubPath();
-    p.startNewSubPath (pt (0, EDIT_SIZE * 0.5f));   // the tail: from the middle of the left edge to vertex 1
-    p.lineTo (pt (q[0], q[1]));
+    Path quad, tail;
+    quad.startNewSubPath (pt (q[0], q[1]));
+    quad.lineTo (pt (q[2], q[3]));
+    quad.lineTo (pt (q[4], q[5]));
+    quad.lineTo (pt (q[6], q[7]));
+    quad.closeSubPath();
+    tail.startNewSubPath (pt (0, EDIT_SIZE * 0.5f));   // the tail: from the middle of the left edge to vertex 1
+    tail.lineTo (pt (q[0], q[1]));
+    if (std::abs (rotation) > 1.0e-3f)
+    {
+        const auto t = AffineTransform::rotation (degreesToRadians (rotation), r.getCentreX(), r.getCentreY());
+        quad.applyTransform (t);
+        tail.applyTransform (t);
+    }
+    if (fill.getAlpha() > 0)
+    {
+        g.setColour (fill);
+        g.fillPath (quad);
+    }
+    Path p (quad);
+    p.addPath (tail);
     g.setColour (c);
     g.strokePath (p, PathStrokeType (thickness, PathStrokeType::mitered, PathStrokeType::rounded));
+    return p.getBounds().expanded (thickness * 0.5f);
 }
 
 FieldComponent::FieldComponent (Model& m) : model (m)
@@ -61,7 +75,9 @@ int FieldComponent::shapeAt (Point<float> px) const
         for (int i = NUM_SHAPES - 1; i >= 0; --i)
         {
             if ((model.selected.count (i) > 0) != (pass == 0)) continue;
-            const float half = std::max (8.0f, shapePx (i) * 0.5f) + 3.0f;
+            // a turned shape reaches further: the bounds of its square turned
+            const float a = degreesToRadians (model.rotationOf (i));
+            const float half = std::max (8.0f, shapePx (i) * 0.5f * (std::abs (std::cos (a)) + std::abs (std::sin (a)))) + 3.0f;
             const auto c = toPx (model.positionOf (i));
             if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return i;
         }
@@ -106,6 +122,7 @@ Rectangle<float> FieldComponent::slotArea (int k) const
 
 int FieldComponent::slotAt (Point<float> px) const
 {
+    if (! barVisible()) return -1;
     for (int k = 0; k < NUM_SHAPES; ++k)
         if (slotArea (k).expanded (3.0f).contains (px)) return k;
     return -1;
@@ -137,8 +154,8 @@ void FieldComponent::updateCursor()
     if (drag == Drag::None) startTimerHz (15);
     if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
-    else if (lastMouse.x >= 0 && (slotAt (lastMouse) >= 0 || bpmArea().contains (lastMouse))) setMouseCursor (MouseCursor::UpDownResizeCursor);
-    else if (lastMouse.x >= 0 && sampleLabelArea().contains (lastMouse)) setMouseCursor (MouseCursor::PointingHandCursor);
+    else if (lastMouse.x >= 0 && (slotAt (lastMouse) >= 0 || (barVisible() && bpmArea().contains (lastMouse)))) setMouseCursor (MouseCursor::UpDownResizeCursor);
+    else if (lastMouse.x >= 0 && barVisible() && sampleLabelArea().contains (lastMouse)) setMouseCursor (MouseCursor::PointingHandCursor);
     else setMouseCursor (MouseCursor::NormalCursor);
 }
 
@@ -306,17 +323,18 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const auto c = toPx (model.positionOf (i));
     const float sz = shapePx (i);
     const auto r = Rectangle<float> (sz, sz).withCentre (c);
-    const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (s.mute ? MUTED_ALPHA : 1.0f);
-    drawShape (g, r, model.quadOf (i), col, 1.5f);
+    const float a = s.mute ? MUTED_ALPHA : 1.0f;
+    const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (a);
+    const auto drawn = drawShape (g, r, model.quadOf (i), col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation).getUnion (r);
 
     const double now = Time::getMillisecondCounterHiRes();
     const double since = now - startedAt[(size_t) i];
-    paintPlayhead (g, i, r);
+    paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
     if (model.recSlot() == i)
     {
         // the original's green frame while its buffer records
         g.setColour (REC_GREEN);
-        g.drawRect (r.expanded (6.0f), 1.0f);
+        g.drawRect (drawn.expanded (6.0f), 1.0f);
     }
     if (startedAt[(size_t) i] > 0 && since < 420.0)
     {
@@ -326,7 +344,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
         g.setColour (shapeColourOn (i, ink() != Colours::black).withAlpha (0.6f * (1.0f - t)));
         g.drawEllipse (Rectangle<float> (rad * 2, rad * 2).withCentre (c), 1.5f);
     }
-    if (startedAt[(size_t) i] > 0 && since < 200.0)
+    if (startedAt[(size_t) i] > 0 && since < 200.0 && barVisible())
     {
         // and the original's green line from its slot to the shape
         g.setColour (REC_GREEN);
@@ -335,7 +353,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     if (s.lock)
     {
         // a small padlock: excluded from sampling
-        const auto lr = Rectangle<float> (8.0f, 7.0f).withPosition (r.getRight() - 2.0f, r.getY() - 6.0f);
+        const auto lr = Rectangle<float> (8.0f, 7.0f).withPosition (drawn.getRight() - 2.0f, drawn.getY() - 6.0f);
         g.setColour (ink() == Colours::black ? slate700 : Colour (0xffcbd5e1));
         g.fillRoundedRectangle (lr.withTrimmedTop (3.0f), 1.0f);
         Path arc;
@@ -345,7 +363,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     if (model.selected.count (i) > 0)
     {
         // the guide's selection mark: blue 1 px frame 3 px out, white 1 px line inside it
-        const auto rr = r.toNearestInt().toFloat();
+        const auto rr = drawn.toNearestInt().toFloat();
         g.setColour (Colour (0xff2563eb));
         g.drawRect (rr.expanded (3.0f), 1.0f);
         g.setColour (Colours::white);
@@ -361,7 +379,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
     const float span = std::max (1.0e-6f, s.regionEnd - s.regionStart);
     float t = model.isPlaying() ? (model.playPosOf (i) - s.regionStart) / span : 0.0f;
     t = jlimit (0.0f, 1.0f, t);
-    const auto line = Rectangle<float> (r.getX(), r.getBottom() + 5.0f, r.getWidth(), 2.0f);
+    const auto line = Rectangle<float> (r.getX(), r.getBottom() + 5.0f, r.getWidth(), 2.0f);   // r: the turned shape's bounds
     const float a = s.mute ? MUTED_ALPHA : 1.0f;
     g.setColour ((ink() == Colours::black ? slate300 : Colour (0xff6b7280)).withAlpha (a));
     g.fillRect (line);
@@ -374,14 +392,18 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 
 void FieldComponent::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
-    // the mouse wheel over a shape: its volume (and its size); over a selected one, every selected shape's
+    // the mouse wheel over a shape: its volume (and its size); with Ctrl / Cmd its rotation (the effect's speed);
+    // over a selected one, every selected shape's. Shift: finer
     const int i = shapeAt (e.position);
     if (i < 0) return;
     const float d = (w.isReversed ? -w.deltaY : w.deltaY) * (e.mods.isShiftDown() ? 0.05f : 0.25f);
     if (std::abs (d) < 1.0e-6f) return;
-    std::set<int> targets { i };
-    if (model.selected.count (i) > 0) targets = model.selected;
-    for (int k : targets) model.setVolume (k, model.volumeOf (k) + d);
+    const bool rotate = e.mods.isCommandDown() || e.mods.isCtrlDown();
+    for (int k : model.targetsFor (i))
+    {
+        if (rotate) model.setRotation (k, model.rotationOf (k) + d * (MAX_ROTATION - MIN_ROTATION));
+        else model.setVolume (k, model.volumeOf (k) + d);
+    }
 }
 
 void FieldComponent::paint (Graphics& g)
@@ -390,7 +412,7 @@ void FieldComponent::paint (Graphics& g)
     for (int pass = 0; pass < 2; ++pass)   // the selected ones on top
         for (int i = 0; i < NUM_SHAPES; ++i)
             if ((model.selected.count (i) > 0) == (pass == 1)) paintShape (g, i);
-    paintBar (g);
+    if (barVisible()) paintBar (g);
     if (drag == Drag::Box && ! box.isEmpty())
     {
         Path rect, dashed;
@@ -482,8 +504,8 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         updateCursor();
         return;
     }
-    if (sampleLabelArea().contains (pos)) { if (! mods.isPopupMenu()) model.toggleSampling(); return; }
-    if (bpmArea().contains (pos) && ! mods.isPopupMenu())
+    if (barVisible() && sampleLabelArea().contains (pos)) { if (! mods.isPopupMenu()) model.toggleSampling(); return; }
+    if (barVisible() && bpmArea().contains (pos) && ! mods.isPopupMenu())
     {
         if (model.engineParams().syncToHost && model.isPlaying() && std::abs (model.bpmNow() - model.param ("bpm")) > 0.5f)
             model.notifyToast ("The tempo comes from the host (Sync to host in SETTINGS).");
@@ -636,7 +658,7 @@ void FieldComponent::mouseMove (const MouseEvent& e)
 void FieldComponent::showShapeMenu (int index)
 {
     const auto& s = model.shapes[(size_t) index];
-    PopupMenu m, copy;
+    PopupMenu m, copy, fx;
     m.addSectionHeader (String ("Shape ") + String (index + 1) + " (" + SHAPE_COLOUR_NAMES[index] + ")");
     m.addItem (1, s.mute ? "unmute" : "mute");
     m.addItem (2, "reverse sound", true, s.reverse);
@@ -646,6 +668,8 @@ void FieldComponent::showShapeMenu (int index)
     m.addSubMenu ("copy sound to", copy, model.bufferSeconds (index) > 0);
     m.addItem (4, "lock sound (no sampling)", true, s.lock);
     m.addSeparator();
+    for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
+    m.addSubMenu ("effect", fx);
     m.addItem (5, "snap to pitch 0");
     m.addItem (6, "stop movement", s.moving());
     m.addItem (7, "stop vertex paths", s.vertexMoving());
@@ -678,7 +702,10 @@ void FieldComponent::showShapeMenu (int index)
             case 9: md.randomQuad (index); break;
             case 10: md.stopAllPaths(); md.notifyToast ("Every movement and vertex path stopped."); break;
             case 11: md.randomPlaces(); break;
-            default: if (r >= 100 && r < 100 + NUM_SHAPES) md.copySound (index, r - 100); break;
+            default:
+                if (r >= 100 && r < 100 + NUM_SHAPES) md.copySound (index, r - 100);
+                if (r >= 200 && r < 200 + kNumEffects) for (int k : md.targetsFor (index)) md.setEffect (k, r - 200);
+                break;
         }
     });
 }
@@ -692,8 +719,8 @@ String FieldComponent::getTooltip()
             return String ("Slot ") + String (k + 1) + ": buffer " + String (k + 1) + " (" + SHAPE_COLOUR_NAMES[k] + ") records "
                  + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
                  + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
-        if (sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input round the eight buffers, slot by slot";
-        if (bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm)";
+        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input round the eight buffers, slot by slot";
+        if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm)";
     }
     if (hoverIndex < 0) return {};
     const int i = hoverIndex;
@@ -711,8 +738,11 @@ String FieldComponent::getTooltip()
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
-      << "effects: 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2]) << "  2V " << roundToInt (v[3])
-      << "  3H " << roundToInt (v[4]) << "  3V " << roundToInt (v[5]) << "  4H " << roundToInt (v[6]);
+      << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase()) << "\n"
+      << "rotation: " << String (s.rotation, 0) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
+      << ", Ctrl / Cmd + wheel)\n"
+      << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])
+      << "  2V " << roundToInt (v[3]) << "  3H " << roundToInt (v[4]) << "  3V " << roundToInt (v[5]) << "  4H " << roundToInt (v[6]) << "  4V " << roundToInt (v[7]);
     return t;
 }
 

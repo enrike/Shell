@@ -36,7 +36,8 @@ public:
     juce::Rectangle<float> sampleLabelArea() const;
     juce::Rectangle<float> bpmArea() const;
     juce::Rectangle<float> slotArea (int slot) const;       // the square where it is now
-    int slotAt (juce::Point<float> px) const;               // -1 = none
+    int slotAt (juce::Point<float> px) const;               // -1 = none (also while the bar is hidden)
+    bool barVisible() const { return model.sequenceVisible; }
     static int beatsForY (float yUnits);                    // y of a square's top (units) -> beats
     static float yForBeats (int beats);
 
@@ -98,7 +99,9 @@ private:
 };
 
 /** Draws a shape as the original's thumbnail: its quad scaled into `r` plus the tail from the middle of the left edge
-    to vertex 1. Shared with the SHAPE card's colour buttons. */
-void drawShape (juce::Graphics& g, juce::Rectangle<float> r, const std::array<float, 8>& quad, juce::Colour c, float thickness);
+    to vertex 1, its inside filled with `fill` (transparent: none), turned by `rotation` degrees (clockwise) round
+    the centre of `r`. Returns the bounds of what was drawn. Shared with the SHAPE card's buttons and quad editor. */
+juce::Rectangle<float> drawShape (juce::Graphics& g, juce::Rectangle<float> r, const std::array<float, 8>& quad, juce::Colour c,
+                                  float thickness, juce::Colour fill = juce::Colour (0x00000000), float rotation = 0.0f);
 
 } // namespace shell

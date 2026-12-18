@@ -44,6 +44,13 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
 - **Playhead**: a line under each shape, grey, red up to the play position in its region.
+- **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
+  (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
+  turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
+  one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
+  the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
+- **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
+  shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
 - **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed
   in a loop, in real time (positions with time stamps, interpolated), **on the audio thread** (guide §6), so they
   play with the editor closed and offline; the UI reads the positions back to draw them.
@@ -66,7 +73,16 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
   Hermite interpolation (as Lauki), rate and gain smoothed (no zipper noise), 5 ms crossfade at the loop point.
-- **Effects per buffer** (decision 8, the original's chain `0.5 × tremolo(x + flanger(x))`, normalised so the
+- **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
+  `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
+  (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
+  high-pass (2H), an LFO on the filter (2V depth, 3H speed), a beat-synced ping-pong delay (3V time 1/16…1 beat in
+  eight steps, 4H level, 4V feedback). **Granular / Stutter**: beat-repeat slice (1H 1/32…1/2 beat) and amount (1V),
+  grains (2H size, 2V density, 3H position spread, 3V pitch spread, 4H level, 4V reversed probability). Then the
+  **fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light =
+  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation), both scaled by the fill's alpha; hue
+  does nothing. The **rotation** multiplies the LFO and grain rates by `4^(rot / 180)` (×0.25…×4).
+- **Flanger + Tremolo** (decision 8, the original's chain `0.5 × tremolo(x + flanger(x))`, normalised so the
   untouched square gives the dry signal at unity): flanger = interpolated delay line (2 s max) with feedback,
   `delay = 0.15 × 2H + 0.15 × 3H × cos(2π × 0.15 × 3V × t)` ms, feedback `2V / 200`, wet level `4H / 200`, 100 ms
   glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
@@ -91,24 +107,29 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   the clock (stopping also stops sampling); master box (badge "REC 3/8" while sampling, L/R meters, Vol); Rec WAV;
   Help; Hide Panel.
 - **Field**: background colour, guides (G: the pitch grid, vertical lines), the 8 shapes; hover tooltip
-  (shape n, pitch in st, volume in dB, buffer length).
+  (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
 - **Side panel cards**:
   1. **SHAPE** — the selected shape (the original's edit area): eight coloured buttons to pick a shape (the
-     original's dock, for shapes that move); the **quad editor** (a square as wide as the card, vertex numbers;
-     drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex menu); the
-     eight values in mono (`1H 24  1V 33 …`); Mute / Reverse / Lock toggles; `Import sound` and `Reset shape` /
-     `Random shape`; the guide's **Region (Start / End)** of its buffer.
+     original's dock, for shapes that move; they show the fill); **Effect** ComboBox + **Fill** swatch on one row
+     (the swatch opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
+     both edit every selected shape when the shown one is selected); the **quad editor** (132 px, vertex numbers,
+     the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
+     menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`);
+     Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the
+     guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
   2. **SAMPLING** — the guide's card adapted: source, mini meter, Start at, badge READY / WAITING / ● REC slot n,
-     `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton).
+     `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
   3. **SETTINGS & SESSIONS** — Session rows; Pitch Range + Grid; Background | Hide Guides (G); Effects on / off,
      Pitch on / off, Sync to host on / off.
+  The whole panel fits at the default 1280 × 960 without a scroll bar (913 of 916 px; a plugin test checks it).
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **Alt + drag** = record the
-  movement (also on a vertex in the quad editor); double-click = reset its quad; right-click = shape menu (mute,
-  reverse, import sound, copy sound to → shape n, lock, snap to pitch 0, stop movement, stop vertex paths, reset
+  movement (also on a vertex in the quad editor); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
+  + wheel = rotation; right-click = shape menu (mute, reverse, import sound, copy sound to → shape n, lock,
+  effect → mode, snap to pitch 0, stop movement, stop vertex paths, reset
   shape, random shape — stop all shapes, random places); drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  G guides · H / ? help · Esc closes the help, otherwise stops all movement paths · 1–8 select shape n.
+  G guides · S sequence bar · H / ? help · Esc closes the help, otherwise stops all movement paths · 1–8 select shape n.
   (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by Alt + drag,
   Shift + drag and the context menu.)
 
@@ -119,8 +140,9 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 
 ## 7. Sessions and state
 
-- Guide §5: JSON with `"app": "Shell"`, schema version, settings, the 8 shapes (position, quad, mute, reverse, lock,
-  region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
+- Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
+  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, mute,
+  reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
 - **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
   next to the session as `<session>-buffer<n>.wav` (32-bit float stereo); imported files are referenced by their
   path. Loading reads them back (missing ones reported in a toast).

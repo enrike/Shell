@@ -98,8 +98,9 @@ void ShapeButton::paint (Graphics& g)
     g.setColour (isShown ? slate700 : slate200);
     g.drawRoundedRectangle (r, 3.0f, isShown ? 1.5f : 1.0f);
     const float s = std::min (r.getWidth(), r.getHeight()) - 10.0f;
-    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index),
-               SHAPE_COLOURS[index].withAlpha (model.shapes[(size_t) index].mute ? 0.25f : 1.0f), 1.2f);
+    const float alpha = model.shapes[(size_t) index].mute ? 0.25f : 1.0f;
+    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index), SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
+               model.shapes[(size_t) index].fill.withMultipliedAlpha (alpha));
     if (model.selected.count (index) > 0)
     {
         g.setColour (Colour (0xff2563eb));
@@ -110,6 +111,75 @@ void ShapeButton::paint (Graphics& g)
         g.setColour (Colour (0xff00c000));
         g.drawRoundedRectangle (r.reduced (1.5f), 3.0f, 1.5f);
     }
+}
+
+// ---------------------------------------------------------------- FillSwatch
+void FillSwatch::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    Path clip;
+    clip.addRoundedRectangle (r, 3.0f);
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (clip);
+        g.fillAll (Colours::white);
+        if (colour.getAlpha() > 0 && colour.getAlpha() < 255)
+        {
+            // a checkerboard shows the alpha
+            g.setColour (slate200);
+            const float c = 5.0f;
+            for (float y = r.getY(); y < r.getBottom(); y += c)
+                for (float x = r.getX() + (((int) ((y - r.getY()) / c)) % 2 == 0 ? 0.0f : c); x < r.getRight(); x += 2 * c)
+                    g.fillRect (x, y, c, c);
+        }
+        g.setColour (colour);
+        g.fillRect (r);
+        if (colour.getAlpha() == 0)
+        {
+            g.setColour (Colour (0xffdc2626));
+            g.drawLine (r.getX() + 2, r.getBottom() - 2, r.getRight() - 2, r.getY() + 2, 1.2f);
+        }
+    }
+    g.setColour (isMouseOver() ? slate700 : line);
+    g.drawRoundedRectangle (r, 3.0f, 1.0f);
+}
+
+/** The fill picker in its CallOutBox: a colour with alpha, and No fill. Edits the shapes it was opened for. */
+class FillPicker : public Component, private ChangeListener
+{
+public:
+    FillPicker (Model& m, std::set<int> t) : model (m), targets (std::move (t))
+    {
+        const auto c = model.shapes[(size_t) model.shown].fill;
+        // with no fill, start from the shape's colour half transparent: the first click already shows something
+        selector.setCurrentColour (c.getAlpha() > 0 ? c : SHAPE_COLOURS[model.shown].withAlpha (0.5f), dontSendNotification);
+        selector.addChangeListener (this);
+        addAndMakeVisible (selector);
+        none.setTooltip ("Back to no fill: the shape's sound without tone or drive (also: right-click the swatch)");
+        none.onClick = [this] { for (int k : targets) model.setFill (k, Colour (0x00000000)); };
+        addAndMakeVisible (none);
+        setSize (240, 300);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        none.setBounds (r.removeFromBottom (26).reduced (2, 2));
+        selector.setBounds (r);
+    }
+private:
+    void changeListenerCallback (ChangeBroadcaster*) override
+    {
+        for (int k : targets) model.setFill (k, selector.getCurrentColour());
+    }
+    Model& model;
+    std::set<int> targets;
+    ColourSelector selector { ColourSelector::showAlphaChannel | ColourSelector::showColourspace | ColourSelector::showSliders };
+    StyledButton none { "No fill", StyledButton::normal(), 11.0f };
+};
+
+void InspectorContent::openFillPicker()
+{
+    CallOutBox::launchAsynchronously (std::make_unique<FillPicker> (model, model.targetsFor (model.shown)), fillSwatch.getScreenBounds(), nullptr);
 }
 
 // ---------------------------------------------------------------- InspectorContent
@@ -125,7 +195,33 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn,
-           &region, &bufferInfo, &volLbl, &volSlider, &volVal });
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
+    effectLbl.setText ("Effect");
+    for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
+    effectBox.setTooltip ("What this shape's square drives (with the shape selected, every selected shape). "
+                          "Each mode gives the eight values another meaning: hover the square to see them");
+    effectBox.onChange = [this]
+    {
+        const int e = effectBox.getSelectedItemIndex();
+        if (updating || e < 0) return;
+        for (int k : model.targetsFor (model.shown)) model.setEffect (k, e);
+    };
+    fillLbl.setText ("Fill");
+    fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
+                           "(high-pass), saturated = drive; the more opaque, the stronger. Hue does nothing. Click to change it, right-click: no fill");
+    fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
+    fillSwatch.onClick = [this] { openFillPicker(); };
+    fillSwatch.onClear = [this] { for (int k : model.targetsFor (model.shown)) model.setFill (k, Colour (0x00000000)); };
+    rotLbl.setText ("Rotation");
+    rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
+    rotSlider.setDoubleClickReturnValue (true, 0.0);
+    rotSlider.setTooltip ("This shape's rotation: the speed of its effect's movement (LFOs, grains), x0.25 at -180 to x4 at +180. "
+                          "Also Ctrl / Cmd + mouse wheel over a shape. With the shape selected, every selected shape. Double-click: 0");
+    rotSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        for (int k : model.targetsFor (model.shown)) model.setRotation (k, (float) rotSlider.getValue());
+    };
     volLbl.setText ("Volume");
     volSlider.setRange (0.0, 1.0, 0.0);
     volSlider.setDoubleClickReturnValue (true, DEFAULT_VOLUME);
@@ -134,8 +230,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     volSlider.onValueChange = [this]
     {
         if (updating) return;
-        const auto targets = model.selected.count (model.shown) > 0 ? model.selected : std::set<int> { model.shown };
-        for (int k : targets) model.setVolume (k, (float) volSlider.getValue());
+        for (int k : model.targetsFor (model.shown)) model.setVolume (k, (float) volSlider.getValue());
     };
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
@@ -144,9 +239,6 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         addAndMakeVisible (*b);
         shapeButtons.push_back (std::move (b));
     }
-    values.setTooltip ("Each vertex's distance in from its own corner. 1H tremolo rate, 1V tremolo depth, 2H flanger delay, "
-                       "2V flanger feedback, 3H flanger depth, 3V flanger speed, 4H flanger level (4V does nothing, as the original)");
-    values2.setTooltip (values.getTooltip());
     muteBtn.setTooltip ("Mute this shape (also in its right-click menu)");
     muteBtn.onClick = [this] { model.setMute (model.shown, ! model.shapes[(size_t) model.shown].mute); };
     reverseBtn.setTooltip ("Play its buffer backwards");
@@ -181,8 +273,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
     clearBtn.onConfirm = [this] { model.clearAllBuffers(); };
+    seqBtn.setTooltip ("Hide or show the sequence bar at the top of the field (S); sampling goes on while it is hidden");
+    seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
     recHelp.setText (String::fromUTF8 ("Slot lengths and BPM: the bar at the top of the field."));
-    add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &recHelp });
+    add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &seqBtn, &recHelp });
 
     // ---------------- SETTINGS & SESSIONS (ixi template)
     add ({ &settingsHead, &sessionRow });
@@ -260,7 +354,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     guidesBtn.setTooltip ("Show or hide the pitch lines and their labels (G)");
     guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
     add ({ &bgLbl, &bgBtn, &guidesBtn });
-    initRow (effectsRow, "Effects", "On: each shape's quad drives its flanger and tremolo. Off: every buffer plays dry");
+    initRow (effectsRow, "Effects", "On: each shape's square, fill and rotation drive its effect. Off: every buffer plays dry");
     effectsRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("effectsOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (pitchRow, "Pitch", "On: left / right on the field = pitch. Off: every buffer plays as it is");
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
@@ -294,6 +388,13 @@ void InspectorContent::syncFromModel()
     reverseBtn.setStyle (s.reverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (s.lock ? Btn::locked() : Btn::normal());
     volSlider.setValue (s.volume, dontSendNotification);
+    rotSlider.setValue (s.rotation, dontSendNotification);
+    rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
+    rotVal.setTooltip ("Effect speed x" + String (ShellEngine::speedFor (s.rotation), 2));
+    effectBox.setSelectedItemIndex (jlimit (0, kNumEffects - 1, s.effect), dontSendNotification);
+    fillSwatch.setColour (s.fill);
+    values.setTooltip ("Each vertex's distance in from its own corner. " + QuadEditor::mappingText (s.effect));
+    values2.setTooltip (values.getTooltip());
     {
         const float gain = ShellEngine::gainFor (s.volume);
         volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
@@ -305,14 +406,18 @@ void InspectorContent::syncFromModel()
     if (shownRegionShape != i) { shownRegionShape = i; region.editor.setPeaks (-1, {}); }
     region.setValues (s.regionStart, s.regionEnd, secs);
     const auto& in = model.info[(size_t) i];
-    bufferInfo.setText ("buffer " + String (i + 1) + ": " + (secs > 0 ? formatSeconds (secs) + (in.name.isNotEmpty() ? String::fromUTF8 (" \xc2\xb7 ") + in.name : String())
-                                                                    : String ("empty")));
-    bufferInfo.setTooltip (in.file != File() ? in.file.getFullPathName() : String ("In memory (written next to the session when you save it)"));
+    // the shape's buffer (the badge names the shape): length and name, next to Import
+    bufferInfo.setText (secs > 0 ? formatSeconds (secs) + (in.name.isNotEmpty() ? String::fromUTF8 (" \xc2\xb7 ") + in.name : String())
+                                 : String ("buffer empty"));
+    bufferInfo.setTooltip ("Buffer " + String (i + 1) + ": "
+                           + (in.file != File() ? in.file.getFullPathName() : String ("in memory (written next to the session when you save it)")));
 
     bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
     bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
+    seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
+    seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
 }
 
 void InspectorContent::syncParams()
@@ -468,23 +573,41 @@ void InspectorContent::resized()
             shapeButtons[(size_t) i]->setBounds (ix + i * (bw + gap), y, i == NUM_SHAPES - 1 ? ix + iw - (ix + i * (bw + gap)) : bw, bw + 2);
         y += bw + 2 + 6;
     }
-    const int qs = std::min (iw, 166);
+    {
+        // Effect menu and Fill swatch on one row
+        auto r = Rectangle<int> (ix, y, iw, 22);
+        effectLbl.setBounds (r.removeFromLeft (52));
+        r.removeFromLeft (6);
+        fillSwatch.setBounds (r.removeFromRight (30).reduced (0, 1));
+        r.removeFromRight (4);
+        fillLbl.setBounds (r.removeFromRight (22));
+        r.removeFromRight (8);
+        effectBox.setBounds (r);
+        y += 22 + 6;
+    }
+    // the square: smaller than in v0.1.0 so that the whole panel still fits at 1280 x 960
+    const int qs = std::min (iw, 132);
     quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
     y += qs + 2;
     values.setBounds (ix, y, iw, 13);
     y += 13;
     values2.setBounds (ix, y, iw, 13);
-    y += 13 + 6;
+    y += 13 + 5;
     rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
     y += 4;
     labelled (volLbl, volSlider, &volVal, 52, 56, 20);
+    y += 3;
+    labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;
-    bufferInfo.setBounds (ix, y, iw, 13);
-    y += 13 + 6;
-    importBtn.setBounds (ix, y, iw, btnH);
-    y += btnH + cardPad;
+    {
+        // the buffer and Import on one row
+        const int iwBtn = 104;
+        bufferInfo.setBounds (ix, y, iw - iwBtn - 6, btnH);
+        importBtn.setBounds (ix + iw - iwBtn, y, iwBtn, btnH);
+        y += btnH + cardPad;
+    }
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
 
@@ -509,8 +632,8 @@ void InspectorContent::resized()
     recHelp.setBounds (ix, y, iw, 13);
     y += 13;
     sep();
-    clearBtn.setBounds (ix, y, iw, btnH);
-    y += btnH + cardPad;
+    rowOf ({ &clearBtn, &seqBtn }, btnH);
+    y += cardPad;
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
 

@@ -22,6 +22,21 @@ public:
         startTimerHz (15);
     }
 
+    /** The base text and, for the shown shape's effect, what each of the eight values does. */
+    juce::String getTooltip() override
+    {
+        return juce::SettableTooltipClient::getTooltip() + "\n" + mappingText (model.shapes[(size_t) model.shown].effect);
+    }
+    static juce::String mappingText (int effect)
+    {
+        static const char* ids[8] = { "1H", "1V", "2H", "2V", "3H", "3V", "4H", "4V" };
+        const int e = juce::jlimit (0, kNumEffects - 1, effect);
+        juce::String t (kEffectNames[e]);
+        t << ":";
+        for (int k = 0; k < 8; ++k) t << (k == 0 ? " " : ", ") << ids[k] << " " << kEffectParamNames[e][k];
+        return t;
+    }
+
     float scale() const { return area().getWidth() / EDIT_SIZE; }
     juce::Rectangle<float> area() const
     {
@@ -54,7 +69,8 @@ public:
         g.drawRect (a.expanded (1.0f), 1.0f);
         const int i = model.shown;
         const auto q = model.quadOf (i);
-        drawShape (g, a, q, SHAPE_COLOURS[i].withAlpha (model.shapes[(size_t) i].mute ? 0.4f : 1.0f), 1.5f);
+        const float alpha = model.shapes[(size_t) i].mute ? 0.4f : 1.0f;
+        drawShape (g, a, q, SHAPE_COLOURS[i].withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
         g.setFont (mono (9.0f));
         for (int k = 0; k < 4; ++k)
         {

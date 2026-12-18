@@ -76,3 +76,27 @@ Decisions taken with the owner while building Shell. Shared ones go to
   longer scaled with the window.
 - **Guides on by default** (as Lauki: Hide Guides).
 - **SHAPE card**: the quad editor at 166 px to make room for Volume (the panel still fits at 1280 × 960).
+
+## Second round of the owner's review (2026-12-18)
+
+- **Effect modes per shape** (owner): Flanger + Tremolo (as before), Filter + Delay, Granular / Stutter; the quad's
+  eight values mean something else in each (`kEffectParamNames`). An untouched square is dry in every mode.
+- **Fill colour = tone and drive** (owner): HSL lightness → tone (dark = low-pass, light = high-pass), saturation →
+  drive, both scaled by the alpha; hue does nothing; no fill by default.
+- **Rotation = the effect's speed** (owner): −180…180°, ×0.25…×4 on the LFO and grain rates; Ctrl / Cmd + mouse
+  wheel and a Rotation slider.
+- **Hide Sequence (S)** (owner): a key and a button next to Clear all buffers; the bar is neither drawn nor
+  clickable while hidden, sampling goes on; saved in sessions with the look (`sequenceVisible`).
+- Details left to Claude:
+  - The Effect, Fill and Rotation controls edit every selected shape when the shown one is selected (as Volume);
+    the shape menu also has an **effect** submenu.
+  - The fill picker opens on the shape's colour at 50 % alpha when the shape has no fill, so the first click
+    already shows a fill; **No fill** in the picker or right-click on the swatch removes it.
+  - Ctrl / Cmd + wheel turns 90° per wheel unit (Shift: 18°), the same share of the range as the volume wheel.
+    Rotation is clamped, not wrapped (−180° and +180° look the same but sound ×0.25 and ×4).
+  - Reset / double-click (the square) leaves the effect, fill and rotation as they are; new session resets them.
+  - The quad editor stays upright (dragging a vertex in a turned square would be confusing); the field, the
+    selection frame and the hit area follow the turned shape.
+  - Session keys: `effect` (id), `fill` (`#aarrggbb`), `rotation` (degrees, 0.1 precision).
+  - To keep the panel at 1280 × 960 without scrolling: the quad editor at 132 px and Import sound next to the
+    buffer's length and name.
