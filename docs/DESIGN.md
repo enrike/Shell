@@ -80,8 +80,11 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   eight steps, 4H level, 4V feedback). **Granular / Stutter**: beat-repeat slice (1H 1/32…1/2 beat) and amount (1V),
   grains (2H size, 2V density, 3H position spread, 3V pitch spread, 4H level, 4V reversed probability). Then the
   **fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light =
-  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation), both scaled by the fill's alpha; hue
-  does nothing. The **rotation** multiplies the LFO and grain rates by `4^(rot / 180)` (×0.25…×4).
+  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation), both scaled by the fill's alpha; the
+  **hue** is a stereo phase (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1 × π, owner 2026-12-21): the right
+  channel's flanger, tremolo and filter LFOs run that far from the left ones (red = 0, cyan = ±π, yellow-green
+  +π/2, blue-violet -π/2; the hue is a circle, so saturation × alpha scales the offset round red), and in
+  Granular / Stutter each grain is balanced somewhere in ±|stereo|. Grey or no fill = 0, exactly as before. The **rotation** multiplies the LFO and grain rates by `4^(rot / 180)` (×0.25…×4).
 - **Flanger + Tremolo** (decision 8, the original's chain `0.5 × tremolo(x + flanger(x))`, normalised so the
   untouched square gives the dry signal at unity): flanger = interpolated delay line (2 s max) with feedback,
   `delay = 0.15 × 2H + 0.15 × 3H × cos(2π × 0.15 × 3V × t)` ms, feedback `2V / 200`, wet level `4H / 200`, 100 ms

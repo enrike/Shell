@@ -208,7 +208,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
     fillLbl.setText ("Fill");
     fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
-                           "(high-pass), saturated = drive; the more opaque, the stronger. Hue does nothing. Click to change it, right-click: no fill");
+                           "(high-pass), saturated = drive; the hue is the stereo phase of the effect's movement (red: both sides together, cyan: opposite); "
+                           "the more saturated and opaque, the stronger. Click to change it, right-click: no fill");
     fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
     fillSwatch.onClick = [this] { openFillPicker(); };
     fillSwatch.onClear = [this] { for (int k : model.targetsFor (model.shown)) model.setFill (k, Colour (0x00000000)); };

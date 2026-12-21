@@ -518,6 +518,95 @@ void testEffectModes()
     }
 }
 
+/** The fill's hue: the stereo phase of the effect (owner, 2026-12-21). */
+void testStereoPhase()
+{
+    check (near (ShellEngine::stereoFor (0.0f, 1.0f, 1.0f), 0, 1e-6) && near (ShellEngine::stereoFor (1.0f, 1.0f, 1.0f), 0, 1e-6)
+               && near (std::abs (ShellEngine::stereoFor (0.5f, 1.0f, 1.0f)), 1, 1e-6) && near (ShellEngine::stereoFor (0.25f, 1.0f, 1.0f), 0.5, 1e-6)
+               && near (ShellEngine::stereoFor (0.75f, 1.0f, 1.0f), -0.5, 1e-6) && near (ShellEngine::stereoFor (0.3f, 0.0f, 1.0f), 0, 1e-6)
+               && near (ShellEngine::stereoFor (0.3f, 1.0f, 0.0f), 0, 1e-6) && near (ShellEngine::stereoFor (0.25f, 0.5f, 0.5f), 0.125, 1e-6),
+           "stereoFor: red 0, cyan +-1, yellow-green +0.5, blue-violet -0.5; saturation x opacity scale it; grey / transparent 0");
+
+    // an untouched square stays dry in every mode, with any stereo phase
+    for (int mode = 0; mode < kNumEffects; ++mode)
+    {
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
+        r.e->shapes.effect[0] = mode;
+        r.e->shapes.stereo[0] = 1.0f;
+        r.run (r.frames (0.4));
+        const size_t from = (size_t) r.frames (0.2);
+        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3)
+                   && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3),
+               std::string ("untouched square with a stereo phase, ") + kEffectNames[mode] + ": dry at unity");
+    }
+
+    // per mode, the same effect with stereo 0 (left = right, as before) and 1 (cyan)
+    auto run = [] (int mode, const float (&v)[8], float stereo, std::function<float (int)> fn, double seconds)
+    {
+        auto r = std::make_unique<Rig>();
+        r->p.bpm = 120;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (r->frames (1.0), SR, fn));
+        r->e->shapes.effect[0] = mode;
+        setValues (*r, 0, v);
+        r->e->shapes.stereo[0] = stereo;
+        r->run (r->frames (seconds));
+        return r;
+    };
+    auto maxDiff = [] (const Rig& r, size_t from)
+    {
+        float d = 0;
+        for (size_t i = from; i < r.L.size(); ++i) d = std::max (d, std::abs (r.L[i] - r.R[i]));
+        return d;
+    };
+    const auto dc = [] (int) { return 0.5f; };
+    const auto tone = [] (int i) { return 0.4f * (float) std::sin (i * 0.02); };
+
+    // tremolo, 2 Hz full depth: cyan = the right side at its loudest when the left one is at its quietest
+    {
+        const float v[8] = { 20, 199, 0, 0, 0, 0, 0, 0 };
+        const auto same = run ((int) EffectMode::FlangerTremolo, v, 0.0f, dc, 1.5);
+        const auto cyan = run ((int) EffectMode::FlangerTremolo, v, 1.0f, dc, 1.5);
+        const size_t from = (size_t) same->frames (0.5);
+        double corr = 0, nL = 0, nR = 0;
+        for (size_t i = from; i < cyan->L.size(); ++i)
+        {
+            const double a = cyan->L[i] - 0.125, b = cyan->R[i] - 0.125;
+            corr += a * b; nL += a * a; nR += b * b;
+        }
+        corr /= std::sqrt (std::max (1e-12, nL * nR));
+        check (maxDiff (*same, from) <= 0.0f && corr < -0.95,
+               "stereo phase: none = left and right the same; cyan = the tremolo in opposition (correlation " + std::to_string (corr) + ")");
+    }
+    // flanger: the right delay sweeps elsewhere
+    {
+        const float v[8] = { 0, 0, 40, 60, 120, 120, 199, 0 };
+        const auto same = run ((int) EffectMode::FlangerTremolo, v, 0.0f, tone, 1.0);
+        const auto cyan = run ((int) EffectMode::FlangerTremolo, v, 1.0f, tone, 1.0);
+        const size_t from = (size_t) same->frames (0.5);
+        check (maxDiff (*same, from) <= 0.0f && maxDiff (*cyan, from) > 0.05f, "stereo phase: the flanger sweeps the two sides apart");
+    }
+    // Filter + Delay: the filter LFO
+    {
+        const float v[8] = { 120, 60, 0, 199, 120, 0, 0, 0 };
+        const auto same = run ((int) EffectMode::FilterDelay, v, 0.0f, tone, 1.5);
+        const auto cyan = run ((int) EffectMode::FilterDelay, v, 1.0f, tone, 1.5);
+        const size_t from = (size_t) same->frames (0.5);
+        check (maxDiff (*same, from) <= 0.0f && maxDiff (*cyan, from) > 0.02f, "stereo phase: the filter LFO opens one side as it closes the other");
+    }
+    // Granular: the grains spread
+    {
+        const float v[8] = { 0, 0, 100, EDIT_SIZE, 150, 120, EDIT_SIZE, 100 };
+        const auto same = run ((int) EffectMode::GranularStutter, v, 0.0f, tone, 1.5);
+        const auto cyan = run ((int) EffectMode::GranularStutter, v, 1.0f, tone, 1.5);
+        const size_t from = (size_t) same->frames (0.5);
+        bool finite = true;
+        for (size_t i = from; i < cyan->L.size(); ++i) finite = finite && std::isfinite (cyan->L[i]) && std::isfinite (cyan->R[i]);
+        check (maxDiff (*same, from) <= 0.0f && maxDiff (*cyan, from) > 0.05f && finite && cyan->peak (0, cyan->L.size()) < 2.0f,
+               "stereo phase: Granular spreads the grains across the stereo");
+    }
+}
+
 void testBlockSizeIndependence()
 {
     std::vector<std::vector<float>> outs;
@@ -826,6 +915,7 @@ int main (int argc, char** argv)
     testLoopSeamless();
     testEffects();
     testEffectModes();
+    testStereoPhase();
     testBlockSizeIndependence();
     testSampler();
     testHostSync();

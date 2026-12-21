@@ -16,7 +16,15 @@ static constexpr float SLOT_TOP = 35.0f, SLOT_BOTTOM = 140.0f;   // a square's t
 static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
 static constexpr float MUTED_ALPHA = 0.25f;
-static const Colour REC_GREEN { 0xff00c000 };   // the original's record frame / line / just-recorded slot
+static const Colour REC_GREEN { 0xff00c000 };
+
+/** " (stereo phase n°)" for a fill whose hue moves the right channel's effect, else empty. */
+static String stereoText (Colour fill)
+{
+    const float st = ShellEngine::stereoFor (fill.getHue(), fill.getSaturationHSL(), fill.getFloatAlpha());
+    if (std::abs (st) < 0.005f) return {};
+    return " (stereo phase " + String (roundToInt (st * 180.0f)) + String::fromUTF8 ("\xc2\xb0)");
+}   // the original's record frame / line / just-recorded slot
 
 Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, Colour c, float thickness, Colour fill, float rotation)
 {
@@ -761,7 +769,8 @@ String FieldComponent::getTooltip()
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
-      << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase()) << "\n"
+      << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase())
+      << stereoText (s.fill) << "\n"
       << "rotation: " << String (s.rotation, 0) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
       << ", Ctrl / Cmd + wheel)\n"
       << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])

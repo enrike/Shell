@@ -82,6 +82,10 @@ docs/DESIGN.md.
   `recordMovementKeyDown()` in `HeldKeys.h`, the X server's key state on Linux) lets the tests hold M.
 - 2026-12-21, owner: with several shapes selected, the SHAPE card and the shape menu change all of them (as Lauki;
   details in DESIGN §Model). Before, only effect, fill, rotation, volume and import did.
+- 2026-12-21, owner: the fill's **hue** is the effect's stereo phase (option 1 of two; DESIGN §3):
+  `ShellEngine::stereoFor (hue, S, alpha)` -> `ShapeTable::stereo` (-1..1 × π), the right channel's flanger,
+  tremolo and filter LFOs at that phase, grains balanced in ±|stereo| in Granular. Shown in the shape's tooltip;
+  help, swatch tooltip, README, DESIGN, DECISIONS updated; engine and plugin tests.
 - 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
   buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
   file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique

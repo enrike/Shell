@@ -10,6 +10,7 @@ namespace shell
 namespace
 {
 constexpr double kTwoPi = 6.283185307179586;
+constexpr double kPi = 3.141592653589793;
 
 float clampf (float v, float lo, float hi) noexcept { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -87,6 +88,13 @@ void ShellEngine::fillSound (float lightness, float saturation, float alpha, flo
     const float a = clampf (alpha, 0.0f, 1.0f);
     tone = clampf ((lightness - 0.5f) * 2.0f, -1.0f, 1.0f) * a;
     drive = clampf (saturation, 0.0f, 1.0f) * a;
+}
+
+float ShellEngine::stereoFor (float hue, float saturation, float alpha) noexcept
+{
+    float h = hue - std::floor (hue);   // 0..1, red = 0
+    if (h > 0.5f) h -= 1.0f;            // -0.5..0.5: the circle round red
+    return clampf (2.0f * h, -1.0f, 1.0f) * clampf (saturation, 0.0f, 1.0f) * clampf (alpha, 0.0f, 1.0f);
 }
 
 float ShellEngine::speedFor (float rotation) noexcept
@@ -196,7 +204,7 @@ void ShellEngine::reset() noexcept
         std::fill (v.dL.begin(), v.dL.end(), 0.0f);
         std::fill (v.dR.begin(), v.dR.end(), 0.0f);
         v.dPos = 0;
-        v.tone = v.toneT = v.drive = v.driveT = 0;
+        v.tone = v.toneT = v.drive = v.driveT = v.stereo = v.stereoT = 0;
         v.speed = v.speedT = 1;
         v.toneL.clear();
         v.toneR.clear();
@@ -323,6 +331,7 @@ void ShellEngine::control (const Params& p) noexcept
         v.speedT = speedFor (shapes.rotation[i].load (std::memory_order_relaxed));
         v.toneT = p.effectsOn ? shapes.tone[i].load (std::memory_order_relaxed) : 0.0f;
         v.driveT = p.effectsOn ? shapes.drive[i].load (std::memory_order_relaxed) : 0.0f;
+        v.stereoT = p.effectsOn ? clampf (shapes.stereo[i].load (std::memory_order_relaxed), -1.0f, 1.0f) : 0.0f;
 
         // coefficients at control rate, from the gliding values
         const float nyq = (float) (0.45 * srD);
@@ -330,13 +339,18 @@ void ShellEngine::control (const Params& p) noexcept
         if (v.mode == (int) EffectMode::FilterDelay)
         {
             const float lfo = (float) std::sin (v.lfoPhase) * v.fx[3] * 3.0f;   // octaves
+            // the right channel's LFO at the fill's stereo phase
+            const bool split = std::abs (v.stereo) > 1.0e-4f;
+            const float lfoR = split ? (float) std::sin (v.lfoPhase + kPi * (double) v.stereo) * v.fx[3] * 3.0f : lfo;
             v.lfoPhase += kTwoPi * (0.05 * std::pow (200.0, (double) v.fx[4])) * (double) v.speed * dt;
             if (v.lfoPhase >= kTwoPi) v.lfoPhase -= kTwoPi;
-            const float lpHz = 20000.0f * std::pow (150.0f / 20000.0f, v.fx[0]) * std::exp2 (lfo);
-            const float hpHz = 20.0f * std::pow (4000.0f / 20.0f, v.fx[2]) * std::exp2 (lfo);
+            const float lpHz = 20000.0f * std::pow (150.0f / 20000.0f, v.fx[0]);
+            const float hpHz = 20.0f * std::pow (4000.0f / 20.0f, v.fx[2]);
             const float q = 0.707f + 9.3f * v.fx[1] * v.fx[1];
-            v.lpG = gOf (lpHz);
-            v.hpG = gOf (hpHz);
+            v.lpG = gOf (lpHz * std::exp2 (lfo));
+            v.hpG = gOf (hpHz * std::exp2 (lfo));
+            v.lpGR = split ? gOf (lpHz * std::exp2 (lfoR)) : v.lpG;
+            v.hpGR = split ? gOf (hpHz * std::exp2 (lfoR)) : v.hpG;
             v.lpK = v.hpK = 1.0f / q;
             v.filtMix = clampf (std::max ({ v.fx[0], v.fx[1], v.fx[2], v.fx[3] }) * 50.0f, 0.0f, 1.0f);
             v.dTimeT = (float) clampf ((float) (delayBeatsFor (v.fxT[5]) * 60.0 / std::max (1.0, curBpm) * srD), 1.0f, (float) histLen - 4.0f);
@@ -401,8 +415,8 @@ void ShellEngine::effectFilterDelay (Voice& v, float& l, float& r) noexcept
         v.lpL.run (l, v.lpG, v.lpK, lo, hi);
         v.hpL.run (lo, v.hpG, v.hpK, lo2, hi2);
         yL = l + v.filtMix * (hi2 - l);
-        v.lpR.run (r, v.lpG, v.lpK, lo, hi);
-        v.hpR.run (lo, v.hpG, v.hpK, lo2, hi2);
+        v.lpR.run (r, v.lpGR, v.lpK, lo, hi);
+        v.hpR.run (lo, v.hpGR, v.hpK, lo2, hi2);
         yR = r + v.filtMix * (hi2 - r);
     }
     v.dTime += (v.dTimeT - v.dTime) * kFx;
@@ -486,6 +500,11 @@ void ShellEngine::effectGranular (Voice& v, float& l, float& r) noexcept
                 if (gr.pos < 0) gr.pos += histLen;
                 gr.age = 0;
                 gr.on = true;
+                // the fill's stereo phase spreads the grains: each one somewhere in +-|stereo| (balance)
+                const float spread = std::abs (v.stereo);
+                const float pan = spread > 1.0e-4f ? (nextRandom (v) * 2.0f - 1.0f) * spread : 0.0f;
+                gr.gL = std::min (1.0f, 1.0f - pan);
+                gr.gR = std::min (1.0f, 1.0f + pan);
                 break;
             }
     }
@@ -496,8 +515,8 @@ void ShellEngine::effectGranular (Voice& v, float& l, float& r) noexcept
         const float w = 0.5f - 0.5f * (float) std::cos (kTwoPi * gr.age / gr.len);
         const int i0 = (int) gr.pos, i1 = (i0 + 1) % histLen;
         const float fr = (float) (gr.pos - i0);
-        gL += (v.hL[(size_t) i0] + (v.hL[(size_t) i1] - v.hL[(size_t) i0]) * fr) * w;
-        gR += (v.hR[(size_t) i0] + (v.hR[(size_t) i1] - v.hR[(size_t) i0]) * fr) * w;
+        gL += (v.hL[(size_t) i0] + (v.hL[(size_t) i1] - v.hL[(size_t) i0]) * fr) * w * gr.gL;
+        gR += (v.hR[(size_t) i0] + (v.hR[(size_t) i1] - v.hR[(size_t) i0]) * fr) * w * gr.gR;
         gr.pos += gr.rate;
         if (gr.pos >= histLen) gr.pos -= histLen;
         if (gr.pos < 0) gr.pos += histLen;
@@ -612,6 +631,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     v.tone += (v.toneT - v.tone) * kFx;
     v.drive += (v.driveT - v.drive) * kFx;
     v.speed += (v.speedT - v.speed) * kFx;
+    v.stereo += (v.stereoT - v.stereo) * kFx;
     if (v.modeT != v.mode)
     {
         v.sw -= swStep;
@@ -638,16 +658,26 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         // rotation speeds both LFOs
         const float tremRate = v.fx[0] * v.speed, tremDepth = v.fx[1], flBase = v.fx[2], flFb = v.fx[3], flDepth = v.fx[4],
                     flRate = v.fx[5] * v.speed, flWet = v.fx[6];
-        const double delayMs = (double) flBase + (double) flDepth * std::cos (v.flPhase);
-        double d = delayMs * 0.001 * srD;
-        d = std::clamp (d, 1.0, (double) delayLen - 3.0);
-        double rp = (double) v.dPos - d;
-        if (rp < 0) rp += delayLen;
-        const int i0 = (int) rp;
-        const float fr = (float) (rp - i0);
-        const int i1 = (i0 + 1) % delayLen;
-        const float wL = v.dL[(size_t) i0] + (v.dL[(size_t) i1] - v.dL[(size_t) i0]) * fr;
-        const float wR = v.dR[(size_t) i0] + (v.dR[(size_t) i1] - v.dR[(size_t) i0]) * fr;
+        // the fill's stereo phase: the right channel's LFOs that far from the left ones (none: the same)
+        const bool split = std::abs (v.stereo) > 1.0e-4f;
+        const double off = kPi * (double) v.stereo;
+        auto delayFor = [&] (double phase)
+        {
+            const double delayMs = (double) flBase + (double) flDepth * std::cos (phase);
+            return std::clamp (delayMs * 0.001 * srD, 1.0, (double) delayLen - 3.0);
+        };
+        auto readDelay = [&] (const std::vector<float>& line, double d)
+        {
+            double rp = (double) v.dPos - d;
+            if (rp < 0) rp += delayLen;
+            const int i0 = (int) rp;
+            const float fr = (float) (rp - i0);
+            const int i1 = (i0 + 1) % delayLen;
+            return line[(size_t) i0] + (line[(size_t) i1] - line[(size_t) i0]) * fr;
+        };
+        const double dLeft = delayFor (v.flPhase);
+        const float wL = readDelay (v.dL, dLeft);
+        const float wR = readDelay (v.dR, split ? delayFor (v.flPhase + off) : dLeft);
         v.dL[(size_t) v.dPos] = xL + flFb * wL;
         v.dR[(size_t) v.dPos] = xR + flFb * wR;
         if (++v.dPos >= delayLen) v.dPos = 0;
@@ -655,10 +685,11 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         if (v.flPhase >= kTwoPi) v.flPhase -= kTwoPi;
 
         const float m = (1.0f + tremDepth * (float) std::cos (v.trPhase)) / (1.0f + tremDepth);
+        const float mR = split ? (1.0f + tremDepth * (float) std::cos (v.trPhase + off)) / (1.0f + tremDepth) : m;
         v.trPhase += kTwoPi * (double) tremRate / srD;
         if (v.trPhase >= kTwoPi) v.trPhase -= kTwoPi;
         yL = (xL + flWet * wL) * m;
-        yR = (xR + flWet * wR) * m;
+        yR = (xR + flWet * wR) * mR;
     }
 
     // the fill colour: tone (dark = low-pass, light = high-pass) and drive (saturated = soft clipping)

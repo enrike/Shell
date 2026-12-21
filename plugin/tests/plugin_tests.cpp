@@ -477,9 +477,16 @@ struct Runner : private Timer
                 m.setFill (2, Colour (0x80000000));
                 check (near (t.tone[2].load(), -128.0f / 255.0f) && near (t.drive[2].load(), 0.0f), "black fill at half alpha: half the low-pass tone");
                 m.setFill (2, Colour (0xffff0000));
-                check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f), "pure red fill: no tone, full drive (hue does nothing)");
+                check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f) && near (t.stereo[2].load(), 0.0f),
+                       "pure red fill: no tone, full drive, stereo phase 0");
+                m.setFill (2, Colour (0xff00ffff));
+                check (near (std::abs (t.stereo[2].load()), 1.0f) && near (t.drive[2].load(), 1.0f), "cyan fill: stereo phase +-180 degrees");
+                m.setFill (2, Colour (0x8080ff00));   // chartreuse (hue 0.25) at half alpha
+                check (near (t.stereo[2].load(), 0.25f), "chartreuse at half alpha: stereo phase +45 degrees");
+                field.mouseMove (mouseAt (field, field.toPx (m.positionOf (2))));
+                check (field.getTooltip().contains (String ("stereo phase 45") + String::fromUTF8 ("\xc2\xb0")), "the shape's tooltip shows the stereo phase");
                 m.setFill (2, Colour (0xff808080));
-                check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f), "mid grey: neutral");
+                check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f) && near (t.stereo[2].load(), 0.0f), "mid grey: neutral");
                 m.setFill (5, Colour (0xffff0000));
                 c.fillSwatch.mouseDown (mouseAt (c.fillSwatch, c.fillSwatch.getLocalBounds().getCentre().toFloat(), ModifierKeys::rightButtonModifier));
                 check (m.shapes[2].fill.getAlpha() == 0 && m.shapes[5].fill.getAlpha() == 0 && near (t.drive[5].load(), 0.0f),

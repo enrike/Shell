@@ -131,3 +131,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   drag moves the same vertex by the same amount in each (as the group drag on the field), not to the same place.
 - Bug fixed on the way: buffers are told apart by `BufferData::id` + version, not by pointer (a freed buffer's
   address can be reused by a new one with the same version).
+- **The fill's hue = the stereo phase** of the shape's effect (owner chose it over "hue = a note tuning the
+  resonance"): the hue is a circle, so it maps to a phase. Red = both channels together, cyan = opposite; the
+  right channel's flanger, tremolo and filter LFOs are offset, and in Granular / Stutter the grains spread across
+  the stereo. Saturation × opacity is the amount (grey / no fill = nothing), so saturation also sets the drive.

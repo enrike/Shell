@@ -114,6 +114,7 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> volume {};                   // 0..1 (drawn as the shape's size), gain = volume³
     std::array<std::atomic<int32_t>, NUM_SHAPES> effect {};                 // EffectMode
     std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
+    std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees, MIN_ROTATION..MAX_ROTATION
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
@@ -209,6 +210,11 @@ public:
     /** The sound of a fill colour (HSL lightness and saturation, 0..1, and its opacity): tone -1 (dark: low-pass)
         .. 0 (none or mid grey) .. +1 (light: high-pass), drive 0..1 (saturated: soft clipping). */
     static void fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept;
+    /** The stereo phase of a fill colour (hue 0..1, HSL saturation, opacity), -1..1 (x pi): how far the right
+        channel's effect movement (flanger, tremolo, filter LFO) is from the left one's; in Granular, how far apart
+        the grains spread. Red = 0 (together), cyan = +-1 (opposite), yellow-green +0.5, blue-violet -0.5; the hue is
+        a circle, so the amount (saturation x opacity) scales the offset: grey or no fill = 0 (owner, 2026-12-21). */
+    static float stereoFor (float hue, float saturation, float alpha) noexcept;
     /** How a rotation (degrees) speeds the effect's movement: x 0.25 at -180, x 1 at 0, x 4 at +180. */
     static float speedFor (float rotation) noexcept;
     /** Filter + Delay's delay time in beats for its value 0..1 (1/16 to 1 beat in eight steps). */
@@ -237,7 +243,7 @@ private:
         }
         void clear() noexcept { ic1 = ic2 = 0; }
     };
-    struct Grain { double pos = 0, rate = 1; int len = 0, age = 0; bool on = false; };
+    struct Grain { double pos = 0, rate = 1; int len = 0, age = 0; bool on = false; float gL = 1, gR = 1; };   // gL / gR: its place in the stereo
     struct Voice
     {
         BufferData* buf = nullptr;
@@ -249,10 +255,11 @@ private:
         int mode = 0, modeT = 0;        // EffectMode now / wanted (the switch fades out and in)
         float sw = 1;                   // the switch's fade
         float fx[8] {}, fxT[8] {};      // Flanger + Tremolo: the Fx fields; the others: the quad's values 0..1
-        float tone = 0, toneT = 0, drive = 0, driveT = 0, speed = 1, speedT = 1;
+        float tone = 0, toneT = 0, drive = 0, driveT = 0, speed = 1, speedT = 1, stereo = 0, stereoT = 0;
         // Filter + Delay (coefficients at control rate)
         Svf lpL, lpR, hpL, hpR;
         float lpG = 1, lpK = 1.414f, hpG = 0.001f, hpK = 1.414f, filtMix = 0;
+        float lpGR = 1, hpGR = 0.001f;  // the right channel's (its LFO at the stereo phase)
         double lfoPhase = 0;
         float dTime = 1, dTimeT = 1;    // delay in samples
         // the fill's tone filter and drive

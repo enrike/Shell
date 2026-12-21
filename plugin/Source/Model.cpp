@@ -269,6 +269,7 @@ void Model::pushShape (int i)
     ShellEngine::fillSound (s.fill.getLightness(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), tone, drive);
     t.tone[n].store (tone, relaxed);
     t.drive[n].store (drive, relaxed);
+    t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
     t.rotation[n].store (jlimit (MIN_ROTATION, MAX_ROTATION, s.rotation), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
     t.mute[n].store (s.mute ? 1 : 0, relaxed);

@@ -31,7 +31,9 @@ inside a DAW, on Windows, macOS and Linux.
   delay) or **Granular / Stutter** (beat-repeat slices and grains). The untouched square is the dry sound in every
   mode. Edit it in the SHAPE card; double-click a shape for the square again.
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
-  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger. Turning a shape
+  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue is the stereo phase of the
+  effect's movement (red: both sides together, cyan: opposite, so the tremolo pans and the flanger turns round you;
+  in Granular it spreads the grains). Turning a shape
   (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
 - **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
   loop, also with the window closed. Esc stops everything where it is.
