@@ -667,8 +667,10 @@ void FieldComponent::mouseDoubleClick (const MouseEvent& e)
 {
     const int index = shapeAt (e.position);
     if (index < 0 || slotAt (e.position) >= 0) return;
-    model.resetQuad (index);   // as the original: back to the square, vertex paths stopped
-    model.notifyToast (String ("Shape ") + SHAPE_COLOUR_NAMES[index] + ": back to the square (no effects).");
+    const auto targets = model.targetsFor (index);
+    for (int k : targets) model.resetQuad (k);   // as the original: back to the square, vertex paths stopped
+    model.notifyToast (targets.size() > 1 ? String ("The selected shapes: back to the square (no effects).")
+                                          : String ("Shape ") + SHAPE_COLOUR_NAMES[index] + ": back to the square (no effects).");
 }
 
 void FieldComponent::mouseMove (const MouseEvent& e)
@@ -707,27 +709,25 @@ void FieldComponent::showShapeMenu (int index)
         if (safe == nullptr || r == 0) return;
         auto& md = safe->model;
         const auto& sh = md.shapes[(size_t) index];
+        // on a selected shape the menu acts on every selected shape (toggles take the clicked shape's new value)
+        const auto targets = md.targetsFor (index);
+        const bool mute = ! sh.mute, reverse = ! sh.reverse, lock = ! sh.lock;
         switch (r)
         {
-            case 1: md.setMute (index, ! sh.mute); break;
-            case 2: md.setReverse (index, ! sh.reverse); break;
-            case 3:
-            {
-                std::set<int> targets = md.selected.count (index) > 0 ? md.selected : std::set<int> { index };
-                if (safe->onImport) safe->onImport (targets);
-                break;
-            }
-            case 4: md.setLock (index, ! sh.lock); break;
-            case 5: md.snapToPitch0 (index); break;
-            case 6: md.stopMovement (index); break;
-            case 7: md.stopVertexPaths (index); break;
-            case 8: md.resetQuad (index); break;
-            case 9: md.randomQuad (index); break;
+            case 1: for (int k : targets) md.setMute (k, mute); break;
+            case 2: for (int k : targets) md.setReverse (k, reverse); break;
+            case 3: if (safe->onImport) safe->onImport (targets); break;
+            case 4: for (int k : targets) md.setLock (k, lock); break;
+            case 5: for (int k : targets) md.snapToPitch0 (k); break;
+            case 6: for (int k : targets) md.stopMovement (k); break;
+            case 7: for (int k : targets) md.stopVertexPaths (k); break;
+            case 8: for (int k : targets) md.resetQuad (k); break;
+            case 9: for (int k : targets) md.randomQuad (k); break;
             case 10: md.stopAllPaths(); md.notifyToast ("Every movement and vertex path stopped."); break;
             case 11: md.randomPlaces(); break;
             default:
                 if (r >= 100 && r < 100 + NUM_SHAPES) md.copySound (index, r - 100);
-                if (r >= 200 && r < 200 + kNumEffects) for (int k : md.targetsFor (index)) md.setEffect (k, r - 200);
+                if (r >= 200 && r < 200 + kNumEffects) for (int k : targets) md.setEffect (k, r - 200);
                 break;
         }
     });

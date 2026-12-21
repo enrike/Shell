@@ -90,6 +90,12 @@ struct BufferData
     std::atomic<bool> imported { false };                  // from a file (keeps its length); false once recorded
     std::atomic<bool> fromState { false };                 // read from a session / state file, unchanged since
     std::atomic<uint32_t> version { 0 };                   // +1 when a recording into it starts and ends
+    /** Unique for the process (from 1): a freed buffer's address can come back in a new one with the same version,
+        so the message thread tells buffers apart by id + version, never by pointer. */
+    const uint64_t id = nextId();
+
+private:
+    static uint64_t nextId() noexcept { static std::atomic<uint64_t> n { 0 }; return ++n; }
 };
 
 /** A recorded movement: points with time stamps (seconds from the first one), replayed in a loop. For a shape,

@@ -375,6 +375,70 @@ struct Runner : private Timer
                     check (m.shapes[1].vertexPaths[2].valid(), "quad editor: M + drag records vertex 3");
                     m.resetQuad (1);
                 }
+                // several selected shapes edit together (the SHAPE card, the quad editor, the field's double-click)
+                {
+                    auto& c = editor->getInspector().content;
+                    const auto square = [&m] (int i) { for (float x : ShellEngine::quadValues (m.shapes[(size_t) i].quad.data())) if (x > 0.01f) return false; return true; };
+                    std::array<Shape, NUM_SHAPES> before;
+                    for (size_t k = 0; k < before.size(); ++k) before[k] = m.shapes[k];
+                    for (int k : { 1, 2, 3 }) { m.setReverse (k, false); m.setLock (k, false); }
+                    m.setSelection ({ 1, 2 });
+                    m.show (1);
+                    m.setMute (1, false);
+                    m.setMute (2, true);
+                    c.muteBtn.onClick();
+                    check (m.shapes[1].mute && m.shapes[2].mute && ! m.shapes[3].mute, "selection: Mute takes the shown shape's new value in each selected shape");
+                    c.muteBtn.onClick();
+                    c.reverseBtn.onClick();
+                    c.lockBtn.onClick();
+                    check (! m.shapes[1].mute && ! m.shapes[2].mute && m.shapes[1].reverse && m.shapes[2].reverse && m.shapes[1].lock && m.shapes[2].lock
+                               && ! m.shapes[3].reverse && ! m.shapes[3].lock, "selection: Reverse and Lock too, not the others");
+                    c.reverseBtn.onClick();
+                    c.lockBtn.onClick();
+                    c.randomBtn.onClick();
+                    check (! square (1) && ! square (2) && square (3), "selection: Random gives each selected shape a random quad");
+                    c.resetBtn.onClick();
+                    check (square (1) && square (2), "selection: Reset");
+                    q.mouseDown (mouseAt (q, v3));
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20)));
+                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20)));
+                    const auto v1 = ShellEngine::quadValues (m.shapes[1].quad.data()), v2 = ShellEngine::quadValues (m.shapes[2].quad.data());
+                    check (std::abs (v1[4] - v2[4]) < 0.01f && std::abs (v1[5] - v2[5]) < 0.01f && v2[4] > 1.0f && square (3),
+                           "selection: a drag in the quad editor moves the same vertex in each (3H " + String (v2[4], 1) + ")");
+                    q.recordKeyDown = [] { return true; };
+                    q.mouseDown (mouseAt (q, v3));
+                    Thread::sleep (20);
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-10, -5)));
+                    Thread::sleep (20);
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-20, -10)));
+                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (-20, -10)));
+                    q.recordKeyDown = recordMovementKeyDown;
+                    check (m.shapes[1].vertexPaths[2].valid() && m.shapes[2].vertexPaths[2].valid() && ! m.shapes[3].vertexMoving(),
+                           "selection: M + drag in the quad editor records the vertex in each");
+                    c.region.editor.onChange (0.25f, 0.75f);
+                    check (std::abs (m.shapes[2].regionStart - 0.25f) < 1e-6f && std::abs (m.shapes[2].regionEnd - 0.75f) < 1e-6f
+                               && std::abs (m.shapes[3].regionStart) < 1e-6f, "selection: the same Region in each");
+                    c.region.editor.onChange (0.0f, 1.0f);
+                    field.mouseDoubleClick (mouseAt (field, field.toPx (m.positionOf (2)), {}, 2));
+                    check (square (1) && square (2) && ! m.shapes[1].vertexMoving() && ! m.shapes[2].vertexMoving(),
+                           "selection: double-click on a selected shape resets each");
+                    // the shown shape outside the selection: only it
+                    m.setSelection ({ 2, 3 });
+                    m.show (1);
+                    c.muteBtn.onClick();
+                    check (m.shapes[1].mute && ! m.shapes[2].mute && ! m.shapes[3].mute, "selection: a shown shape that is not selected changes alone");
+                    c.muteBtn.onClick();
+                    for (int k : { 1, 2, 3 })
+                    {
+                        const auto& b = before[(size_t) k];
+                        m.setMute (k, b.mute);
+                        m.setReverse (k, b.reverse);
+                        m.setLock (k, b.lock);
+                        m.setRegion (k, b.regionStart, b.regionEnd);
+                        m.setQuad (k, b.quad);
+                    }
+                    m.selectOnly (1);
+                }
                 {
                     PathData vp;
                     vp.t = { 0.0f, 1.0f };

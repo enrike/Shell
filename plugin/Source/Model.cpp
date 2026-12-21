@@ -600,9 +600,10 @@ const std::vector<float>& Model::peaksOf (int i)
     const auto* b = pool.bufferOf (i);
     const uint32_t v = b != nullptr ? b->version.load() : 0;
     const bool recording = recSlot() == i;
-    if (b != in.peaksPtr || v != in.peaksVersion || recording)
+    const uint64_t id = b != nullptr ? b->id : 0;
+    if (id != in.peaksId || v != in.peaksVersion || recording)
     {
-        in.peaksPtr = b;
+        in.peaksId = id;
         in.peaksVersion = v;
         in.peaksKey = nextPeaksKey++;
         in.peaks.clear();
@@ -648,16 +649,23 @@ void Model::timerCallback()
     {
         const auto* b = pool.bufferOf (i);
         const uint32_t v = b != nullptr ? b->version.load() : 0;
-        if (v != shownVersions[(size_t) i])
+        const uint64_t id = b != nullptr ? b->id : 0;
+        if (v != shownVersions[(size_t) i] || id != shownIds[(size_t) i])
         {
             shownVersions[(size_t) i] = v;
-            auto& in = info[(size_t) i];
-            if (b != nullptr && (b != in.ptr || v != in.version) && ! b->imported.load() && ! b->fromState.load())
-                in.name = "recorded";
+            shownIds[(size_t) i] = id;
+            nameIfRecorded (i, b);
             changed = true;
         }
     }
     if (changed) notifyBuffers();
+}
+
+void Model::nameIfRecorded (int i, const BufferData* b)
+{
+    auto& in = info[(size_t) i];
+    if (b != nullptr && (b->id != in.bufferId || b->version.load() != in.version) && ! b->imported.load() && ! b->fromState.load())
+        in.name = "recorded";
 }
 
 // ---------------------------------------------------------------- buffers
@@ -730,7 +738,7 @@ void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& n
     auto& in = info[(size_t) i];
     in.name = name;
     in.file = file;
-    in.ptr = b.get();
+    in.bufferId = b->id;
     in.version = b->version.load();
     pool.publish (i, std::move (b));
     ensureCapacities();
@@ -740,7 +748,7 @@ bool Model::bufferHasFile (int i) const
 {
     const auto* b = pool.bufferOf (i);
     const auto& in = info[(size_t) i];
-    return b != nullptr && b->len.load() > 0 && in.file != File() && in.ptr == b && b->version.load() == in.version
+    return b != nullptr && b->len.load() > 0 && in.file != File() && in.bufferId == b->id && b->version.load() == in.version
         && in.file.existsAsFile();
 }
 
@@ -877,7 +885,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
                     loader.addJob ([this, copy, len, f] { writeWav (*copy, len, f); });
                 }
                 else if (! writeWav (*b, len, f)) f = File();
-                if (f != File()) { in.file = f; in.ptr = b; in.version = b->version.load(); }
+                if (f != File()) { nameIfRecorded (i, b); in.file = f; in.bufferId = b->id; in.version = b->version.load(); }
             }
             if (f == File() && recordingNow && in.file.existsAsFile()) f = in.file;   // the last version written
             auto bo = std::make_unique<DynamicObject>();

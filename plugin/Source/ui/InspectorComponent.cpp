@@ -239,23 +239,21 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         addAndMakeVisible (*b);
         shapeButtons.push_back (std::move (b));
     }
-    muteBtn.setTooltip ("Mute this shape (also in its right-click menu)");
-    muteBtn.onClick = [this] { model.setMute (model.shown, ! model.shapes[(size_t) model.shown].mute); };
-    reverseBtn.setTooltip ("Play its buffer backwards");
-    reverseBtn.onClick = [this] { model.setReverse (model.shown, ! model.shapes[(size_t) model.shown].reverse); };
-    lockBtn.setTooltip ("Lock its sound: sampling skips this buffer (without taking time)");
-    lockBtn.onClick = [this] { model.setLock (model.shown, ! model.shapes[(size_t) model.shown].lock); };
+    muteBtn.setTooltip ("Mute this shape (also in its right-click menu). With the shape selected, every selected shape.");
+    // with the shown shape selected, the card acts on every selected shape (toggles take the shown shape's new value)
+    muteBtn.onClick = [this] { const bool v = ! model.shapes[(size_t) model.shown].mute; for (int k : model.targetsFor (model.shown)) model.setMute (k, v); };
+    reverseBtn.setTooltip ("Play its buffer backwards. With the shape selected, every selected shape.");
+    reverseBtn.onClick = [this] { const bool v = ! model.shapes[(size_t) model.shown].reverse; for (int k : model.targetsFor (model.shown)) model.setReverse (k, v); };
+    lockBtn.setTooltip ("Lock its sound: sampling skips this buffer (without taking time). With the shape selected, every selected shape.");
+    lockBtn.onClick = [this] { const bool v = ! model.shapes[(size_t) model.shown].lock; for (int k : model.targetsFor (model.shown)) model.setLock (k, v); };
     importBtn.setTooltip ("Import an audio file into this shape's buffer (into every selected shape if it is one of them). "
                           "Also: drop audio files on the window");
-    importBtn.onClick = [this]
-    {
-        if (onImport) onImport (model.selected.count (model.shown) > 0 ? model.selected : std::set<int> { model.shown });
-    };
-    resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square)");
-    resetBtn.onClick = [this] { model.resetQuad (model.shown); };
-    randomBtn.setTooltip ("Four random vertices: random effects");
-    randomBtn.onClick = [this] { model.randomQuad (model.shown); };
-    region.editor.onChange = [this] (float s, float e) { if (! updating) model.setRegion (model.shown, s, e); };
+    importBtn.onClick = [this] { if (onImport) onImport (model.targetsFor (model.shown)); };
+    resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). With the shape selected, every selected shape.");
+    resetBtn.onClick = [this] { for (int k : model.targetsFor (model.shown)) model.resetQuad (k); };
+    randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). With the shape selected, every selected shape.");
+    randomBtn.onClick = [this] { for (int k : model.targetsFor (model.shown)) model.randomQuad (k); };
+    region.editor.onChange = [this] (float s, float e) { if (! updating) for (int k : model.targetsFor (model.shown)) model.setRegion (k, s, e); };
 
     // ---------------- SAMPLING
     add ({ &samplingHead, &recBadge, &recMeter });

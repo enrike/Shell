@@ -27,11 +27,12 @@ SHAPES
 - Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size; Ctrl / Cmd + mouse wheel: its rotation (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
 - Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
 - Double-click a shape: back to the square (no effects).
-- Right-click a shape: mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places.
+- Right-click a shape: mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places. On a selected shape the menu (and the double-click) acts on every selected shape.
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
 - The eight buttons show the shapes (click one to show it here, also when it is moving).
+- When the shape shown here is selected, everything in the card changes every selected shape: Mute, Reverse and Lock take its new value, Reset and Random reset or randomise each one, a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer.
 - Effect: what the square drives, per shape (with the shape selected, every selected shape). Fill: the colour inside the shape and its opacity (click the swatch; right-click or No fill: none). Its lightness is a tone (dark = low-pass, light = high-pass, mid grey = neutral), its saturation a drive (soft clipping); the more opaque, the stronger; the hue does nothing.
 - The square: drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its value (1H = vertex 1 across, 1V = vertex 1 up / down...). The values are shown under it; hover the square to see what they do in the shape's effect:
   Flanger + Tremolo: 1H tremolo rate, 1V tremolo depth, 2H flanger delay, 2V feedback, 3H flanger depth, 3V flanger speed, 4H flanger level (4V does nothing, as in the original).

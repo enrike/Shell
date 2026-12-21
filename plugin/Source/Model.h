@@ -82,12 +82,12 @@ struct Shape
 struct BufferInfo
 {
     juce::String name;                  // file name, "recorded", "copy of 3"...
-    juce::File file;                    // a file with this content (imported, loaded or written), if `ptr` / `version` still match
-    const BufferData* ptr = nullptr;
+    juce::File file;                    // a file with this content (imported, loaded or written), if `bufferId` / `version` still match
+    uint64_t bufferId = 0;              // BufferData::id (0 = none)
     uint32_t version = 0;
     int peaksKey = 0;
     std::vector<float> peaks;
-    const BufferData* peaksPtr = nullptr;
+    uint64_t peaksId = 0;
     uint32_t peaksVersion = 0xffffffffu;
 };
 
@@ -246,6 +246,8 @@ private:
     void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file);
     bool bufferHasFile (int i) const;
     std::unique_ptr<BufferData> readFile (const juce::File& f, juce::String& error) const;
+    /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */
+    void nameIfRecorded (int i, const BufferData* b);
     bool writeWav (const BufferData& b, int len, const juce::File& f) const;
     void applySettingsJson (const juce::var& settings);
     void applyLook (const juce::var& settings);
@@ -258,6 +260,7 @@ private:
     int loadingJobs = 0;
     int nextPeaksKey = 1;
     std::array<uint32_t, NUM_SHAPES> shownVersions {};
+    std::array<uint64_t, NUM_SHAPES> shownIds {};   // BufferData::id with the version: a new buffer can have the same version
 
     juce::ThreadPool loader { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell loader") };
 

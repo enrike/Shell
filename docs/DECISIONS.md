@@ -122,3 +122,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   its gesture at once); the SAMPLING recorder of Lauki / Slicer (Shell samples in the engine, and `processBlock`
   is silent before `prepareToPlay`); `FloatVectorOperations` for the master gain (the gain is applied inside the
   engine's mixing loop, which is JUCE-free).
+
+## Owner's notes (2026-12-21)
+
+- **M + drag** records a movement (shape or vertex) instead of Alt + drag: Linux window managers take Alt + drag.
+- **Several selected shapes edit together**, as in Lauki: when the shown (or right-clicked) shape is selected,
+  the SHAPE card and the shape menu change every selected shape (see `docs/DESIGN.md`, Model). In the quad editor a
+  drag moves the same vertex by the same amount in each (as the group drag on the field), not to the same place.
+- Bug fixed on the way: buffers are told apart by `BufferData::id` + version, not by pointer (a freed buffer's
+  address can be reused by a new one with the same version).

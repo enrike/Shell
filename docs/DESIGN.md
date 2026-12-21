@@ -99,6 +99,12 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   click, box selection, Ctrl/Cmd + A — it sets, not toggles: fixes §6.15), group drag clamped to the field (fixes
   §6.14), arrows (Shift × 5) clamped too.
 - Sequence: 8 slots (1–12 beats, on / off), BPM, sync.
+- Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the shape shown in SHAPE (or the
+  right-clicked one) is selected, every change in the card and in the shape menu goes to every selected shape —
+  toggles (mute, reverse, lock) take that shape's new value, reset / random / snap / stop act on each, a drag in
+  the quad editor moves the same vertex (or the four) by the same amount in each (as a group drag on the field;
+  M + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
+  double-click resets each. Copy sound to and the vertex numbers stay per shape.
 - Import a file into the selected shapes' buffers (guide: several selected all take it); copy one buffer to
   another (context menu); clear all buffers.
 - SAMPLING (Lauki's `SampleRecorder` adapted: no file per recording, no one-minute limit), sessions

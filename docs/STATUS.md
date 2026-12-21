@@ -80,6 +80,13 @@ docs/DESIGN.md.
   Alt + drag). Alt does nothing now; the editor consumes M so hosts do not get it. Help, tooltips, top bar hint,
   README, DESIGN, DECISIONS updated. `FieldComponent` / `QuadEditor::recordKeyDown` (default
   `recordMovementKeyDown()` in `HeldKeys.h`, the X server's key state on Linux) lets the tests hold M.
+- 2026-12-21, owner: with several shapes selected, the SHAPE card and the shape menu change all of them (as Lauki;
+  details in DESIGN §Model). Before, only effect, fill, rotation, volume and import did.
+- 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
+  buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
+  file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique
+  per process) replaces the pointer in `BufferInfo`, the peaks cache and the timer; `Model::nameIfRecorded` names
+  a buffer "recorded" also when a state / session save writes it before the timer saw it.
 
 ## Next
 
