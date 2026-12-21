@@ -146,7 +146,30 @@ void FieldComponent::timerCallback()
         const uint32_t s = model.recStarts (i);
         if (s != seenStarts[(size_t) i]) { seenStarts[(size_t) i] = s; startedAt[(size_t) i] = now; }
     }
-    repaint();
+    if (needsFrame()) repaint();
+}
+
+bool FieldComponent::needsFrame()
+{
+    // idle (stopped, nothing moving or animating) the field is not repainted 15 times a second
+    if (drag != Drag::None || recordingPath || model.isPlaying() || model.isSampling() || model.isLoading())
+    {
+        idleKey = {};   // the first idle tick after this draws the last frame (the playheads back to the start)
+        return true;
+    }
+    const double now = Time::getMillisecondCounterHiRes();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        const auto& s = model.shapes[(size_t) i];
+        if (s.moving() || s.vertexMoving() || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0)) return true;
+    }
+    // host automation and the host's tempo change these without a notification
+    const auto p = model.engineParams();
+    const std::array<float, 10> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
+                                     model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded() };
+    if (key == idleKey) return false;
+    idleKey = key;
+    return true;
 }
 
 void FieldComponent::updateCursor()

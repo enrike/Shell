@@ -669,16 +669,38 @@ std::unique_ptr<BufferData> Model::readFile (const File& f, String& error) const
     const int64 maxLen = (int64) (MAX_IMPORT_S * sr);
     const int len = (int) jlimit ((int64) 0, maxLen, reader->lengthInSamples);
     if (len <= 0) { error = f.getFileName() + " is empty"; return nullptr; }
+    // longer files are cut (MAX_IMPORT_S), so a damaged header claiming hours never decodes more than that
     if (reader->lengthInSamples > maxLen) error = f.getFileName() + " cut to " + String ((int) MAX_IMPORT_S) + " s";
-    auto b = std::make_unique<BufferData> (len, sr);
-    AudioBuffer<float> tmp (2, len);
-    tmp.clear();
-    reader->read (&tmp, 0, len, 0, true, true);
-    if (reader->numChannels == 1) tmp.copyFrom (1, 0, tmp, 0, 0, len);
-    std::copy (tmp.getReadPointer (0), tmp.getReadPointer (0) + len, b->L.begin());
-    std::copy (tmp.getReadPointer (1), tmp.getReadPointer (1) + len, b->R.begin());
-    b->len = len;
-    return b;
+    // an exception on the loader thread would end the app (or the host): out of memory is a message instead
+    try
+    {
+        auto b = std::make_unique<BufferData> (len, sr);
+        // read in 1M-frame chunks; stop between chunks when the model is going away (removeAllJobs)
+        constexpr int chunk = 1 << 20;
+        AudioBuffer<float> tmp (2, std::min (len, chunk));
+        for (int pos = 0; pos < len; pos += chunk)
+        {
+            if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit())
+            {
+                error = "cancelled";
+                return nullptr;
+            }
+            const int k = std::min (chunk, len - pos);
+            tmp.clear();
+            reader->read (&tmp, 0, k, pos, true, true);
+            const float* l = tmp.getReadPointer (0);
+            const float* r = reader->numChannels == 1 ? l : tmp.getReadPointer (1);
+            std::copy (l, l + k, b->L.begin() + pos);
+            std::copy (r, r + k, b->R.begin() + pos);
+        }
+        b->len = len;
+        return b;
+    }
+    catch (const std::bad_alloc&)
+    {
+        error = "not enough memory for " + f.getFileName();
+        return nullptr;
+    }
 }
 
 bool Model::writeWav (const BufferData& b, int len, const File& f) const
@@ -738,14 +760,20 @@ void Model::importInto (std::set<int> targets, const File& file)
             --m->loadingJobs;
             if (data == nullptr) { m->notifyToast ("Could not import: " + error + "."); return; }
             const bool cut = error.isNotEmpty();
+            int left = (int) targets.size();
             for (int i : targets)
             {
-                auto b = std::make_unique<BufferData> (data->capacity, data->sr);
-                b->L = data->L;
-                b->R = data->R;
-                b->len = data->len.load();
-                b->imported = true;
-                m->publishBuffer (i, std::move (b), file.getFileName(), cut ? File() : file);
+                try
+                {
+                    auto b = std::make_unique<BufferData> (0, data->sr);
+                    b->capacity = data->capacity;
+                    if (--left == 0) { b->L = std::move (data->L); b->R = std::move (data->R); }   // the last one takes it
+                    else { b->L = data->L; b->R = data->R; }
+                    b->len = data->len.load();
+                    b->imported = true;
+                    m->publishBuffer (i, std::move (b), file.getFileName(), cut ? File() : file);
+                }
+                catch (const std::bad_alloc&) { m->notifyToast ("Not enough memory to import into every shape."); break; }
             }
             m->notifyBuffers();
             String who;
@@ -984,6 +1012,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             auto got = std::make_shared<std::vector<Got>>();
             for (auto& l : toLoad)
             {
+                if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit()) return;   // the model is going away
                 String error;
                 std::shared_ptr<BufferData> d (readFile (l.file, error).release());
                 got->push_back ({ l.shape, l.file, d, error });
@@ -997,9 +1026,10 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                 for (auto& g : *got)
                 {
                     if (g.data == nullptr) { bad.add (g.file.getFileName()); continue; }
-                    auto b = std::make_unique<BufferData> (g.data->capacity, g.data->sr);
-                    b->L = g.data->L;
-                    b->R = g.data->R;
+                    auto b = std::make_unique<BufferData> (0, g.data->sr);   // takes the loaded samples (no copy)
+                    b->capacity = g.data->capacity;
+                    b->L = std::move (g.data->L);
+                    b->R = std::move (g.data->R);
                     b->len = g.data->len.load();
                     b->fromState = true;
                     String name = g.file.getFileName();

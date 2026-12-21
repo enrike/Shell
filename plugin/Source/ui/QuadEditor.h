@@ -180,8 +180,8 @@ public:
 private:
     void timerCallback() override
     {
+        // the quad repaints when the model changes (setQuad, paths: the SHAPE card's tick); here only the recording
         if (recording) record();
-        repaint();
     }
 
     void record()

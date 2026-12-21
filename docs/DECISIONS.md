@@ -100,3 +100,22 @@ Decisions taken with the owner while building Shell. Shared ones go to
   - Session keys: `effect` (id), `fill` (`#aarrggbb`), `rotation` (degrees, 0.1 precision).
   - To keep the panel at 1280 × 960 without scrolling: the quad editor at 132 px and Import sound next to the
     buffer's length and name.
+
+## Slicer's code review, checked against Shell (2026-12-21)
+
+The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide enrike/ixi-juce-guide#23 and
+#24); the owner OK'd applying what applies:
+
+- Applied: host bypass = silence; output channels from the output bus (mono output = the downmix on channel 0,
+  metered as heard); Rec WAV with no frames deletes its file and says "Nothing was recorded."; sound loading
+  catches `std::bad_alloc`, reads in 1M-frame chunks and stops when the model goes away; `StyledButton` repaints
+  only on a real change (the guide's UiKit), and the field, the quad editor and the SHAPE card's thumbnails no
+  longer repaint while idle; the master gain stops gliding once settled; robustness tests; ASan + UBSan
+  (`scripts/asan-build.sh`) and TSan runs; the macOS Sequoia text for the Release notes (`docs/macos-signing.md`).
+- Kept as it was: files longer than `MAX_IMPORT_S` (120 s) are **cut**, not refused (Slicer refuses over 30
+  minutes): a cut already bounds what a damaged header can make Shell decode, and a long file is still useful.
+  JUCE 9 already refuses a WAV chunk longer than the file; a damaged FLAC header claiming hours is the test case.
+- Not applicable: host gestures left open by a cancelled drag (each of Shell's parameter edits opens and closes
+  its gesture at once); the SAMPLING recorder of Lauki / Slicer (Shell samples in the engine, and `processBlock`
+  is silent before `prepareToPlay`); `FloatVectorOperations` for the master gain (the gain is applied inside the
+  engine's mixing loop, which is JUCE-free).

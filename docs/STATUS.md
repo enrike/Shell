@@ -3,7 +3,7 @@
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md, docs/ORIGINAL.md and
 docs/DESIGN.md.
 
-## Where things are (2026-12-18)
+## Where things are (2026-12-21)
 
 - Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
   https://github.com/enrike/ixi-juce-guide.
@@ -63,6 +63,18 @@ docs/DESIGN.md.
     right-click), Ctrl + wheel (+ Shift, selected shapes), Rotation slider, clamping, turned hit area, S key and
     button text, sample → ignored while hidden, state and session round trip of the new keys, new session.
     ctest 5/5 with g++ and g++-11.
+
+- 2026-12-21, Slicer's code review applied (owner's OK; details in DECISIONS, "Slicer's code review…"): host
+  bypass = silence; mono output = the downmix on channel 0; Rec WAV with no frames leaves no file ("Nothing was
+  recorded."); loading in 1M-frame chunks, cancellable, `std::bad_alloc` caught; `StyledButton` repaints only on
+  change and the field / quad editor / shape thumbnails do not repaint while idle; master gain settles exactly;
+  macOS Sequoia text for the Release notes in `docs/macos-signing.md`. Robustness tests (plugin: Rec WAV format and
+  frames, empty Rec WAV, bypass, mono output, a FLAC header claiming 5 h, loading cancelled; engine: mono
+  downmix, master settled). `scripts/asan-build.sh` (ASan + UBSan) found a real read past a path in
+  `ShellEngine::pathAt` (double vs float time at the last point): fixed, with a regression test. ASan + UBSan and
+  TSan (plugin test) clean; ctest 5/5 with g++ and g++-11. Note: `scripts/tsan-build.sh` (guide template) runs
+  `<build>/<target>`, which misses a `juce_add_gui_app` test (it lives in `<target>_artefacts/RelWithDebInfo/`):
+  run it by hand as in README, and tell the guide.
 
 ## Next
 

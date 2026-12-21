@@ -79,7 +79,7 @@ public:
     InspectorContent (Model&, juce::AudioProcessorValueTreeState&);
     ~InspectorContent() override;
     void tick();                       // ~15 Hz
-    void syncFromModel();
+    void syncFromModel (bool repaintShapes = true);   // the periodic tick does not repaint the shape thumbnails
     void syncParams();
     int idealHeight() const { return contentHeight; }
     std::function<void()> onToggleGuides, onToggleSequence, onSaveSession, onImportSession;

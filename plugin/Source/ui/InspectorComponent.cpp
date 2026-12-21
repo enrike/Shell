@@ -377,7 +377,7 @@ void InspectorContent::rebuildSessions()
     sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
 }
 
-void InspectorContent::syncFromModel()
+void InspectorContent::syncFromModel (bool repaintShapes)
 {
     const ScopedValueSetter<bool> svs (updating, true);
     const int i = model.shown;
@@ -399,8 +399,11 @@ void InspectorContent::syncFromModel()
         const float gain = ShellEngine::gainFor (s.volume);
         volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
     }
-    for (auto& b : shapeButtons) b->repaint();
-    quad.repaint();
+    if (repaintShapes)
+    {
+        for (auto& b : shapeButtons) b->repaint();
+        quad.repaint();
+    }
 
     const double secs = model.bufferSeconds (i);
     if (shownRegionShape != i) { shownRegionShape = i; region.editor.setPeaks (-1, {}); }
@@ -505,7 +508,7 @@ void InspectorContent::tick()
         auto f = [] (float x) { return String (roundToInt (x)).paddedLeft (' ', 3); };
         values.setText ("1H " + f (v[0]) + "  1V " + f (v[1]) + "  2H " + f (v[2]) + "  2V " + f (v[3]));
         values2.setText ("3H " + f (v[4]) + "  3V " + f (v[5]) + "  4H " + f (v[6]) + "  4V " + f (v[7]));
-        syncFromModel();
+        syncFromModel (false);
         syncParams();
     }
 }

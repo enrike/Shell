@@ -87,8 +87,11 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   `delay = 0.15 × 2H + 0.15 × 3H × cos(2π × 0.15 × 3V × t)` ms, feedback `2V / 200`, wet level `4H / 200`, 100 ms
   glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
   Vertex values in units of the 200 px edit square, as the original. Effects off → dry.
-- **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps) → stereo out; L/R peak
-  meters; **Rec WAV** (guide).
+- **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
+  moves) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
+  counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
+  the sampler keeps Shell's stereo output); the other channels of the buffer are cleared. Host bypass = silence
+  (`processBlockBypassed`).
 
 ## 4. Model (`Model`, message thread)
 

@@ -34,7 +34,9 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
-    std::unique_ptr<ShellProcessor> proc, proc2;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc;
+    File hugeWav;
+    double cancelMs = 0;
     std::unique_ptr<ShellEditor> editor;
     AudioBuffer<float> buf { 2, 512 };
     MidiBuffer midi;
@@ -115,7 +117,9 @@ struct Runner : private Timer
     void finish()
     {
         if (proc != nullptr) proc->model.removeListener (&toasts);
+        if (monoProc != nullptr) monoProc->model.removeListener (&toasts);
         editor.reset();
+        monoProc.reset();
         proc2.reset();
         proc.reset();
         dir.deleteRecursively();
@@ -553,8 +557,24 @@ struct Runner : private Timer
                 String err;
                 check (proc->startRecording (out, err), "Rec WAV starts " + err);
                 render (40, *proc);
-                proc->stopRecording();
+                const auto frames = proc->stopRecording();
                 check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                {
+                    std::unique_ptr<AudioFormatReader> rd (m.formats.createReaderFor (out));
+                    check (rd != nullptr && rd->bitsPerSample == 24 && rd->numChannels == 2 && frames == 40 * 512 && (int64) rd->lengthInSamples == frames,
+                           "Robustness: Rec WAV is 24-bit stereo with every frame counted (" + String (frames) + ")");
+                }
+                {
+                    File none;
+                    proc->startRecording (none, err);
+                    check (proc->stopRecording() == 0 && ! none.existsAsFile(), "Robustness: Rec WAV with nothing rendered leaves no file");
+                }
+                // host bypass: silence, the input is not passed through
+                {
+                    for (int i = 0; i < buf.getNumSamples(); ++i) { buf.setSample (0, i, 0.3f); buf.setSample (1, i, -0.3f); }
+                    proc->processBlockBypassed (buf, midi);
+                    check (buf.getMagnitude (0, buf.getNumSamples()) == 0.0f, "Robustness: host bypass = silence");
+                }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
                 check (need <= 960 - 44, "the panel fits without scrolling at 1280x960 (" + String (need) + " px)");
@@ -581,7 +601,78 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 12:
+            {
                 render (4, *proc);
+                // ---- robustness: a mono output with a stereo input; a WAV whose header claims hours
+                monoProc = std::make_unique<ShellProcessor>();
+                AudioProcessor::BusesLayout lay;
+                lay.inputBuses.add (AudioChannelSet::stereo());
+                lay.outputBuses.add (AudioChannelSet::mono());
+                check (monoProc->setBusesLayout (lay) && monoProc->getTotalNumOutputChannels() == 1, "Robustness: a mono output with a stereo input is accepted");
+                monoProc->prepareToPlay (48000, 512);
+                monoProc->model.stateDir = dir.getChildFile ("state-mono");
+                monoProc->model.addListener (&toasts);
+                monoProc->model.importInto ({ 0 }, data.getChildFile ("newset0_0.wav"));
+                // a short FLAC whose STREAMINFO claims five hours (JUCE 9 already refuses a WAV chunk longer than the file)
+                hugeWav = dir.getChildFile ("huge.flac");
+                {
+                    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (hugeWav);
+                    auto w = FlacAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (44100).withNumChannels (2).withBitsPerSample (16));
+                    AudioBuffer<float> b (2, 4410);
+                    for (int i = 0; i < b.getNumSamples(); ++i) { b.setSample (0, i, 0.2f); b.setSample (1, i, 0.2f); }
+                    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                {
+                    // "fLaC", the block header, then STREAMINFO: bytes 18..25 hold rate (20 bits), channels (3), bits (5),
+                    // total samples (36), big-endian
+                    MemoryBlock mb;
+                    hugeWav.loadFileAsData (mb);
+                    auto* bytes = static_cast<uint8*> (mb.getData());
+                    uint64 v = 0;
+                    for (int k = 18; k < 26; ++k) v = (v << 8) | bytes[k];
+                    v = (v & ~((((uint64) 1) << 36) - 1)) | (uint64) (44100.0 * 3600.0 * 5.0);
+                    for (int k = 25; k >= 18; --k) { bytes[k] = (uint8) (v & 0xff); v >>= 8; }
+                    hugeWav.replaceWithData (mb.getData(), mb.getSize());
+                }
+                {
+                    std::unique_ptr<AudioFormatReader> rd (proc->model.formats.createReaderFor (hugeWav));
+                    check (rd != nullptr && rd->lengthInSamples > (int64) (44100.0 * 3600.0), "the damaged FLAC claims hours ("
+                           + String (rd != nullptr ? (double) rd->lengthInSamples / 44100.0 / 3600.0 : 0.0, 1) + " h)");
+                }
+                monoProc->model.importInto ({ 1 }, hugeWav);
+                // the loader stops between chunks when the processor goes away
+                {
+                    auto p2 = std::make_unique<ShellProcessor>();
+                    p2->model.stateDir = dir.getChildFile ("state-cancel");
+                    p2->model.importInto ({ 0 }, hugeWav);
+                    Thread::sleep (20);
+                    const double t0 = Time::getMillisecondCounterHiRes();
+                    p2.reset();
+                    cancelMs = Time::getMillisecondCounterHiRes() - t0;
+                }
+                check (cancelMs < 3000.0, "Robustness: a processor destroyed while loading stops the loader (" + String (cancelMs, 0) + " ms)");
+                ++step; return;
+            }
+            case 13:
+            {
+                auto& mm = monoProc->model;
+                if (! waitFor (! mm.isLoading(), "mono processor loads")) return;
+                check (std::abs (mm.bufferSeconds (1) - MAX_IMPORT_S) < 0.01 && toasts.last.contains ("cut to 120 s"),
+                       "Robustness: a FLAC claiming hours is cut to " + String ((int) MAX_IMPORT_S) + " s (" + String (mm.bufferSeconds (1), 1) + " s)");
+                mm.moveShapes ({ { 0, { 1.0f, 0.5f } } });   // right only: the downmix is half of it
+                mm.setPlaying (true);
+                float ch0 = 0, ch1 = 0;
+                for (int b = 0; b < 40; ++b)
+                {
+                    for (int i = 0; i < buf.getNumSamples(); ++i) { buf.setSample (0, i, 0.3f); buf.setSample (1, i, 0.3f); }
+                    monoProc->processBlock (buf, midi);
+                    ch0 = std::max (ch0, buf.getMagnitude (0, 0, buf.getNumSamples()));
+                    ch1 = std::max (ch1, buf.getMagnitude (1, 0, buf.getNumSamples()));
+                }
+                check (ch0 > 0.001f && ch1 == 0.0f, "Robustness: mono output: the downmix on channel 0 (" + String (ch0, 3) + "), the input not passed on channel 1");
+                ++step; return;
+            }
+            case 14:
                 finish();
                 return;
             default: return;

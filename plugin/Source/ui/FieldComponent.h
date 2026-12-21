@@ -61,6 +61,7 @@ private:
     void sequenceChanged() override { repaint(); }
     void settingsChanged() override { invalidateGuides(); }
     void samplingChanged() override { repaint(); }
+    void buffersChanged() override { repaint(); }
 
     void paintGuides (juce::Graphics&);
     void paintBar (juce::Graphics&);
@@ -90,6 +91,8 @@ private:
     std::vector<PathData> paths;                            // one per dragged shape (same order as dragFrom)
     std::set<int> boxBase;
     juce::Point<float> lastMouse { -1.0f, -1.0f };
+    std::array<float, 10> idleKey {};                        // what the field shows that can change without a notification
+    bool needsFrame();                                      // something moves, plays or animates (else no repaint)
 
     // recording feedback: when each buffer started recording (ms)
     std::array<uint32_t, NUM_SHAPES> seenStarts {};

@@ -21,6 +21,9 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    /** Host bypass = silence: JUCE's default leaves the input in the buffer, which would pass it through (guide §6). */
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override { b.clear(); m.clear(); }
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -42,7 +45,8 @@ public:
 
     // ---- Rec WAV (top bar) ----
     bool startRecording (juce::File& fileOut, juce::String& error);
-    void stopRecording();
+    /** Stops Rec WAV; returns the frames written. With none (the engine was suspended) the empty file is deleted. */
+    juce::int64 stopRecording();
     bool isRecording() const { return recording.load(); }
     double recordingSeconds() const;
     juce::File recordDir;                    // empty = Music/Shell (tests use another)
@@ -90,6 +94,7 @@ private:
     juce::SpinLock writerLock;
     std::atomic<bool> recording { false };
     std::atomic<juce::int64> recordedSamples { 0 };
+    juce::File recordFile;                         // the file Rec WAV writes (message thread)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ShellProcessor)
 };

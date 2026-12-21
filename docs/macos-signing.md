@@ -69,6 +69,20 @@ The CI builds the three platforms and creates a GitHub *Release* with
 `Shell-v0.1.0-Linux.zip`, `Shell-v0.1.0-Windows.zip` and `Shell-v0.1.0-macOS.zip`.
 (Sessions cannot push tags: the owner does it, see CLAUDE.md.)
 
+While the macOS packages are unsigned, add this to the Release notes (check that it names Shell):
+
+```
+macOS: these builds are not signed or notarized yet. macOS says Shell "cannot be opened" or "is damaged", and
+a DAW may not load the plugins. On macOS 15 (Sequoia) and later, right-click > Open is no longer enough: open
+Shell once, then allow it with "Open Anyway" in System Settings > Privacy & Security, or remove the quarantine
+in Terminal (then rescan the plugins in your DAW):
+
+xattr -dr com.apple.quarantine /Applications/Shell.app
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Shell.vst3
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Shell.component
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/LV2/Shell.lv2
+```
+
 ## Windows
 
 The Windows binaries are not signed: SmartScreen warns the first time ("More info" →

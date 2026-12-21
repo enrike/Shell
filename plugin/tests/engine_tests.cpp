@@ -178,6 +178,13 @@ void testHelpers()
     check (near (x, 1.0, 1e-6), "path holds its last point until the loop ends");
     ShellEngine::pathAt (path, 1.75, x, y);
     check (near (x, 0.25, 1e-6), "path loops");
+    // a time just below the last point, which rounds up to it as a float (read past the path before the fix)
+    PathData three = path;
+    three.t = { 0.0f, 0.5f, 1.0f };
+    three.x = { 0.0f, 0.5f, 1.0f };
+    three.y = { 0.0f, 0.0f, 0.0f };
+    ShellEngine::pathAt (three, 1.0 - 1.0e-12, x, y);
+    check (near (x, 1.0, 1e-6), "path: a time that rounds up to the last point stays inside the path");
 }
 
 void testStoppedSilent()
@@ -224,6 +231,19 @@ void testDryUnityAndGain()
     check (near (v.L[(size_t) v.frames (0.25)], 0.125, 1e-3), "master volume in dB");
     float pl = v.e->status.peakL.exchange (0);
     check (near (pl, 0.125, 0.01), "output peak meter");
+
+    // the master volume settles exactly on its target (no glide left once it stops moving)
+    const size_t tail = v.L.size() - (size_t) v.frames (0.05);
+    check (v.peak (tail, v.L.size()) - v.minAbs (tail, v.L.size()) < 1.0e-7f, "master volume: settled, constant");
+
+    // a mono output (Params::monoOut): the downmix on the left, metered as heard (guide §6)
+    Rig mo;
+    mo.p.monoOut = true;
+    mo.shape (0, 0.5f, 1.0f, makeBuffer (mo.frames (0.5), SR, [] (int) { return 0.5f; }), 1.0f);   // x at the right
+    mo.run (mo.frames (0.3));
+    const size_t at = (size_t) mo.frames (0.25);
+    check (near (mo.L[at], 0.125, 1e-3) && near (mo.R[at], 0.125, 1e-3), "mono output: the downmix (right-only shape at half level)");
+    check (near (mo.e->status.peakL.exchange (0), 0.125, 0.01) && near (mo.e->status.peakR.exchange (0), 0.125, 0.01), "mono output: metered as heard");
 }
 
 /** Mean step between consecutive output samples of a ramp buffer (= rate x slope x 0.5). */

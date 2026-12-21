@@ -121,12 +121,15 @@ void ShellEngine::pathAt (const PathData& path, double t, float& x, float& y) no
     if (t < 0) t += path.duration;
     const auto& T = path.t;
     const size_t n = T.size();
-    if (n == 1 || t <= T[0]) { x = path.x[0]; y = path.y[0]; return; }
-    if (t >= T[n - 1]) { x = path.x[n - 1]; y = path.y[n - 1]; return; }
-    const size_t i = (size_t) (std::upper_bound (T.begin(), T.end(), (float) t) - T.begin());   // T[i-1] <= t < T[i]
+    // every comparison on the same float: a double just below the last time can round up to it, and then
+    // upper_bound would return the end (a read past the path, found by AddressSanitizer)
+    const float tf = (float) t;
+    if (n == 1 || tf <= T[0]) { x = path.x[0]; y = path.y[0]; return; }
+    if (tf >= T[n - 1]) { x = path.x[n - 1]; y = path.y[n - 1]; return; }
+    const size_t i = (size_t) (std::upper_bound (T.begin(), T.end(), tf) - T.begin());   // T[i-1] <= tf < T[i], 1 <= i <= n-1
     const size_t a = i - 1;
     const float span = T[i] - T[a];
-    const float f = span > 0 ? (float) ((t - T[a]) / span) : 0.0f;
+    const float f = span > 0 ? (tf - T[a]) / span : 0.0f;
     x = path.x[a] + (path.x[i] - path.x[a]) * f;
     y = path.y[a] + (path.y[i] - path.y[a]) * f;
 }
@@ -741,13 +744,17 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
             l += vl;
             r += vr;
         }
-        mGain += (mT - mGain) * kMaster;
+        // the master volume glides only while it moves; once settled it stays exactly on its target
+        if (std::abs (mT - mGain) > 1.0e-6f) mGain += (mT - mGain) * kMaster;
+        else mGain = mT;
         l *= 0.5f * mGain;
         r *= 0.5f * mGain;
-        outL[i] = l;
-        outR[i] = r;
-        pkL = std::max (pkL, std::abs (l));
-        pkR = std::max (pkR, std::abs (r));
+        // a mono output carries the downmix, metered as heard (the sampler keeps Shell's stereo output)
+        const float oL = p.monoOut ? 0.5f * (l + r) : l, oR = p.monoOut ? oL : r;
+        outL[i] = oL;
+        outR[i] = oR;
+        pkL = std::max (pkL, std::abs (oL));
+        pkR = std::max (pkR, std::abs (oR));
 
         // ---- the sampler's source
         const float a0 = in0 != nullptr && p.numInputs > 0 ? in0[i] : 0.0f;

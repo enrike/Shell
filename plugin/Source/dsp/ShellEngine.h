@@ -144,6 +144,7 @@ struct Params
     RecSource source = RecSource::Input12;
     float thresholdDb = kRecThresholdOff;
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
+    bool monoOut = false;              // a mono output: outL gets the downmix (also metered); outR is scratch
 };
 
 enum class SamplerState { Idle = 0, WaitingInput = 1, WaitingBeat = 2, Recording = 3 };

@@ -120,24 +120,21 @@ void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 
     const float* inL = numIn > 0 ? inScratch.getReadPointer (0) : nullptr;
     const float* inR = numIn > 1 ? inScratch.getReadPointer (1) : inL;
+    // the output channels come from the output bus, not the buffer (it has max (in, out) channels): with a mono
+    // output and a stereo input the host hears channel 0, which gets the mono downmix (guide §6)
+    const int numOut = jlimit (1, 2, std::min (buffer.getNumChannels(), getTotalNumOutputChannels()));
+    p.monoOut = numOut == 1;
     float* L = buffer.getWritePointer (0);
-    float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
-    if (R != nullptr) engine.process (inL, inR, L, R, n, p);
-    else
-    {
-        float* sL = outScratch.getWritePointer (0);
-        float* sR = outScratch.getWritePointer (1);
-        engine.process (inL, inR, sL, sR, n, p);
-        for (int i = 0; i < n; ++i) L[i] = 0.5f * (sL[i] + sR[i]);
-    }
-    for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, n);
+    float* R = numOut > 1 ? buffer.getWritePointer (1) : outScratch.getWritePointer (1);
+    engine.process (inL, inR, L, R, n, p);
+    for (int ch = numOut; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, n);
 
     if (recording.load (std::memory_order_relaxed))
     {
         const SpinLock::ScopedTryLockType lock (writerLock);
         if (lock.isLocked() && threadedWriter != nullptr)
         {
-            const float* chans[2] = { L, R != nullptr ? R : L };
+            const float* chans[2] = { L, numOut > 1 ? R : L };   // a mono output goes to both channels
             if (threadedWriter->write (chans, n)) recordedSamples.fetch_add (n, std::memory_order_relaxed);
         }
     }
@@ -164,11 +161,12 @@ bool ShellProcessor::startRecording (File& fileOut, String& error)
         threadedWriter = std::move (tw);
     }
     recordedSamples = 0;
+    recordFile = fileOut;
     recording = true;
     return true;
 }
 
-void ShellProcessor::stopRecording()
+int64 ShellProcessor::stopRecording()
 {
     recording = false;
     std::unique_ptr<AudioFormatWriter::ThreadedWriter> old;
@@ -176,7 +174,12 @@ void ShellProcessor::stopRecording()
         const SpinLock::ScopedLockType lock (writerLock);
         old = std::move (threadedWriter);
     }
+    if (old == nullptr) return 0;
     old.reset();   // flushes and closes the file
+    const int64 frames = recordedSamples.load();
+    // nothing written (the engine was suspended): no empty file left behind (a WAV header alone is ~100 bytes)
+    if (frames == 0) recordFile.deleteFile();
+    return frames;
 }
 
 double ShellProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }

@@ -80,6 +80,8 @@ records that track's sound; what you hear from it is the loops, never the input 
   says it "cannot be opened" or "is damaged", and a DAW may fail to load the plugins: remove the download
   quarantine once, in Terminal, then rescan the plugins:
   `xattr -dr com.apple.quarantine /Applications/Shell.app ~/Library/Audio/Plug-Ins/VST3/Shell.vst3 ~/Library/Audio/Plug-Ins/Components/Shell.component ~/Library/Audio/Plug-Ins/LV2/Shell.lv2`
+  (on macOS 15 Sequoia and later, right-click > Open no longer opens an unsigned app: use the command above, or
+  *Open Anyway* in *System Settings → Privacy & Security* after the first try).
 
 In the Standalone, choose the audio input in *Options > Audio/MIDI Settings* to sample it.
 
@@ -102,12 +104,15 @@ On Linux, install first:
 sudo apt install libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxrender-dev libxi-dev libfreetype-dev libfontconfig1-dev lv2-dev
 ```
 
-Tests (engine at 44.1 / 48 / 96 kHz, processor + editor, sampler, sessions, plugin state, editor snapshots, and the
-built VST3 / LV2 loaded by a test host):
+Tests (engine at 44.1 / 48 / 96 kHz, processor + editor, sampler, sessions, plugin state, editor snapshots,
+robustness — host bypass, a mono output, Rec WAV, a damaged file header, loading cancelled — and the built VST3 /
+LV2 loaded by a test host):
 
 ```bash
 ctest --test-dir build -C Release
 scripts/run-gui-tests.sh ctest --test-dir build   # on a headless Linux box (needs xvfb and openbox)
+scripts/asan-build.sh                             # the tests with AddressSanitizer + UndefinedBehaviorSanitizer
+scripts/tsan-build.sh . build-tsan shell_plugin_tests   # the plugin test with ThreadSanitizer
 ```
 
 ## Building on GitHub (Windows / macOS / Linux)
@@ -126,8 +131,9 @@ git tag v0.1.0 origin/main
 git push origin v0.1.0
 ```
 
-The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <file>` (or right-click > Open)
-the first time (see Install).
+The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <file>` the first time (see
+Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later: there the app is allowed with
+*Open Anyway* in *System Settings → Privacy & Security*.
 
 ## Code structure
 
