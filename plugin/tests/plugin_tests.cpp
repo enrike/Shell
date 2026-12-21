@@ -319,6 +319,30 @@ struct Runner : private Timer
                 check (std::abs (at.x - 0.5f) < 0.03f, "movement path: replayed in real time (x " + String (at.x, 3) + ")");
                 editor->keyPressed (KeyPress (KeyPress::escapeKey));
                 check (! m.shapes[5].moving() && std::abs (m.positionOf (5).x - at.x) < 0.05f, "Esc stops it where it is");
+                // M + drag records a movement; Alt + drag does not (Linux window managers take it)
+                {
+                    const auto anyMoving = [&m] { for (auto& sh : m.shapes) if (sh.moving()) return true; return false; };
+                    const auto recordDrag = [&field, &m] (int shape, ModifierKeys mods)
+                    {
+                        const auto a = field.toPx (m.positionOf (shape));
+                        field.mouseDown (mouseAt (field, a, mods));
+                        Thread::sleep (20);
+                        field.mouseDrag (dragAt (field, a, a + Point<float> (25, 0), mods));
+                        Thread::sleep (20);
+                        field.mouseDrag (dragAt (field, a, a + Point<float> (50, 0), mods));
+                        field.mouseUp (dragAt (field, a, a + Point<float> (50, 0), mods));
+                    };
+                    m.stopAllPaths();
+                    field.recordKeyDown = [] { return false; };
+                    recordDrag (4, ModifierKeys::altModifier);
+                    check (! anyMoving(), "Alt + drag no longer records a movement");
+                    field.recordKeyDown = [] { return true; };
+                    recordDrag (4, {});
+                    field.recordKeyDown = recordMovementKeyDown;
+                    check (anyMoving(), "M + drag records the movement");
+                    m.stopAllPaths();
+                    check (editor->keyPressed (KeyPress ('m', ModifierKeys(), 'm')), "the editor keeps M from the host");
+                }
                 // the quad editor
                 auto& q = editor->getInspector().content.quad;
                 m.selectOnly (1);
@@ -330,6 +354,27 @@ struct Runner : private Timer
                 const auto v = ShellEngine::quadValues (m.shapes[1].quad.data());
                 check (std::abs (v[4] - 30.0f / q.scale()) < 1.0f && std::abs (v[5] - 20.0f / q.scale()) < 1.0f,
                        "quad editor: drag vertex 3 in (3H " + String (v[4], 1) + ", 3V " + String (v[5], 1) + ")");
+                {
+                    const auto recordVertex = [&q, v3] (ModifierKeys mods)
+                    {
+                        q.mouseDown (mouseAt (q, v3, mods));
+                        Thread::sleep (20);
+                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-15, -10), mods));
+                        Thread::sleep (20);
+                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20), mods));
+                        q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20), mods));
+                    };
+                    m.resetQuad (1);
+                    q.recordKeyDown = [] { return false; };
+                    recordVertex (ModifierKeys::altModifier);
+                    check (! m.shapes[1].vertexMoving(), "quad editor: Alt + drag no longer records");
+                    m.resetQuad (1);
+                    q.recordKeyDown = [] { return true; };
+                    recordVertex ({});
+                    q.recordKeyDown = recordMovementKeyDown;
+                    check (m.shapes[1].vertexPaths[2].valid(), "quad editor: M + drag records vertex 3");
+                    m.resetQuad (1);
+                }
                 {
                     PathData vp;
                     vp.t = { 0.0f, 1.0f };
@@ -573,7 +618,7 @@ struct Runner : private Timer
                 {
                     for (int i = 0; i < buf.getNumSamples(); ++i) { buf.setSample (0, i, 0.3f); buf.setSample (1, i, -0.3f); }
                     proc->processBlockBypassed (buf, midi);
-                    check (buf.getMagnitude (0, buf.getNumSamples()) == 0.0f, "Robustness: host bypass = silence");
+                    check (buf.getMagnitude (0, buf.getNumSamples()) <= 0.0f, "Robustness: host bypass = silence");
                 }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
@@ -669,7 +714,7 @@ struct Runner : private Timer
                     ch0 = std::max (ch0, buf.getMagnitude (0, 0, buf.getNumSamples()));
                     ch1 = std::max (ch1, buf.getMagnitude (1, 0, buf.getNumSamples()));
                 }
-                check (ch0 > 0.001f && ch1 == 0.0f, "Robustness: mono output: the downmix on channel 0 (" + String (ch0, 3) + "), the input not passed on channel 1");
+                check (ch0 > 0.001f && ch1 <= 0.0f, "Robustness: mono output: the downmix on channel 0 (" + String (ch0, 3) + "), the input not passed on channel 1");
                 ++step; return;
             }
             case 14:

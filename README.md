@@ -33,7 +33,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger. Turning a shape
   (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
-- **Movement.** Alt + drag a shape (or a vertex in the SHAPE card) records the movement, which then replays in a
+- **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
   loop, also with the window closed. Esc stops everything where it is.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
   `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
@@ -171,7 +171,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
   resizes every buffer.
 * **Movements** are recorded with their timing and replayed in real time on the audio thread (the original
   stored one point per Director frame), also with the window closed and when rendering offline.
-* **Keys**: Space plays / stops, R starts / stops sampling, Alt + drag records a movement, Shift + drag keeps one
+* **Keys**: Space plays / stops, R starts / stops sampling, M + drag records a movement, Shift + drag keeps one
   direction, Ctrl / Cmd + A selects all (it toggled the marks before), Esc stops the movements, G hides the
   guides, S the sequence bar, H the help; the mouse wheel sets the volume, Ctrl / Cmd + wheel the rotation.
 * Presets become sessions (`.json` files with the recorded buffers as WAV files next to them).

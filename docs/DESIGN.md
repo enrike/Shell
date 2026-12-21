@@ -126,14 +126,14 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      Pitch on / off, Sync to host on / off.
   The whole panel fits at the default 1280 × 960 without a scroll bar (913 of 916 px; a plugin test checks it).
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
-  group); **Shift + drag** = keep to the main direction (horizontal or vertical); **Alt + drag** = record the
-  movement (also on a vertex in the quad editor); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
+  group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
+  movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu (mute, reverse, import sound, copy sound to → shape n, lock,
   effect → mode, snap to pitch 0, stop movement, stop vertex paths, reset
   shape, random shape — stop all shapes, random places); drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  G guides · S sequence bar · H / ? help · Esc closes the help, otherwise stops all movement paths · 1–8 select shape n.
-  (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by Alt + drag,
+  M (held) + drag record · G guides · S sequence bar · H / ? help · Esc closes the help, otherwise stops all movement paths · 1–8 select shape n.
+  (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
   Shift + drag and the context menu.)
 
 ## 6. Host parameters (APVTS, automatable)

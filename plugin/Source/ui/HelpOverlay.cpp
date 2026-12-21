@@ -25,7 +25,7 @@ THE SEQUENCE BAR (top of the field, as the original)
 SHAPES
 - Click selects a shape and shows it in the SHAPE card; Shift / Ctrl / Cmd + click adds or removes; drag on empty space to box-select. Ctrl / Cmd + A selects all. Keys 1 to 8 show and select shape 1 to 8.
 - Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size; Ctrl / Cmd + mouse wheel: its rotation (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
-- Alt + drag records the movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
+- Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
 - Double-click a shape: back to the square (no effects).
 - Right-click a shape: mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places.
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
@@ -37,7 +37,7 @@ THE SHAPE CARD
   Flanger + Tremolo: 1H tremolo rate, 1V tremolo depth, 2H flanger delay, 2V feedback, 3H flanger depth, 3V flanger speed, 4H flanger level (4V does nothing, as in the original).
   Filter + Delay: 1H low-pass, 1V resonance, 2H high-pass, 2V filter LFO depth, 3H filter LFO speed, 3V delay time (1/16 to 1 beat), 4H delay level, 4V ping-pong feedback.
   Granular / Stutter: 1H stutter length (beats), 1V stutter amount, 2H grain size, 2V grain density, 3H grain position spread, 3V grain pitch spread, 4H grain level, 4V reversed grains.
-  An untouched square is dry in every mode. Alt + drag records the vertex (or the four) and replays it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
+  An untouched square is dry in every mode. Hold M and drag to record the vertex (or the four) and replay it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
 - Mute, Reverse, Lock, Reset (the square), Random (a random shape). Volume: the shape's volume, also its size on the field (double-click: the default). Rotation: the shape turned, -180 to +180 degrees; the speed of its effect's movement (LFOs, grains), x0.25 to x4 (double-click: 0; also Ctrl / Cmd + mouse wheel).
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
 - Import sound: a file into this shape's buffer (into every selected shape if it is one of them). Files keep their own length.
@@ -62,7 +62,7 @@ R ..................... Sampling on / off
 Arrows (+Shift) ....... Move the selected shapes
 Ctrl / Cmd + A ........ Select all shapes
 Shift + drag .......... Move only across or only up / down
-Alt + drag ............ Record the movement (shape or vertex)
+M + drag .............. Record the movement (shape or vertex)
 Double-click .......... Back to the square
 Right click ........... Shape menu / slot on-off / vertex menu
 Mouse wheel ........... Volume (size) of the shape under it

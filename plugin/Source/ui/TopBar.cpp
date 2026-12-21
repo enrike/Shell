@@ -236,7 +236,7 @@ void TopBar::paint (Graphics& g)
     {
         g.setColour (muted);
         g.setFont (sans (11.0f));
-        g.drawText (u8 ("Space Play \xc2\xb7 R Sample \xc2\xb7 Drag Move \xc2\xb7 Alt+drag Record path \xc2\xb7 Right click Menu \xc2\xb7 H Help"),
+        g.drawText (u8 ("Space Play \xc2\xb7 R Sample \xc2\xb7 Drag Move \xc2\xb7 M+drag Record path \xc2\xb7 Right click Menu \xc2\xb7 H Help"),
                     hintsArea, Justification::centredLeft, true);
     }
 }

@@ -16,7 +16,7 @@ docs/DESIGN.md.
     audio thread.
   - `Model`: shapes, selection, sequence, buffers (import, copy, peaks), sessions (buffers written as WAV next to
     the session), plugin state (memory-only buffers written to `Music/Shell/state/<instance>/`).
-  - UI: field (shapes, sequence bar centred at the top, guides, selection, paths with Alt + drag, menus), panel
+  - UI: field (shapes, sequence bar centred at the top, guides, selection, paths with M + drag, menus), panel
     (SHAPE with the quad editor and region, SAMPLING, SETTINGS & SESSIONS), top bar, help.
   - Tests: engine (70 checks at 44.1 / 48 / 96 kHz), plugin (processor + editor, keys, mouse, sampler, sessions,
     state, Rec WAV, drop; writes `editor.png` / `editor@2x.png` / `editor_dark.png` when given a folder), host
@@ -75,6 +75,11 @@ docs/DESIGN.md.
   TSan (plugin test) clean; ctest 5/5 with g++ and g++-11. Note: `scripts/tsan-build.sh` (guide template) runs
   `<build>/<target>`, which misses a `juce_add_gui_app` test (it lives in `<target>_artefacts/RelWithDebInfo/`):
   run it by hand as in README, and tell the guide.
+
+- 2026-12-21, owner: **M + drag** (hold M) records a movement instead of Alt + drag (Linux window managers take
+  Alt + drag). Alt does nothing now; the editor consumes M so hosts do not get it. Help, tooltips, top bar hint,
+  README, DESIGN, DECISIONS updated. `FieldComponent` / `QuadEditor::recordKeyDown` (default
+  `recordMovementKeyDown()` in `HeldKeys.h`, the X server's key state on Linux) lets the tests hold M.
 
 ## Next
 

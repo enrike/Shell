@@ -160,6 +160,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
         case 's': toggleSequence(); return true;
+        case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
         case 'r': model.toggleSampling(); return true;
         default: break;
     }

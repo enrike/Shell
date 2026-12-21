@@ -36,7 +36,10 @@ Decisions taken with the owner while building Shell. Shared ones go to
   vertex's travel) as part of fixing the bugs (§6.11, answer 16).
 - **(9) Output**: stereo (stereo buffers, stereo output).
 - **(10) Look**: the original's polygons with the "tail" and its eight colours, drawn larger.
-- **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §5: Space = Play / Stop, R = sampling, Alt + drag records a movement).
+- **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §5: Space = Play / Stop, R = sampling, M + drag records a movement).
+  2026-12-21, owner: **M + drag** (hold M) instead of Alt + drag, because on Linux the window managers take Alt +
+  drag to move the window. Alt does nothing in Shell now; the editor keeps M from the host (M mutes a track in many
+  DAWs).
 - **(12)** Constrain a drag with **Shift**; copy a sound with the **context menu**.
 - **(13) Context menus**: kept; the vertex menu's **Start** resumes a stopped path.
 - **(14)** Buffers loop all the time, also while they are recorded.

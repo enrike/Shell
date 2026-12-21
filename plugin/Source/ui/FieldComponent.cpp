@@ -572,7 +572,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
             if (model.shapes[(size_t) i].moving()) model.stopMovement (i);   // grabbing a moving shape stops it
             dragFrom.push_back ({ i, model.positionOf (i) });
         }
-        recordingPath = mods.isAltDown();
+        recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
         if (recordingPath)
         {
             pathStart = Time::getMillisecondCounterHiRes();

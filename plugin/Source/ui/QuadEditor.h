@@ -1,6 +1,6 @@
 // Shell — the quad editor of the SHAPE card (the original's 200 x 200 edit area, docs/ORIGINAL.md §2.4): the shown
 // shape's quad in large, the vertex numbers, the tail. Drag a vertex (near it) to move it, drag inside to move the
-// four (it stops when a vertex would leave the square), Alt + drag records the movement, double-click = the square,
+// four (it stops when a vertex would leave the square), M + drag records the movement, double-click = the square,
 // right-click a vertex = Reset / Stop. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -15,10 +15,12 @@ namespace shell
 class QuadEditor : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
+    std::function<bool()> recordKeyDown = recordMovementKeyDown;   // M held: a drag records the movement (tests replace it)
+
     explicit QuadEditor (Model& m) : model (m)
     {
         setTooltip ("Drag a vertex (or inside, to move the four): pulled in from its corner, each vertex sets an effect. "
-                    "Alt + drag records the movement. Double-click: the square. Right-click a vertex: reset / stop");
+                    "Hold M and drag to record the movement. Double-click: the square. Right-click a vertex: reset / stop");
         startTimerHz (15);
     }
 
@@ -118,7 +120,7 @@ public:
         else model.stopVertexPaths (i);
         from = model.shapes[(size_t) i].quad;
         start = e.position;
-        recording = e.mods.isAltDown();
+        recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
         if (recording)
         {
             recStart = juce::Time::getMillisecondCounterHiRes();
