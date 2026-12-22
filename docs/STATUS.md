@@ -86,6 +86,12 @@ docs/DESIGN.md.
   `ShellEngine::stereoFor (hue, S, alpha)` -> `ShapeTable::stereo` (-1..1 × π), the right channel's flanger,
   tremolo and filter LFOs at that phase, grains balanced in ±|stereo| in Granular. Shown in the shape's tooltip;
   help, swatch tooltip, README, DESIGN, DECISIONS updated; engine and plugin tests.
+- 2026-12-22, owner: the guide's three new item rules (ixi-juce-guide §3, branch `object-menu`, from SpinDrum):
+  the shape menu opens at mouse up ("N shapes" header for a selection; a shape outside the selection is selected
+  first; effect ▸ moved up with the sound items); right-button drag copies a shape's sound (buffer, region,
+  reverse) to another shape or to the selection (`FieldComponent` `Drag::Sound`, `Model::soundTargets`,
+  `copySound (from, set)`; Esc cancels); audio files dropped on a shape go into it or its selection, ringed with a
+  "Drop here" label (`ShellEditor::fileDragMove` / `dropTargetsAt`). SpinDrum told that Shell records with M + drag.
 - 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
   buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
   file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique

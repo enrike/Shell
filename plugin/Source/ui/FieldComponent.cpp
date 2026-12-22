@@ -183,7 +183,8 @@ bool FieldComponent::needsFrame()
 void FieldComponent::updateCursor()
 {
     if (drag == Drag::None) startTimerHz (15);
-    if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
+    if (drag == Drag::Sound && soundMoved) setMouseCursor (MouseCursor::CopyingCursor);
+    else if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (lastMouse.x >= 0 && (slotAt (lastMouse) >= 0 || (barVisible() && bpmArea().contains (lastMouse)))) setMouseCursor (MouseCursor::UpDownResizeCursor);
     else if (lastMouse.x >= 0 && barVisible() && sampleLabelArea().contains (lastMouse)) setMouseCursor (MouseCursor::PointingHandCursor);
@@ -455,6 +456,36 @@ void FieldComponent::paint (Graphics& g)
         g.setColour (blue);
         g.fillPath (dashed);
     }
+    // a sound dragged with the right button: a dotted blue line from the shape to the pointer, the targets ringed
+    if (drag == Drag::Sound && soundMoved && soundFrom >= 0)
+    {
+        paintRings (g, soundTo);
+        const auto c = toPx (model.positionOf (soundFrom));
+        const auto d = lastMouse - c;
+        const float len = d.getDistanceFromOrigin(), half = shapePx (soundFrom) * 0.5f;
+        if (len > half)
+        {
+            Path line, dashed;
+            line.startNewSubPath (c + d * (half / len));
+            line.lineTo (lastMouse);
+            const float dashes[] = { 2.0f, 3.0f };
+            PathStrokeType (1.5f).createDashedStroke (dashed, line, dashes, 2);
+            g.setColour (Colour (0xff2563eb));
+            g.fillPath (dashed);
+        }
+    }
+    // audio files dragged over a shape (the editor sets them): who gets them, and a label at the top
+    if (! dropTo.empty())
+    {
+        paintRings (g, dropTo);
+        g.setFont (sans (13.0f));
+        const int w = (int) GlyphArrangement::getStringWidth (g.getCurrentFont(), dropLabel) + 24;
+        const auto r = Rectangle<int> (0, 0, w, 26).withCentre ({ getWidth() / 2, (barVisible() ? (int) (SLOT_BOTTOM * unitPx()) : 0) + 24 });
+        g.setColour (Colour (0xe60f172a));
+        g.fillRoundedRectangle (r.toFloat(), 4.0f);
+        g.setColour (Colours::white);
+        g.drawText (dropLabel, r, Justification::centred);
+    }
     if (recordingPath)
     {
         g.setColour (Colour (0xffff0000));
@@ -495,9 +526,41 @@ void FieldComponent::endDrag()
     drag = Drag::None;
     box = {};
     dragFrom.clear();
+    soundFrom = -1;
+    soundMoved = false;
+    soundTo.clear();
     grabbedIndex = -1;
     dragSlot = -1;
     updateCursor();
+    repaint();
+}
+
+void FieldComponent::paintRings (Graphics& g, const std::set<int>& targets)
+{
+    for (int i : targets)
+    {
+        const auto c = toPx (model.positionOf (i));
+        const float rad = shapePx (i) * 0.5f * 1.42f + 4.0f;   // round the whole square the shape is drawn in
+        const auto r = Rectangle<float> (2 * rad, 2 * rad).withCentre (c);
+        g.setColour (Colour (0xff2563eb).withAlpha (0.12f));
+        g.fillEllipse (r);
+        g.setColour (Colour (0xff2563eb));
+        g.drawEllipse (r, 2.0f);
+    }
+}
+
+bool FieldComponent::cancelSoundDrag()
+{
+    if (drag != Drag::Sound) return false;
+    endDrag();
+    return true;
+}
+
+void FieldComponent::showDropTargets (std::set<int> targets, const String& label)
+{
+    if (targets == dropTo && label == dropLabel) return;
+    dropTo = std::move (targets);
+    dropLabel = label;
     repaint();
 }
 
@@ -551,7 +614,17 @@ void FieldComponent::mouseDown (const MouseEvent& e)
     const int index = shapeAt (pos);
     if (mods.isPopupMenu())
     {
-        if (index >= 0) { model.show (index); showShapeMenu (index); }
+        // right button (Ctrl + click on a Mac): a click opens the menu at mouse up, a drag copies the sound onto
+        // another shape (guide §3); the press selects nothing (the selection may be the target)
+        if (index >= 0)
+        {
+            drag = Drag::Sound;
+            soundFrom = index;
+            soundMoved = false;
+            soundTo.clear();
+            dragStart = pos;
+            startTimerHz (60);
+        }
         return;
     }
 
@@ -606,6 +679,15 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     lastMouse = e.position;
     if (! e.mods.isAnyMouseButtonDown()) { endDrag(); return; }
     const float u = unitPx();
+    if (drag == Drag::Sound)
+    {
+        if (! soundMoved && e.position.getDistanceFrom (dragStart) < 4.0f) return;
+        soundMoved = true;
+        soundTo = model.soundTargets (soundFrom, slotAt (e.position) >= 0 ? -1 : shapeAt (e.position));
+        updateCursor();
+        repaint();
+        return;
+    }
     if (drag == Drag::Slot)
     {
         slotDragY = jlimit (SLOT_TOP, SLOT_BOTTOM, yForBeats (model.beats[(size_t) dragSlot]) + (e.position.y - dragStart.y) / u);
@@ -658,8 +740,25 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     }
 }
 
-void FieldComponent::mouseUp (const MouseEvent&)
+void FieldComponent::mouseUp (const MouseEvent& e)
 {
+    if (drag == Drag::Sound)
+    {
+        const int from = soundFrom;
+        const bool click = ! soundMoved;
+        const auto to = model.soundTargets (from, slotAt (e.position) >= 0 ? -1 : shapeAt (e.position));
+        endDrag();
+        if (click)
+        {
+            // the menu acts on the selection if the shape is in it; otherwise it selects that shape alone first
+            if (model.selected.count (from) == 0) model.selectOnly (from);
+            else model.show (from);
+            showShapeMenu (from);
+        }
+        else if (! to.empty())
+            model.copySound (from, to);
+        return;
+    }
     if (drag == Drag::Slot && dragSlot >= 0) model.setBeats (dragSlot, beatsForY (slotDragY));
     // a click (no drag) on a shape of a group selects only it
     const int index = grabbedIndex;
@@ -692,7 +791,9 @@ void FieldComponent::showShapeMenu (int index)
 {
     const auto& s = model.shapes[(size_t) index];
     PopupMenu m, copy, fx;
-    m.addSectionHeader (String ("Shape ") + String (index + 1) + " (" + SHAPE_COLOUR_NAMES[index] + ")");
+    const auto targetsNow = model.targetsFor (index);
+    m.addSectionHeader (targetsNow.size() > 1 ? String ((int) targetsNow.size()) + " shapes"
+                                              : String ("Shape ") + String (index + 1) + " (" + SHAPE_COLOUR_NAMES[index] + ")");
     m.addItem (1, s.mute ? "unmute" : "mute");
     m.addItem (2, "reverse sound", true, s.reverse);
     m.addItem (3, String::fromUTF8 ("import sound\xe2\x80\xa6"));
@@ -700,9 +801,9 @@ void FieldComponent::showShapeMenu (int index)
         if (k != index) copy.addItem (100 + k, String ("shape ") + String (k + 1) + " (" + SHAPE_COLOUR_NAMES[k] + ")", model.bufferSeconds (index) > 0);
     m.addSubMenu ("copy sound to", copy, model.bufferSeconds (index) > 0);
     m.addItem (4, "lock sound (no sampling)", true, s.lock);
-    m.addSeparator();
     for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
     m.addSubMenu ("effect", fx);
+    m.addSeparator();
     m.addItem (5, "snap to pitch 0");
     m.addItem (6, "stop movement", s.moving());
     m.addItem (7, "stop vertex paths", s.vertexMoving());

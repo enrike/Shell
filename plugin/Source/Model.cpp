@@ -793,20 +793,50 @@ void Model::importInto (std::set<int> targets, const File& file)
     });
 }
 
-void Model::copySound (int from, int to)
+static String shapeLabel (int i) { return "shape " + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[jlimit (0, NUM_SHAPES - 1, i)] + ")"; }
+
+void Model::copySound (int from, std::set<int> to)
 {
+    if (from < 0 || from >= NUM_SHAPES) return;
+    to.erase (from);
+    for (auto it = to.begin(); it != to.end();) it = (*it < 0 || *it >= NUM_SHAPES) ? to.erase (it) : std::next (it);
+    if (to.empty()) return;
     const auto* src = pool.bufferOf (from);
-    if (from == to || to < 0 || to >= NUM_SHAPES) return;
     if (src == nullptr || src->len.load() <= 0) { notifyToast ("Nothing to copy: that shape's buffer is empty."); return; }
     const int len = src->len.load();
-    auto b = std::make_unique<BufferData> (len, src->sr);
-    std::copy (src->L.begin(), src->L.begin() + len, b->L.begin());
-    std::copy (src->R.begin(), src->R.begin() + len, b->R.begin());
-    b->len = len;
     const File f = bufferHasFile (from) ? info[(size_t) from].file : File();
-    publishBuffer (to, std::move (b), info[(size_t) from].name.isNotEmpty() ? info[(size_t) from].name : String ("copy"), f);
+    const String name = info[(size_t) from].name.isNotEmpty() ? info[(size_t) from].name : String ("copy");
+    const auto& s = shapes[(size_t) from];
+    for (int k : to)
+    {
+        try
+        {
+            auto b = std::make_unique<BufferData> (len, src->sr);
+            std::copy (src->L.begin(), src->L.begin() + len, b->L.begin());
+            std::copy (src->R.begin(), src->R.begin() + len, b->R.begin());
+            b->len = len;
+            publishBuffer (k, std::move (b), name, f);
+        }
+        catch (const std::bad_alloc&) { notifyToast ("Not enough memory to copy the sound."); break; }
+        auto& t = shapes[(size_t) k];
+        t.regionStart = s.regionStart;
+        t.regionEnd = s.regionEnd;
+        t.reverse = s.reverse;
+        pushShape (k);
+    }
+    notifyShapes();
     notifyBuffers();
-    notifyToast (String ("Copied the sound of shape ") + SHAPE_COLOUR_NAMES[from] + " to shape " + SHAPE_COLOUR_NAMES[to] + ".");
+    notifyToast ("Sound of " + shapeLabel (from) + " copied to "
+                 + (to.size() == 1 ? shapeLabel (*to.begin()) : String ((int) to.size()) + " shapes") + ".");
+}
+
+std::set<int> Model::soundTargets (int from, int over) const
+{
+    if (over < 0 || over >= NUM_SHAPES || over == from) return {};
+    if (selected.count (over) == 0) return { over };
+    auto t = selected;
+    t.erase (from);
+    return t;
 }
 
 void Model::clearAllBuffers()

@@ -27,9 +27,13 @@ public:
     bool keyStateChanged (bool isKeyDown) override;
 
     bool isInterestedInFileDrag (const juce::StringArray&) override;
-    void fileDragEnter (const juce::StringArray&, int, int) override { dragging = true; repaint(); }
-    void fileDragExit (const juce::StringArray&) override { dragging = false; repaint(); }
+    void fileDragEnter (const juce::StringArray& files, int x, int y) override { dragging = true; fileDragMove (files, x, y); repaint(); }
+    void fileDragMove (const juce::StringArray&, int, int) override;
+    void fileDragExit (const juce::StringArray&) override { dragging = false; field.showDropTargets ({}, {}); repaint(); }
     void filesDropped (const juce::StringArray&, int, int) override;
+    /** Audio files dropped at (x, y) (editor coordinates) on a shape: it gets the first one, or the whole selection
+        if it is selected (guide §3). Empty: not on a shape, or no audio file. */
+    std::set<int> dropTargetsAt (const juce::StringArray& files, int x, int y);
 
     // for the tests
     shell::FieldComponent& getField() { return field; }
@@ -37,7 +41,7 @@ public:
     shell::HelpOverlay& getHelp() { return help; }
     shell::TopBar& getTopBar() { return topBar; }
     ixi::Toast& getToast() { return toastView; }
-    void openFiles (const juce::Array<juce::File>& files);
+    void openFiles (const juce::Array<juce::File>& files, std::set<int> soundTargets = {});   // empty: the selected shapes
 
 private:
     void timerCallback() override;

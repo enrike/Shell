@@ -439,6 +439,74 @@ struct Runner : private Timer
                     }
                     m.selectOnly (1);
                 }
+                // the right button (guide §3): a drag copies the sound (buffer, region, reverse) onto another shape
+                {
+                    const auto right = ModifierKeys::rightButtonModifier;
+                    std::vector<std::pair<int, Point<float>>> before, places;
+                    for (int k = 0; k < NUM_SHAPES; ++k) before.push_back ({ k, m.positionOf (k) });
+                    const float px[NUM_SHAPES][2] = { { 0.1f, 0.15f }, { 0.3f, 0.15f }, { 0.5f, 0.15f }, { 0.2f, 0.5f }, { 0.5f, 0.5f }, { 0.8f, 0.5f }, { 0.8f, 0.2f }, { 0.8f, 0.85f } };
+                    for (int k = 0; k < NUM_SHAPES; ++k) places.push_back ({ k, { px[k][0], px[k][1] } });
+                    m.stopAllPaths();
+                    m.moveShapes (places);
+                    const auto centre = [&] (int k) { return field.toPx (m.positionOf (k)); };
+                    check (field.shapeAt (centre (3)) == 3 && field.shapeAt (centre (5)) == 5 && field.shapeAt (centre (7)) == 7, "sound drag: the shapes can be hit");
+                    m.setRegion (3, 0.1f, 0.6f);
+                    m.setReverse (3, true);
+                    m.setSelection ({ 5, 6 });
+                    const float vol5 = m.volumeOf (5);
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    check (m.selected == std::set<int> { 5, 6 }, "sound drag: the right-button press selects nothing");
+                    field.mouseDrag (dragAt (field, centre (3), centre (3) + Point<float> (2, 1), right));
+                    check (! field.soundDragging(), "sound drag: less than 4 px is still a click");
+                    field.mouseDrag (dragAt (field, centre (3), centre (5), right));
+                    check (field.soundDragging() && field.soundDragTargets() == std::set<int> { 5, 6 }, "sound drag: over a selected shape, the selection is the target");
+                    snapshot ("sound_drag.png");
+                    field.mouseDrag (dragAt (field, centre (3), centre (7), right));
+                    check (field.soundDragTargets() == std::set<int> { 7 }, "sound drag: over a shape that is not selected, it alone");
+                    field.mouseDrag (dragAt (field, centre (3), centre (5), right));
+                    field.mouseUp (dragAt (field, centre (3), centre (5), right));
+                    const auto& s3 = m.shapes[3];
+                    bool same = true;
+                    for (int k : { 5, 6 })
+                    {
+                        const auto& sk = m.shapes[(size_t) k];
+                        same = same && std::abs (m.bufferSeconds (k) - m.bufferSeconds (3)) < 1e-6 && m.info[(size_t) k].name == m.info[3].name
+                            && std::abs (sk.regionStart - s3.regionStart) < 1e-6f && std::abs (sk.regionEnd - s3.regionEnd) < 1e-6f && sk.reverse;
+                    }
+                    check (same && ! field.soundDragging() && m.selected == std::set<int> { 5, 6 } && std::abs (m.volumeOf (5) - vol5) < 1e-6f
+                               && std::abs (m.positionOf (5).x - 0.5f) > 0.1f,
+                           "sound drag onto the selection: each gets buffer, region and reverse; not place or volume");
+                    // Esc, the source itself, empty space: nothing
+                    const double len7 = m.bufferSeconds (7);
+                    const auto name7 = m.info[7].name;
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    field.mouseDrag (dragAt (field, centre (3), centre (7), right));
+                    check (editor->keyPressed (KeyPress (KeyPress::escapeKey)) && ! field.soundDragging(), "sound drag: Esc cancels it");
+                    field.mouseUp (dragAt (field, centre (3), centre (7), right));
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    field.mouseDrag (dragAt (field, centre (3), centre (3) + Point<float> (8, 8), right));
+                    field.mouseUp (dragAt (field, centre (3), centre (3) + Point<float> (8, 8), right));
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    field.mouseDrag (dragAt (field, centre (3), Point<float> (field.getWidth() * 0.5f, field.getHeight() * 0.95f), right));
+                    field.mouseUp (dragAt (field, centre (3), Point<float> (field.getWidth() * 0.5f, field.getHeight() * 0.95f), right));
+                    check (std::abs (m.bufferSeconds (7) - len7) < 1e-9 && m.info[7].name == name7 && m.shapes[3].reverse,
+                           "sound drag: cancelled, dropped on itself or on empty space, nothing is copied");
+                    // a right click (no drag): the menu, on the selection if the shape is in it, else that shape alone
+                    field.mouseDown (mouseAt (field, centre (7), right));
+                    field.mouseUp (mouseAt (field, centre (7), right));
+                    check (m.selected == std::set<int> { 7 } && m.shown == 7 && PopupMenu::dismissAllActiveMenus(), "right click on a shape outside the selection: selects it, opens its menu at mouse up");
+                    m.setSelection ({ 5, 6 });
+                    field.mouseDown (mouseAt (field, centre (5), right));
+                    field.mouseUp (mouseAt (field, centre (5), right));
+                    check (m.selected == std::set<int> { 5, 6 } && PopupMenu::dismissAllActiveMenus(), "right click on a selected shape: the selection stays (the menu says 2 shapes)");
+                    // the menu's copy sound to: the same sound (region and reverse too)
+                    m.setReverse (3, false);
+                    m.copySound (3, 7);
+                    check (! m.shapes[7].reverse && std::abs (m.shapes[7].regionStart - 0.1f) < 1e-6f, "copy sound to: region and reverse too");
+                    for (int k : { 3, 5, 6, 7 }) { m.setRegion (k, 0.0f, 1.0f); m.setReverse (k, false); }
+                    m.moveShapes (before);
+                    m.selectOnly (1);
+                }
                 {
                     PathData vp;
                     vp.t = { 0.0f, 1.0f };
@@ -711,6 +779,24 @@ struct Runner : private Timer
             {
                 if (! waitFor (m.bufferSeconds (2) > 0 && m.bufferSeconds (4) > 0, "dropped sound")) return;
                 check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && m.bufferSeconds (0) <= 0, "dropped wav: into the selected shapes only");
+                // audio files dropped on a shape (guide §3): it alone, or its selection; the selection does not change
+                {
+                    const StringArray one { data.getChildFile ("newset0_1.wav").getFullPathName() };
+                    const auto overShape = [&] (int k) { return editor->getLocalPoint (&field, field.toPx (m.positionOf (k)).toInt()); };
+                    check (field.shapeAt (field.toPx (m.positionOf (6))) == 6 && field.shapeAt (field.toPx (m.positionOf (2))) == 2, "file drop: the shapes can be hit");
+                    const auto p6 = overShape (6), p2 = overShape (2);
+                    editor->fileDragEnter (one, p2.x, p2.y);
+                    check (field.fileDropTargets() == std::set<int> { 2, 4 } && field.fileDropLabel() == "Drop here: the 2 selected shapes get this sound",
+                           "file drag over a selected shape: the selection ringed, the label says it");
+                    snapshot ("file_drop.png");
+                    editor->fileDragMove (one, p6.x, p6.y);
+                    check (field.fileDropTargets() == std::set<int> { 6 } && field.fileDropLabel().startsWith ("Drop here: shape 7 ("),
+                           "file drag over another shape: it alone (" + field.fileDropLabel() + ")");
+                    editor->fileDragMove ({ data.getFullPathName() + "/notes.json" }, p6.x, p6.y);
+                    check (field.fileDropTargets().empty(), "a .json session dragged over a shape: no ring");
+                    editor->filesDropped (one, p6.x, p6.y);
+                    check (field.fileDropTargets().empty() && m.selected == std::set<int> { 2, 4 }, "dropped: the rings go, the selection stays");
+                }
                 render (30, *proc);
                 (void) field.getTooltip();
                 field.repaint();
@@ -718,6 +804,9 @@ struct Runner : private Timer
             }
             case 12:
             {
+                if (! waitFor (m.bufferSeconds (6) > 0, "sound dropped on shape 7")) return;
+                check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && std::abs (m.bufferSeconds (4) - 5.0) < 0.01 && m.bufferSeconds (6) > 0
+                           && m.info[6].name == "newset0_1.wav", "file dropped on a shape that is not selected: it alone gets it");
                 render (4, *proc);
                 // ---- robustness: a mono output with a stereo input; a WAV whose header claims hours
                 monoProc = std::make_unique<ShellProcessor>();

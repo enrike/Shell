@@ -55,6 +55,15 @@ public:
     juce::String getTooltip() override;
 
     void showShapeMenu (int index);
+    /** Esc: cancels a right-button sound drag. True if there was one. */
+    bool cancelSoundDrag();
+    /** Audio files dragged over the field (guide §3): the shapes that will get the sound, ringed, and a label at
+        the top ("Drop here: ..."). Empty = none. */
+    void showDropTargets (std::set<int> targets, const juce::String& label);
+    const std::set<int>& soundDragTargets() const { return soundTo; }   // for the tests
+    bool soundDragging() const { return drag == Drag::Sound && soundMoved; }
+    const std::set<int>& fileDropTargets() const { return dropTo; }     // for the tests
+    const juce::String& fileDropLabel() const { return dropLabel; }
 
 private:
     void timerCallback() override;
@@ -69,6 +78,7 @@ private:
     void paintBar (juce::Graphics&);
     void paintShape (juce::Graphics&, int index);
     void paintPlayhead (juce::Graphics&, int index, juce::Rectangle<float> shapeBounds);
+    void paintRings (juce::Graphics&, const std::set<int>& targets);   // the shapes a sound goes to
     void endDrag();
     void updateCursor();
     void recordPoint();
@@ -78,7 +88,12 @@ private:
     juce::Image guides;
     juce::String guidesKey;
 
-    enum class Drag { None, Shapes, Box, Slot, Bpm } drag = Drag::None;
+    enum class Drag { None, Shapes, Box, Slot, Bpm, Sound } drag = Drag::None;
+    int soundFrom = -1;                                     // Drag::Sound: the right-button drag's source shape
+    bool soundMoved = false;                                // more than 4 px: a copy, not a click (the menu)
+    std::set<int> soundTo;                                  // who gets the sound if it is dropped here
+    std::set<int> dropTo;                                   // audio files dragged over a shape: who gets them
+    juce::String dropLabel;
     int grabbedIndex = -1, hoverIndex = -1, dragSlot = -1;
     float slotDragY = 0;                                    // units, the square's top while it is dragged
     float bpmFrom = 120;

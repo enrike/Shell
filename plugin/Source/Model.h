@@ -208,7 +208,13 @@ public:
 
     // ---- buffers ----
     void importInto (std::set<int> targets, const juce::File& file);
-    void copySound (int from, int to);
+    /** A shape's sound (its buffer, region and reverse; not its place, volume or pitch) into other shapes, with a
+        toast (guide §3). */
+    void copySound (int from, std::set<int> to);
+    void copySound (int from, int to) { copySound (from, std::set<int> { to }); }
+    /** Who gets the sound of a right-button drag from `from` dropped on `over` (guide §3): a selected shape = the
+        whole selection but the source; another shape = it alone; empty space or the source = nobody. */
+    std::set<int> soundTargets (int from, int over) const;
     void clearAllBuffers();
     bool isLoading() const { return loadingJobs > 0; }
 

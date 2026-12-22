@@ -57,7 +57,7 @@ void ShellEditor::paintOverChildren (Graphics& g)
     g.fillAll (Colour (0xe6e5e7eb));
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText ("Drop an audio file (into the selected shapes) or .json sessions", getLocalBounds(), Justification::centred);
+    g.drawText ("Drop an audio file on a shape (elsewhere: into the selected shapes) or .json sessions", getLocalBounds(), Justification::centred);
 }
 
 void ShellEditor::resized()
@@ -122,6 +122,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     if (k == KeyPress::escapeKey)
     {
         if (help.isVisible()) { help.setVisible (false); return true; }
+        if (field.cancelSoundDrag()) return true;   // a right-button sound drag: nothing is copied
         unfocusAllComponents();
         model.stopAllPaths();   // every movement stops where it is
         model.notifyToast ("Every movement and vertex path stopped.");
@@ -175,9 +176,36 @@ bool ShellEditor::isInterestedInFileDrag (const StringArray& files)
     return false;
 }
 
-void ShellEditor::filesDropped (const StringArray& paths, int, int)
+std::set<int> ShellEditor::dropTargetsAt (const StringArray& files, int x, int y)
 {
+    bool audio = false;
+    for (auto& f : files) audio = audio || (! File (f).isDirectory() && ! File (f).hasFileExtension ("json") && isInterestedInFileDrag ({ f }));
+    if (! audio || ! field.isVisible()) return {};
+    const auto p = field.getLocalPoint (this, Point<int> (x, y)).toFloat();
+    if (! field.getLocalBounds().toFloat().contains (p) || field.slotAt (p) >= 0) return {};
+    const int i = field.shapeAt (p);
+    return i >= 0 ? proc.model.targetsFor (i) : std::set<int> {};
+}
+
+void ShellEditor::fileDragMove (const StringArray& files, int x, int y)
+{
+    const auto targets = dropTargetsAt (files, x, y);
+    String label;
+    if (targets.size() == 1)
+        label = "Drop here: shape " + String (*targets.begin() + 1) + " (" + SHAPE_COLOUR_NAMES[*targets.begin()] + ") gets this sound";
+    else if (targets.size() > 1)
+        label = "Drop here: the " + String ((int) targets.size()) + " selected shapes get this sound";
+    field.showDropTargets (targets, label);
+    // over a shape the field stays visible (rings and a label); elsewhere the full-window overlay
+    const bool overlay = targets.empty();
+    if (overlay != dragging) { dragging = overlay; repaint(); }
+}
+
+void ShellEditor::filesDropped (const StringArray& paths, int x, int y)
+{
+    const auto targets = dropTargetsAt (paths, x, y);
     dragging = false;
+    field.showDropTargets ({}, {});
     repaint();
     Array<File> files;
     for (auto& p : paths)
@@ -186,10 +214,10 @@ void ShellEditor::filesDropped (const StringArray& paths, int, int)
         if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));
         else files.add (f);
     }
-    openFiles (files);
+    openFiles (files, targets);
 }
 
-void ShellEditor::openFiles (const Array<File>& files)
+void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTargets)
 {
     auto& model = proc.model;
     Array<File> audio;
@@ -219,8 +247,9 @@ void ShellEditor::openFiles (const Array<File>& files)
     }
     if (! audio.isEmpty())
     {
-        // one sound per drop: it goes to the selected shapes (or the one shown), as the guide's "several selected"
-        model.importInto (model.selected, audio.getFirst());
+        // one sound per drop: dropped on a shape, it (or its selection); elsewhere the selected shapes (or the one
+        // shown). The targets go with the asynchronous load, so a selection change meanwhile does not move it.
+        model.importInto (soundTargets.empty() ? model.selected : soundTargets, audio.getFirst());
         if (audio.size() > 1) model.notifyToast ("Only the first file was imported (" + audio.getFirst().getFileName() + ").");
     }
 }

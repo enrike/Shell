@@ -23,7 +23,9 @@ inside a DAW, on Windows, macOS and Linux.
   (within the Pitch Range, −12…+12 semitones by default, tape style: pitch and speed together), left / right the
   pan, and the size the volume (mouse wheel over a shape, or Volume in the SHAPE card). A line under each shape
   shows where its loop is playing. Click selects, drag moves (the selected shapes move together), Shift + drag keeps one direction,
-  right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, lock…).
+  right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, lock…), and dragging
+  a shape with the right button (Ctrl + drag on a Mac) onto another copies its sound there. An audio file dropped
+  on a shape goes into it (a selected shape: into the whole selection).
 - **The quad and the effect.** Each shape is a four-vertex polygon; pulling a vertex in from its corner sets one of
   eight values (each vertex across and up / down). Each shape has its own **Effect**, which gives the eight values
   their meaning: **Flanger + Tremolo** (the original's: tremolo speed and depth, flanger delay, feedback, depth,

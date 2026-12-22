@@ -108,8 +108,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   the quad editor moves the same vertex (or the four) by the same amount in each (as a group drag on the field;
   M + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
   double-click resets each. Copy sound to and the vertex numbers stay per shape.
-- Import a file into the selected shapes' buffers (guide: several selected all take it); copy one buffer to
-  another (context menu); clear all buffers.
+- Import a file into the selected shapes' buffers (guide: several selected all take it); copy a shape's sound
+  (buffer, region, reverse) to others (context menu, right-button drag; `Model::copySound` / `soundTargets`);
+  clear all buffers.
 - SAMPLING (Lauki's `SampleRecorder` adapted: no file per recording, no one-minute limit), sessions
   (`SessionStore` template), toasts.
 
@@ -137,9 +138,14 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
-  + wheel = rotation; right-click = shape menu (mute, reverse, import sound, copy sound to → shape n, lock,
-  effect → mode, snap to pitch 0, stop movement, stop vertex paths, reset
-  shape, random shape — stop all shapes, random places); drag on empty space = box selection.
+  + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
+  mute / unmute, reverse sound, import sound…, copy sound to → shape n, lock sound, effect → mode — snap to pitch
+  0, stop movement, stop vertex paths, reset shape, random shape — stop all shapes, random places; on a shape
+  outside the selection it selects that shape first); **right-drag** (Ctrl + drag on a Mac) from a shape onto
+  another = copy its sound (buffer, region, reverse) there, onto a selected shape the whole selection but the
+  source (copy cursor, dotted blue line, targets ringed; < 4 px = the menu; Esc / empty space / the source =
+  nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
+  label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
   M (held) + drag record · G guides · S sequence bar · H / ? help · Esc closes the help, otherwise stops all movement paths · 1–8 select shape n.
   (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,

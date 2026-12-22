@@ -12,7 +12,7 @@ Shell is a live looping sampler. It records the sound that comes in, a few beats
 GET STARTED
 - Press Play (top bar, or Space).
 - Click sample -> at the top of the field (or press R): on the next beat slot 1 records into buffer 1 (the black shape), then slot 2 into buffer 2 (red)... round the eight, again and again, until you click it (or R) again. Each buffer loops as soon as it has sound.
-- Or right-click a shape and import a sound file into its buffer (or drop audio files on the window: they go to the selected shapes).
+- Or right-click a shape and import a sound file into its buffer, or drop an audio file on a shape: it gets the sound (a selected shape: the whole selection). Dropped elsewhere it goes to the selected shapes.
 - Move the shapes. Pull the corners of the square in the SHAPE card, pick its Effect, give it a Fill, turn it.
 
 THE SEQUENCE BAR (top of the field, as the original)
@@ -27,7 +27,8 @@ SHAPES
 - Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size; Ctrl / Cmd + mouse wheel: its rotation (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
 - Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
 - Double-click a shape: back to the square (no effects).
-- Right-click a shape: mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places. On a selected shape the menu (and the double-click) acts on every selected shape.
+- Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. Esc cancels.
+- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape, random shape, stop all shapes, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
@@ -66,6 +67,7 @@ Shift + drag .......... Move only across or only up / down
 M + drag .............. Record the movement (shape or vertex)
 Double-click .......... Back to the square
 Right click ........... Shape menu / slot on-off / vertex menu
+Right-drag ............ Copy a shape's sound onto another shape (or the selection)
 Mouse wheel ........... Volume (size) of the shape under it
 Ctrl / Cmd + wheel .... Rotation (effect speed) of the shape under it
 G ..................... Show / hide guides

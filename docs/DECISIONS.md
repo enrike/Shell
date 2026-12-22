@@ -135,3 +135,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   resonance"): the hue is a circle, so it maps to a phase. Red = both channels together, cyan = opposite; the
   right channel's flanger, tremolo and filter LFOs are offset, and in Granular / Stutter the grains spread across
   the stereo. Saturation × opacity is the amount (grey / no fill = nothing), so saturation also sets the drive.
+- **Guide rules for items with sounds** (2026-12-22, owner's OK to SpinDrum's note; ixi-juce-guide §3): the shape
+  menu at mouse up, right-button drag to copy a sound (buffer, region, reverse), audio files dropped on a shape.
+  Not applicable here: `sound ▸` (no library) and clone / delete (eight fixed shapes). Copying a sound now also
+  copies the region and reverse (the guide's "sound"), from the menu too.
