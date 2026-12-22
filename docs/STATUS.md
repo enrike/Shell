@@ -92,6 +92,10 @@ docs/DESIGN.md.
   reverse) to another shape or to the selection (`FieldComponent` `Drag::Sound`, `Model::soundTargets`,
   `copySound (from, set)`; Esc cancels); audio files dropped on a shape go into it or its selection, ringed with a
   "Drop here" label (`ShellEditor::fileDragMove` / `dropTargetsAt`). SpinDrum told that Shell records with M + drag.
+- 2026-12-22, owner (rule from SpinDrum, guide §3): at least three numbered pitch references always in view
+  (`pitchLabelStepCents` in `dsp/PitchGrid.h`, as SpinDrum's): ±12 now shows -6, 0, +6 (before: every 1-2 st), a
+  1-semitone range every 10 cents (before: no number). Engine test over many ranges; plugin test snapshots
+  `pitch_narrow_cents.png` / `pitch_narrow_scale.png`.
 - 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
   buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
   file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique

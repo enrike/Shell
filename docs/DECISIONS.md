@@ -139,3 +139,5 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   menu at mouse up, right-button drag to copy a sound (buffer, region, reverse), audio files dropped on a shape.
   Not applicable here: `sound ▸` (no library) and clone / delete (eight fixed shapes). Copying a sound now also
   copies the region and reverse (the guide's "sound"), from the menu too.
+- **Numbered pitch references** (2026-12-22, owner: "igual que SpinDrum"): SpinDrum's rule and function, so every
+  app numbers its pitch axis the same way; fewer numbers than Shell had at ±12, but never none in a narrow range.

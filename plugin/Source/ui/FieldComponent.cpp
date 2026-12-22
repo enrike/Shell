@@ -260,17 +260,32 @@ void FieldComponent::paintGuides (Graphics& g)
             }
         }
 
-        int labelSemi = 24;
-        for (int st : { 1, 2, 3, 6, 12, 24 }) if (pxPerSt * (float) st >= 14) { labelSemi = st; break; }
-        gg.setColour (muted);
+        // numbered references: at least three always in view (guide §3); in Off / Cents each on a full line (the
+        // semitone ones are the dashed lines above), in Scale / Harmonic on a short tick at the left, since their
+        // full lines are the grid's own notes
+        const double margin = 16.0 / std::max (1.0f, pxPerSt);
+        const int labelStep = pitchLabelStepCents (lo, hi, margin);
+        const bool gridLines = p.pitchGrid == PitchGrid::Scale || p.pitchGrid == PitchGrid::Harmonic;
         gg.setFont (mono (10.0f, true));
-        const int labelStep = labelSemi * 100;
-        for (int k = (int) std::ceil ((double) minC / labelStep) * labelStep; k <= maxC; k += labelStep)
+        const int firstC = (int) std::ceil (((double) lo + margin) * 100.0 / labelStep) * labelStep;
+        const int lastC = (int) std::floor (((double) hi - margin) * 100.0 / labelStep) * labelStep;
+        for (int k = firstC; k <= lastC; k += labelStep)
         {
             const float y = std::round (yOfCents ((float) k));
-            if (y < 22 || y > h - 22) continue;
-            const int st = k / 100;
-            gg.drawText (st > 0 ? "+" + String (st) : String (st), Rectangle<float> (16, y - 7, 40, 14), Justification::centredLeft);
+            if (k % 100 != 0)
+            {
+                gg.setColour (Colour (0xff94a3b8).withAlpha (0.30f));
+                if (gridLines) gg.fillRect (0.0f, y, 14.0f, 1.0f);
+                else gg.drawDashedLine (Line<float> (0, y + 0.5f, w, y + 0.5f), dashes, 2, 1.0f);
+            }
+            else if (gridLines)
+            {
+                gg.setColour (slate400);
+                gg.fillRect (0.0f, y, 14.0f, 1.0f);
+            }
+            gg.setColour (muted);
+            const String num = k % 100 == 0 ? String (k / 100) : String ((double) k / 100.0, 1);
+            gg.drawText (k > 0 ? "+" + num : num, Rectangle<float> (16, y - 7, 48, 14), Justification::centredLeft);
         }
         gg.setColour (slate400);
         gg.setFont (mono (9.0f, true));

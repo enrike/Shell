@@ -21,6 +21,20 @@ constexpr int kNumPitchGrids = 4;
 inline constexpr const char* kPitchGridIds[kNumPitchGrids]   = { "off", "cents", "scale", "harmonic" };
 inline constexpr const char* kPitchGridNames[kNumPitchGrids] = { "Off", "Cents", "Scale", "Harmonic" };
 
+/** The step (cents) of the numbered pitch references on the field: the widest of 12, 6, 3, 1, 0.5 semitones that
+    leaves at least `minLabels` inside the range lo..hi (semitones) minus `margin` (semitones; 16 px, where a label
+    does not fit) at each end; otherwise 10 cents. So at least three numbers are always in view (guide §3, from
+    SpinDrum, 2026-12-22): ±12 = -6 0 +6, +1..+8 = every semitone, +4..+5 = every 10 cents. */
+inline int pitchLabelStepCents (double lo, double hi, double margin, int minLabels = 3)
+{
+    for (int step : { 1200, 600, 300, 100, 50 })
+    {
+        const double first = std::ceil ((lo + margin) * 100.0 / step), last = std::floor ((hi - margin) * 100.0 / step);
+        if (last - first + 1.0 >= (double) minLabels) return step;
+    }
+    return 10;
+}
+
 /** Same scales (ids, names, steps) as Slicer, Lauki and SonicPen (SonicPen's "Free" is Grid Off). */
 struct ScaleDef { const char* id; const char* name; int steps[12]; int count; };
 inline constexpr ScaleDef kScales[] = {

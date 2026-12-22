@@ -766,6 +766,28 @@ struct Runner : private Timer
                 m.background = Colour (0xff202020);
                 m.notifySettings();
                 snapshot ("editor_dark.png");
+                {
+                    // a 1-semitone pitch range: the numbered references go down to 10 cents (guide §3)
+                    const float pMin = m.param ("pitchMin"), pMax = m.param ("pitchMax"), pGrid = m.param ("pitchGrid"), pOn = m.param ("pitchOn");
+                    const bool guidesWere = m.guidesVisible;
+                    m.guidesVisible = true;
+                    m.setParam ("pitchOn", 1.0f);
+                    m.background = DEFAULT_BACKGROUND;
+                    m.setParam ("pitchMin", 4.0f);
+                    m.setParam ("pitchMax", 5.0f);
+                    m.setParam ("pitchGrid", 1.0f);
+                    field.repaint();
+                    snapshot ("pitch_narrow_cents.png");
+                    m.setParam ("pitchGrid", 2.0f);
+                    field.repaint();
+                    snapshot ("pitch_narrow_scale.png");
+                    m.setParam ("pitchMin", pMin);
+                    m.setParam ("pitchMax", pMax);
+                    m.setParam ("pitchGrid", pGrid);
+                    m.setParam ("pitchOn", pOn);
+                    m.guidesVisible = guidesWere;
+                    m.background = Colour (0xff202020);
+                }
                 m.background = DEFAULT_BACKGROUND;
                 m.notifySettings();
                 // ---- clear everything while it plays; then drop a wav onto two selected shapes

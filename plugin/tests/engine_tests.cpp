@@ -518,6 +518,27 @@ void testEffectModes()
     }
 }
 
+/** The numbered pitch references: at least three in view in any range (guide §3, 2026-12-22). */
+void testPitchLabels()
+{
+    const double h = 900.0;
+    auto step = [h] (double lo, double hi) { return pitchLabelStepCents (lo, hi, 16.0 / (h / (hi - lo))); };
+    check (step (-12, 12) == 600 && step (-24, 24) == 1200 && step (1, 8) == 100 && step (0, 2) == 50 && step (4, 5) == 10
+               && step (-36, 36) == 1200 && pitchLabelStepCents (4.0, 4.05, 0.0) == 10,
+           "pitch labels: +-12 every 6 st, +-24 every 12, +1..+8 every semitone, 0..2 every half, +4..+5 every 10 cents");
+    // whatever the range, at least three labels fit (down to the 1-semitone minimum)
+    bool three = true;
+    for (double lo = -36; lo < 36; lo += 0.7)
+        for (double span = 1; lo + span <= 36; span += 1.3)
+        {
+            const double hi = lo + span, m = 16.0 / (h / span);
+            const int st = pitchLabelStepCents (lo, hi, m);
+            const double n = std::floor ((hi - m) * 100.0 / st) - std::ceil ((lo + m) * 100.0 / st) + 1;
+            three = three && n >= 3;
+        }
+    check (three, "pitch labels: at least three in view in every range");
+}
+
 /** The fill's hue: the stereo phase of the effect (owner, 2026-12-21). */
 void testStereoPhase()
 {
@@ -916,6 +937,7 @@ int main (int argc, char** argv)
     testEffects();
     testEffectModes();
     testStereoPhase();
+    testPitchLabels();
     testBlockSizeIndependence();
     testSampler();
     testHostSync();

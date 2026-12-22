@@ -39,7 +39,10 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   resized.
 - **y → pitch** (owner, 2026-12-18; first built on x): semitones, linear from Pitch Range min (bottom) to max (top),
   default ±12 st; the guide's Grid (Off / Cents / Scale / Harmonic) and guides drawn as in Lauki. Pitch off → 0 st
-  (fixes §6.8).
+  (fixes §6.8). Numbered pitch references (guide §3, 2026-12-22): at least three always in view, the step the
+  widest of 12, 6, 3, 1, 0.5 or 0.1 st that leaves three inside the field 16 px from its edges
+  (`pitchLabelStepCents` in `dsp/PitchGrid.h`): ±12 = -6 0 +6, a 1-semitone range = every 10 cents ("+4.5");
+  in Off / Cents on a full line, in Scale / Harmonic on a short tick at the left.
 - **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
