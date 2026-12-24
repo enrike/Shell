@@ -787,6 +787,44 @@ struct Runner : private Timer
                     proc->processBlockBypassed (buf, midi);
                     check (buf.getMagnitude (0, buf.getNumSamples()) <= 0.0f, "Robustness: host bypass = silence");
                 }
+                {
+                    // ---- full screen (guide §3): V / F11 / the top bar's button; Esc leaves without stopping anything
+                    auto& fld = editor->getField();
+                    const bool playWas = m.isPlaying();
+                    check (editor->getTopBar().fullScreenButtonShown(), "Full Screen button in the top bar at 1280 px (" + String (editor->getTopBar().getWidth()) + ")");
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (editor->isFullView() && ! editor->getTopBar().isVisible() && ! editor->getInspector().isVisible()
+                               && fld.getBounds() == editor->getLocalBounds(),
+                           "V: only the field, filling the window");
+                    check (toasts.last.startsWith (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back")), "a toast says how to come back (" + toasts.last + ")");
+                    editor->updateExitFullButton ({ editor->getWidth() / 2, 30 }, false);
+                    const bool nearTop = editor->getExitFullButton().isVisible();
+                    editor->updateExitFullButton ({ editor->getWidth() / 2, 30 }, true);
+                    const bool dragged = editor->getExitFullButton().isVisible();
+                    editor->updateExitFullButton ({ editor->getWidth() / 2, 300 }, false);
+                    check (nearTop && ! dragged && ! editor->getExitFullButton().isVisible()
+                               && editor->getExitFullButton().getRight() <= editor->getWidth() && editor->getExitFullButton().getY() < 20,
+                           "Exit Full Screen at the top right, only near the top and not while dragging");
+                    snapshot ("full_screen.png");
+                    editor->keyPressed (KeyPress ('h', {}, 'h'));
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (editor->isFullView() && ! editor->getHelp().isVisible(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (! editor->isFullView() && editor->getTopBar().isVisible() && editor->getInspector().isVisible()
+                               && fld.getY() == 44 && fld.getRight() < editor->getInspector().getX(),
+                           "Esc leaves full screen: top bar and panel back");
+                    check (m.isPlaying() == playWas && ! toasts.last.startsWith ("Every movement"), "leaving with Esc stops nothing");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (editor->isFullView(), "F11: full screen");
+                    editor->getExitFullButton().onClick();
+                    check (! editor->isFullView(), "Exit Full Screen comes back");
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (! editor->isFullView(), "V again comes back");
+                    editor->setSize (820, 560);
+                    check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
+                    editor->setSize (1280, 960);
+                }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
                 check (need <= 960 - 44, "the panel fits without scrolling at 1280x960 (" + String (need) + " px)");

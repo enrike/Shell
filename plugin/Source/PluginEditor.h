@@ -42,6 +42,13 @@ public:
     shell::TopBar& getTopBar() { return topBar; }
     ixi::Toast& getToast() { return toastView; }
     void openFiles (const juce::Array<juce::File>& files, std::set<int> soundTargets = {});   // empty: the selected shapes
+    /** Full screen (guide §3, V / F11 / Full Screen): only the field. The standalone's window goes kiosk (the real full
+        screen); in a plugin the field fills the plugin's window. Not saved. */
+    void setFullView (bool on);
+    bool isFullView() const { return fullView; }
+    ixi::ui::StyledButton& getExitFullButton() { return exitFullBtn; }
+    void updateExitFullButton();   // from the pointer, by the timer
+    void updateExitFullButton (juce::Point<int> pointer, bool buttonDown);   // shown only near the top, nothing dragged
 
 private:
     void timerCallback() override;
@@ -65,7 +72,9 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File lastSessionDir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
 
-    bool inspectorVisible = true, dragging = false, focusedOnce = false;
+    bool inspectorVisible = true, dragging = false, focusedOnce = false, fullView = false;
+    ixi::ui::StyledButton exitFullBtn { "Exit Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
+    juce::Component::SafePointer<juce::Component> kioskWindow;
     bool spaceDown = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ShellEditor)

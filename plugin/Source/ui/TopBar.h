@@ -1,5 +1,5 @@
 // Shell — top bar (template from Lauki): title, version, site, logo, hints, Play / Stop (as Slicer), master box
-// (tempo / sampling badge, L/R meters, Vol), Rec WAV, Help, Hide Panel. SPDX-License-Identifier: GPL-3.0-or-later
+// (tempo / sampling badge, L/R meters, Vol), Rec WAV, Help, Hide Panel, Full Screen. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include <JuceHeader.h>
@@ -31,7 +31,8 @@ public:
     ~TopBar() override;
     void tick();                       // ~15 Hz from the editor
     void setInspectorVisible (bool on);
-    std::function<void()> onHelp, onToggleInspector;
+    std::function<void()> onHelp, onToggleInspector, onFullScreen;
+    bool fullScreenButtonShown() const { return fullBtn.isVisible(); }   // for the tests
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -40,6 +41,8 @@ private:
     void toggleRecording();
     void updatePeakButtons();
     void updatePlay();
+    void layout (bool withFull);
+    int r0Left = 0;   // where the right-hand group starts (layout)
 
     ShellProcessor& proc;
     juce::HyperlinkButton site { "www.ixi-audio.net", juce::URL ("https://www.ixi-audio.net") };
@@ -51,7 +54,8 @@ private:
                           peakR { {}, ixi::ui::StyledButton::normal(), 10.0f, true },
                           recBtn { "Rec WAV", ixi::ui::StyledButton::normal(), 12.0f },
                           helpBtn { "Help", ixi::ui::StyledButton::normal(), 12.0f },
-                          panelBtn { "Hide Panel", ixi::ui::StyledButton::normal(), 12.0f };
+                          panelBtn { "Hide Panel", ixi::ui::StyledButton::normal(), 12.0f },
+                          fullBtn { "Full Screen", ixi::ui::StyledButton::normal(), 12.0f };   // guide §3: after Hide Panel
     ixi::ui::TextItem volLabel { ixi::ui::sans (10.0f), ixi::ui::slate700 },
                       volValue { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::Slider masterVol { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };

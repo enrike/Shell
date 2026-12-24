@@ -56,7 +56,7 @@ SETTINGS & SESSIONS, TOP BAR
 - Pitch Range: the pitch at the bottom and top edges (-36 to +36 st; double-click: +/-12). Grid: what a dragged shape sticks to (Off, Cents, Scale, Harmonic); Scale and Harmonic also keep every shape's pitch on the grid.
 - Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport.
 - The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/Shell/state).
-- Top bar: Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol; Rec WAV records the master output (24-bit) to Music/Shell.
+- Top bar: Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol; Rec WAV records the master output (24-bit) to Music/Shell; Full Screen (V or F11, shown when the bar has room): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
 
 SHORTCUTS
 Space ................. Play / stop
@@ -73,7 +73,8 @@ Mouse wheel ........... Volume (size) of the shape under it
 Ctrl / Cmd + wheel .... Rotation (effect speed) of the shape under it
 G ..................... Show / hide guides
 S ..................... Show / hide the sequence bar
-Esc ................... Close this help / stop every movement
+V / F11 ............... Full screen (only the field) / back
+Esc ................... Close this help / leave full screen / stop every movement
 H / ? ................. This help
 
 Shell was first made by ixi software in 2003 (Macromedia Director and Pure Data); this is its JUCE version, by www.ixi-audio.net.

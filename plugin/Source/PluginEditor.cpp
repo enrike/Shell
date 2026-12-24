@@ -19,6 +19,10 @@ ShellEditor::ShellEditor (ShellProcessor& p)
 
     topBar.onHelp = [this] { help.setVisible (! help.isVisible()); if (help.isVisible()) help.toFront (false); };
     topBar.onToggleInspector = [this] { toggleInspector(); };
+    topBar.onFullScreen = [this] { setFullView (true); };
+    addChildComponent (exitFullBtn);
+    exitFullBtn.setTooltip ("Back to the top bar and the panel (Esc, V or F11)");
+    exitFullBtn.onClick = [this] { setFullView (false); };
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onToggleSequence = [this] { toggleSequence(); };
@@ -45,6 +49,8 @@ ShellEditor::ShellEditor (ShellProcessor& p)
 
 ShellEditor::~ShellEditor()
 {
+    if (kioskWindow != nullptr && Desktop::getInstance().getKioskModeComponent() == kioskWindow.getComponent())
+        Desktop::getInstance().setKioskModeComponent (nullptr);
     proc.model.removeListener (this);
     setLookAndFeel (nullptr);
 }
@@ -63,6 +69,14 @@ void ShellEditor::paintOverChildren (Graphics& g)
 void ShellEditor::resized()
 {
     auto r = getLocalBounds();
+    if (fullView)
+    {
+        field.setBounds (r);
+        exitFullBtn.setBounds (r.getRight() - 12 - 128, 10, 128, 26);
+        help.setBounds (r);
+        if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+        return;
+    }
     topBar.setBounds (r.removeFromTop (44));
     if (inspectorVisible)
     {
@@ -83,6 +97,53 @@ void ShellEditor::toggleInspector()
     resized();
 }
 
+void ShellEditor::setFullView (bool on)
+{
+    if (on == fullView) return;
+    fullView = on;
+    topBar.setVisible (! on);
+    inspector.setVisible (! on && inspectorVisible);
+    exitFullBtn.setVisible (false);
+    if (proc.wrapperType == AudioProcessor::wrapperType_Standalone)
+    {
+        // the real full screen for the standalone's window; a plugin's window belongs to the host
+        auto& desktop = Desktop::getInstance();
+        if (on)
+        {
+            if (auto* win = findParentComponentOfClass<DocumentWindow>(); win != nullptr && win->isOnDesktop())
+            {
+                kioskWindow = win;
+                desktop.setKioskModeComponent (win, false);
+            }
+        }
+        else if (kioskWindow != nullptr && desktop.getKioskModeComponent() == kioskWindow.getComponent())
+        {
+            desktop.setKioskModeComponent (nullptr);
+            kioskWindow = nullptr;
+        }
+    }
+    resized();
+    repaint();
+    if (on) proc.model.notifyToast (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back"));
+    grabKeyboardFocus();
+}
+
+void ShellEditor::updateExitFullButton()
+{
+    if (fullView && isShowing()) updateExitFullButton (getMouseXYRelative(), ModifierKeys::currentModifiers.isAnyMouseButtonDown());
+    else if (exitFullBtn.isVisible()) exitFullBtn.setVisible (false);
+}
+
+void ShellEditor::updateExitFullButton (Point<int> p, bool buttonDown)
+{
+    const bool show = fullView && ! dragging && ! buttonDown && getLocalBounds().contains (p) && p.y < 60;
+    if (show != exitFullBtn.isVisible())
+    {
+        exitFullBtn.setVisible (show);
+        if (show) exitFullBtn.toFront (false);
+    }
+}
+
 void ShellEditor::toggleGuides()
 {
     proc.model.guidesVisible = ! proc.model.guidesVisible;
@@ -99,7 +160,8 @@ void ShellEditor::timerCallback()
 {
     topBar.tick();
     inspector.content.tick();
-    maximise.remember (*this);
+    if (! fullView) maximise.remember (*this);   // kiosk bounds are not the window's own (guide §3)
+    updateExitFullButton();
     keyStateChanged (false);
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
@@ -123,6 +185,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     {
         if (help.isVisible()) { help.setVisible (false); return true; }
         if (field.cancelSoundDrag()) return true;   // a right-button sound drag: nothing is copied
+        if (fullView) { setFullView (false); return true; }   // leaving full screen stops nothing (guide §3)
         unfocusAllComponents();
         model.stopAllPaths();   // every movement stops where it is
         model.notifyToast ("Every movement and vertex path stopped.");
@@ -135,6 +198,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         if (ch == 'h' || ch == '?') { help.setVisible (false); return true; }
         return false;
     }
+    if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { setFullView (! fullView); return true; }
     if ((mods.isCommandDown() || mods.isCtrlDown()) && CharacterFunctions::toUpperCase ((juce_wchar) k.getKeyCode()) == 'A') { model.selectAll(); return true; }
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
 
@@ -160,6 +224,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
+        case 'v': setFullView (! fullView); return true;
         case 's': toggleSequence(); return true;
         case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
         case 'r': model.toggleSampling(); return true;

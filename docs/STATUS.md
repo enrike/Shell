@@ -101,6 +101,10 @@ docs/DESIGN.md.
   and Start at. Shell output loses 11.84 dB a round; default +11.8 dB there, 0 dB on the inputs; four rounds:
   -0.15 dB (engine `testSamplingGain`). Pre-existing bug found by the new state test: numbers in the plugin state
   come back from XML as text and `num()` rejected them, so **Start at** was never restored (`stateNum`).
+- 2026-12-24, owner (guide §3 / §12, from Circles): **full screen** with V, F11 or the top bar's Full Screen
+  (`ShellEditor::setFullView`; kiosk in the standalone, tried under Xvfb; the field fills a plugin's window);
+  Esc leaves without stopping anything; "Exit Full Screen" near the top. Not tried with a real window manager,
+  macOS or Windows yet. Guide's "Mute and Lock on one line" reviewed: Shell already has them in one row of buttons.
 - 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
   buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
   file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique

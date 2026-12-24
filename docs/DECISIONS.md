@@ -148,3 +148,11 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   0 dB on the inputs, +11.8 dB on Shell output and Input + Shell output. Four rounds in a row: -0.15 dB (engine
   test). The hint line "Slot lengths and BPM…" moved into the Sample button's tooltip so the panel still fits at
   1280 × 960.
+- **Full screen** (2026-12-24, owner's OK to the guide's rule, ixi-juce-guide §3 / §12, #35): V, F11 or the top
+  bar's Full Screen (84 px, after Hide Panel, hidden when the bar has no room; at 1280 it fits). The standalone uses
+  JUCE's kiosk mode (tried under Xvfb: the window fills the display without its title bar and comes back to its
+  bounds); the maximise button's bounds are not stored meanwhile. Esc order: Help, sound drag, full screen, then
+  stop the movements. Neither V nor F11 was used in Shell.
+- **Mute and Lock on one line** (guide §3, #34, reviewed 2026-12-24): the rule is for apps whose item card has two
+  Mute / Lock switches. Shell's are toggle buttons in the SHAPE card's one row (Mute, Reverse, Lock, Reset,
+  Random), already on one line, with no state pill; nothing to change.

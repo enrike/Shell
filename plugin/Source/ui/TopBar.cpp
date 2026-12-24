@@ -135,7 +135,9 @@ TopBar::TopBar (ShellProcessor& p) : proc (p)
     helpBtn.onClick = [this] { if (onHelp) onHelp(); };
     panelBtn.setTooltip ("Show or hide the right panel");
     panelBtn.onClick = [this] { if (onToggleInspector) onToggleInspector(); };
-    for (auto* b : { &recBtn, &helpBtn, &panelBtn }) addAndMakeVisible (*b);
+    fullBtn.setTooltip ("Only the field, without the top bar and the panel (V or F11). Esc comes back");
+    fullBtn.onClick = [this] { if (onFullScreen) onFullScreen(); };
+    for (auto* b : { &recBtn, &helpBtn, &panelBtn, &fullBtn }) addAndMakeVisible (*b);
     updatePeakButtons();
 }
 
@@ -243,9 +245,21 @@ void TopBar::paint (Graphics& g)
 
 void TopBar::resized()
 {
+    // Full Screen only when the bar has room for it (guide §3): laid out with it, then without it if it does not fit
+    for (const bool withFull : { true, false })
+    {
+        layout (withFull);
+        if (! withFull || r0Left >= logoArea.getRight()) break;   // Play at least 8 px from the logo
+    }
+}
+
+void TopBar::layout (bool withFull)
+{
+    fullBtn.setVisible (withFull);
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     const int h = 26, y = (getHeight() - h) / 2;
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
+    if (withFull) place (fullBtn, 84);
     place (panelBtn, 92);
     place (helpBtn, 52);
     place (recBtn, 128);
@@ -262,6 +276,7 @@ void TopBar::resized()
     put (masterVol, 76, 20);
     put (volValue, 54, 20);
     place (playBtn, 78);
+    r0Left = r.getRight();   // Play's left edge - 8
     auto left = getLocalBounds().withTrimmedLeft (100);
     site.setBounds (left.removeFromLeft (110).withSizeKeepingCentre (110, h).withY (y));
     const int logoW = ixiLogo.isValid() ? roundToInt (20.0f * (float) ixiLogo.getWidth() / (float) ixiLogo.getHeight()) : 0;

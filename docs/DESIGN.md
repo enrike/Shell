@@ -121,7 +121,11 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 - **Top bar** (template): Shell + version + ixi logo link; **Play / Stop** (Space): starts / stops the loops and
   the clock (stopping also stops sampling); master box (badge "REC 3/8" while sampling, L/R meters, Vol); Rec WAV;
-  Help; Hide Panel.
+  Help; Hide Panel; Full Screen (only when the bar has room).
+- **Full screen** (guide §3, V / F11 / Full Screen): only the field; the standalone's window goes kiosk
+  (`Desktop::setKioskModeComponent`), a plugin's field fills the plugin's window. "Exit Full Screen" at the top
+  right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after closing Help or
+  cancelling a sound drag) without stopping anything. Not saved.
 - **Field**: background colour, guides (G: the pitch grid, vertical lines), the 8 shapes; hover tooltip
   (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
 - **Side panel cards**:
@@ -150,7 +154,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
   label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  M (held) + drag record · G guides · S sequence bar · H / ? help · Esc closes the help, otherwise stops all movement paths · 1–8 select shape n.
+  M (held) + drag record · G guides · S sequence bar · H / ? help · V / F11 full screen · Esc closes the help, then leaves full screen, otherwise stops all movement paths · 1–8 select shape n.
   (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
   Shift + drag and the context menu.)
 
