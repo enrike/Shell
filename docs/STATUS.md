@@ -134,12 +134,14 @@ docs/DESIGN.md.
 
 Where this stopped (2026-12-24, 15:50 UTC): `first-version` is clean and pushed (last commit: background image,
 pushed with `[skip ci]`). The last CI build is 633ca0e (full screen); everything after it was built and tested here
-(g++, g++-11, ASan/UBSan) but not on CI. Guide read up to its `main` at **3ed4656**.
+(g++, g++-11, ASan/UBSan) but not on CI. **Up to date with the guide's `main` at 3ed4656** (keep this line current).
+Done since (owner's OK): sliders closer (Volume / Rotation and Gain / Start at, 1 px apart), "The common line comes
+first" copied into CLAUDE.md.
 
-Guide notices waiting for the owner's OK (relayed, nothing applied yet; proposed order 1-3, then 4):
-1. Sliders closer together (guide 5fe149b, §3 "Side panel measures"): 1 px instead of 5 between two adjacent
+Guide notices waiting for the owner's OK (relayed; 1 and 2 done, the rest waits):
+1. (done) Sliders closer together (guide 5fe149b, §3 "Side panel measures"): 1 px instead of 5 between two adjacent
    horizontal slider rows (Volume / Rotation, Gain / Start at).
-2. "The common line comes first" (guide 9d35cc5, 3ed4656, `templates/CLAUDE.md`): copy that point into this
+2. (done) "The common line comes first" (guide 9d35cc5, 3ed4656, `templates/CLAUDE.md`): copy that point into this
    CLAUDE.md; note in this file the guide commit Shell is up to date with. Only the guide session
    (session_01UHj6KcXnNyFk2eF1S7wsi9) edits ixi-juce-guide: proposals go to it with `send_message`.
 3. Shell's copy of `SessionRow.h` has a local `showReset` (against the rule): the guide's new `SessionRow.h` has no

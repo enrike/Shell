@@ -162,7 +162,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
   The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
   The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
-  it; 915 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).
+  it; 911 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd

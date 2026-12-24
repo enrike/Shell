@@ -794,7 +794,7 @@ void InspectorContent::resized()
     rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
     y += 4;
     labelled (volLbl, volSlider, &volVal, 52, 56, 20);
-    y += 3;
+    y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
     labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
@@ -824,7 +824,7 @@ void InspectorContent::resized()
     labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
     y += 4;
     labelled (recGainLbl, recGain, &recGainVal, 52, 56, 20);
-    y += 3;
+    y += 1;   // two slider rows: 1 px
     labelled (recStartLbl, recThreshold, &recStartVal, 52, 56, 20);
     y += 6;
     recBtn.setBounds (ix, y, iw, 24);   // with Gain the whole panel still fits at 1280 x 960

@@ -16,6 +16,11 @@
   from the session, tell the owner and let them do it.
 - Same rules as the other ixi apps; shared decisions live in https://github.com/enrike/ixi-juce-guide (read it first,
   reuse `templates/`).
+- **The common line comes first** (guide, "The common line comes first" and §1 "Stay in sync"). All the ixi apps follow one line,
+  as far as each one allows. Before any change, check how the guide and the other apps do it, and do it the same way (names, texts,
+  sizes, behaviour, session format, code). Never change a file copied from `templates/` only here: ask for the change in the template. If another
+  app could want what you did, propose it for the guide. **Only the guide session edits ixi-juce-guide** (its id is in the guide, §1):
+  send it your proposal with `send_message` and tell the owner; no branches, commits or merges there from here. Differ only with the owner's yes, and write the reason in `docs/DECISIONS.md`.
 - When the session's context gets too long (long conversation, many builds and logs, earlier parts summarised),
   tell the owner, bring `docs/STATUS.md` up to date, commit it, and offer a prompt for a fresh session (guide §1).
 
