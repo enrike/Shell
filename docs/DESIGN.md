@@ -146,7 +146,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
-  3. **SESSIONS** — the Session rows (`reset to default` hidden there). Folds (guide §3): closed at first, its
+  3. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the
+     menu from the start: shapes without `buffer`, so they keep the user's sounds and background image. Folds (guide §3): closed at first, its
      badge then names the session ("None selected", "No sessions").
   4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
      with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host

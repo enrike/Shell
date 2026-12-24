@@ -2,6 +2,7 @@
 // A JUCE app with a real message loop: the steps advance on a Timer (as in the other ixi apps).
 // Usage: shell_plugin_tests [screenshot_folder]
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "BinaryData.h"
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
@@ -34,7 +35,7 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
-    std::unique_ptr<ShellProcessor> proc, proc2, monoProc;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc;
     File hugeWav;
     double cancelMs = 0;
     std::unique_ptr<ShellEditor> editor;
@@ -786,7 +787,7 @@ struct Runner : private Timer
                 check (empty, "new session: empty buffers");
                 check (m.sequenceVisible && m.shapes[4].effect == 0 && m.shapes[4].fill.getAlpha() == 0 && std::abs (m.rotationOf (4)) < 1e-6f,
                        "new session: no fill, no rotation, the first effect, the bar shown");
-                check (m.selectSession (0).contains ("loaded"), "pick the session again");
+                check (m.selectSession (m.store.displayNames().indexOf ("shell-test")).contains ("loaded"), "pick the session again");
                 ++step; return;
             }
             case 9:
@@ -1213,6 +1214,142 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 14:
+            {
+                // ---- the four presets (guide §5 "Presets")
+                presetProc = std::make_unique<ShellProcessor>();
+                presetProc->prepareToPlay (48000, 512);
+                auto& pm = presetProc->model;
+                const StringArray names { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" };
+                const std::pair<const char*, int> files[] = { { BinaryData::_1_Calm_json, BinaryData::_1_Calm_jsonSize },
+                                                              { BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize },
+                                                              { BinaryData::_3_Melody_json, BinaryData::_3_Melody_jsonSize },
+                                                              { BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize } };
+                bool allThere = true;
+                for (auto& n : names) allThere = allThere && pm.store.displayNames().contains (n);
+                check (allThere && pm.store.selectedIndex() < 0, "presets: the four in the Session menu from the first start, none picked");
+                const String first = pm.selectSession (pm.store.displayNames().indexOf ("1 Calm"));
+                check (first == "Preset \"1 Calm\" loaded. Load a sample to hear it.", "presets: with nothing loaded the toast says so (" + first + ")");
+                bool clean = true, sameBack = true;
+                String notBack;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const String text = String::fromUTF8 (files[k].first, files[k].second);
+                    const var preset = JSON::parse (text);
+                    // no buffer, image, samples or anybody's paths
+                    bool paths = false;
+                    for (auto& tok : StringArray::fromTokens (text, "\"", {}))
+                        paths = paths || tok.containsChar ('/') || tok.containsChar ('\\');
+                    clean = clean && ! text.contains ("\"buffer\"") && ! text.contains ("\"image\"") && ! text.contains ("\"samples\"") && ! paths
+                            && preset["app"].toString() == "Shell";
+                    // a session of the app: Shell writes it back unchanged (but for the buffers and the date)
+                    pm.selectSession (pm.store.displayNames().indexOf (names[k]));
+                    var back = pm.toSessionJson ({}, {}, false);
+                    auto strip = [] (var v)
+                    {
+                        if (auto* o = v.getDynamicObject()) o->removeProperty ("savedAt");
+                        if (const auto* arr = v["shapes"].getArray())
+                            for (auto& sh : *arr) if (auto* so = sh.getDynamicObject()) so->removeProperty ("buffer");
+                        return JSON::toString (v, true);
+                    };
+                    var copy = JSON::parse (text);
+                    if (strip (back) != strip (copy))
+                    {
+                        sameBack = false;
+                        notBack << names[k] << " ";
+                        if (shots != File())
+                        {
+                            shots.getChildFile ("preset-" + String (k + 1) + "-file.json").replaceWithText (strip (copy));
+                            shots.getChildFile ("preset-" + String (k + 1) + "-app.json").replaceWithText (strip (back));
+                        }
+                    }
+                }
+                check (clean, "presets: none has a buffer, an image, samples or a path");
+                check (sameBack, "presets: Shell writes each back unchanged " + notBack);
+                // a removed one stays removed; a state from before the presets shows them
+                pm.notifyToast (pm.store.remove (pm.store.displayNames().indexOf ("2 Rhythm")));
+                MemoryBlock st;
+                presetProc->getStateInformation (st);
+                {
+                    ShellProcessor again;
+                    again.prepareToPlay (48000, 512);
+                    again.setStateInformation (st.getData(), (int) st.getSize());
+                    const auto shown = again.model.store.displayNames();
+                    check (! shown.contains ("2 Rhythm") && shown.contains ("1 Calm") && shown.contains ("4 Extreme"),
+                           "presets: one removed with x stays removed after save / restore");
+                }
+                {
+                    auto xml = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                    std::function<void (XmlElement&)> forget = [&forget] (XmlElement& e)
+                    {
+                        e.removeAttribute ("removedPresets");
+                        for (auto* c : e.getChildIterator()) forget (*c);
+                    };
+                    if (xml != nullptr) forget (*xml);
+                    MemoryBlock old;
+                    if (xml != nullptr) AudioProcessor::copyXmlToBinary (*xml, old);
+                    ShellProcessor older;
+                    older.prepareToPlay (48000, 512);
+                    older.setStateInformation (old.getData(), (int) old.getSize());
+                    bool four = true;
+                    for (auto& n : names) four = four && older.model.store.displayNames().contains (n);
+                    check (xml != nullptr && four, "presets: a state saved before them shows the four");
+                }
+                // the demo sounds in the eight buffers, for what follows
+                for (int i = 0; i < NUM_SHAPES; ++i) pm.importInto ({ i }, data.getChildFile ("newset0_" + String (i) + ".wav"));
+                ++step; return;
+            }
+            case 15:
+            {
+                auto& pm = presetProc->model;
+                if (! waitFor (! pm.isLoading() && pm.bufferSeconds (7) > 0, "preset sounds load")) return;
+                // the user's background image stays too
+                Image img (Image::RGB, 64, 32, true);
+                Graphics (img).fillAll (Colours::orange);
+                const File png = dir.getChildFile ("preset-bg.png");
+                {
+                    png.deleteFile();
+                    FileOutputStream os (png);
+                    PNGImageFormat().writeImageToStream (img, os);
+                }
+                pm.loadBackgroundImage (png);
+                pm.setBackgroundImageAmount (0.6f);
+                pm.setBackgroundImageCrop (true);
+                const String imgId = pm.bgImage.id;
+                std::array<double, NUM_SHAPES> soundLens {};
+                for (int i = 0; i < NUM_SHAPES; ++i) soundLens[(size_t) i] = pm.bufferSeconds (i);
+                pm.store.addPreset ("2 Rhythm.json", BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize);   // back, as after importing it
+                bool keeps = true, playKept = true, imageKept = true;
+                String peaks;
+                float worst = 0;
+                int k = 0;
+                for (auto& n : StringArray { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" })
+                {
+                    const bool playing = (k++ % 2) == 0;
+                    pm.setPlaying (playing);
+                    const String msg = pm.selectSession (pm.store.displayNames().indexOf (n));
+                    playKept = playKept && pm.flag ("play") == playing && msg == "Preset \"" + n + "\" loaded.";
+                    for (int i = 0; i < NUM_SHAPES; ++i) keeps = keeps && std::abs (pm.bufferSeconds (i) - soundLens[(size_t) i]) < 1e-9;
+                    imageKept = imageKept && pm.bgImage.valid() && pm.bgImage.id == imgId && std::abs (pm.bgImage.amount - 0.6f) < 1e-6f && pm.bgImage.crop;
+                    // the output of each with eight sounds, 10 s
+                    pm.setPlaying (true);
+                    float peak = 0;
+                    for (int b = 0; b < 48000 * 10 / 512; ++b)
+                    {
+                        buf.clear();
+                        presetProc->processBlock (buf, midi);
+                        peak = std::max ({ peak, buf.getMagnitude (0, 0, buf.getNumSamples()), buf.getMagnitude (1, 0, buf.getNumSamples()) });
+                    }
+                    worst = std::max (worst, peak);
+                    peaks << n << " " << String (Decibels::gainToDecibels (peak), 1) << " dBFS  ";
+                }
+                check (keeps, "presets: every shape keeps its sound");
+                check (playKept, "presets: they do not start or stop playback; the toast names the preset");
+                check (imageKept, "presets: the background image stays, with its Amount and Fit");
+                check (worst < 1.0f && worst > 0.001f, "presets: each stays under 0 dBFS with eight sounds (" + peaks.trim() + ")");
+                pm.setPlaying (false);
+                ++step; return;
+            }
+            case 16:
                 finish();
                 return;
             default: return;

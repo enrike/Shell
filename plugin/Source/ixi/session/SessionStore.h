@@ -14,6 +14,10 @@
     - Import: multi-select, only the chosen files; the first one becomes the current session.
     - x removes from the list only (the file is kept). Picking the current session again reloads it.
     - Switching sessions never starts or stops playback (the app swaps its sample library).
+    - Presets (README "Presets"): four sessions inside the app, without samples. Call addPreset() for
+      each in the constructor, after setting `looksValid`. They are in the list from the first start and in
+      states saved before they existed; one removed with x stays removed. The plugin state keeps only the
+      names of the removed ones, never the presets, so a new version can improve them.
 
     Threading: message thread, except toState / fromState, which hosts may call from their own
     thread (see snippets/TimedMessageLock.h); the list is guarded by `lock`.
@@ -28,7 +32,7 @@ namespace ixi
 class SessionStore
 {
 public:
-    struct Entry { juce::File file; juce::var data; };
+    struct Entry { juce::File file; juce::var data; bool preset = false; };
 
     explicit SessionStore (juce::String appNameToUse) : appName (std::move (appNameToUse)) {}
 
@@ -58,6 +62,21 @@ public:
     {
         if (index < 0 || index >= (int) sessions.size()) return {};
         return std::next (sessions.begin(), index)->first;
+    }
+
+    /** Adds a session that comes inside the app. `fileName` is its name in presets/, e.g. "1 Calm.json":
+        it is the text in the combo and its id in saved states, so do not rename it once released.
+        False (and nothing added) if it is not a session of this app or it carries samples. */
+    bool addPreset (const juce::String& fileName, const void* jsonData, int jsonSize)
+    {
+        const auto data = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (jsonData), jsonSize));
+        const bool ok = isSessionObject (data) && data["app"].isString() && ! data.hasProperty ("samples");
+        jassert (ok);
+        if (! ok) return false;
+        const juce::ScopedLock sl (lock);
+        presets[fileName] = data;
+        sessions[fileName] = { juce::File(), data, true };
+        return true;
     }
 
     bool isSessionObject (const juce::var& v) const
@@ -93,8 +112,11 @@ public:
         const juce::ScopedLock sl (lock);
         const auto key = keyAt (index);
         if (key.isEmpty()) return {};
+        const bool wasPreset = sessions[key].preset;
         sessions.erase (key);
+        if (presets.count (key) > 0) removedPresets.addIfNotAlreadyThere (key);
         if (selected == key) selected = {};
+        if (wasPreset) return "Removed the preset \"" + niceName (key) + "\" from the list.";
         return "Removed \"" + niceName (key) + "\" from the list (the file is kept).";
     }
 
@@ -224,6 +246,7 @@ public:
         juce::Array<juce::var> list;
         for (auto& [key, e] : sessions)
         {
+            if (e.preset) continue;   // it comes with the app
             auto* o = new juce::DynamicObject();
             o->setProperty ("key", key);
             o->setProperty ("file", e.file.getFullPathName());
@@ -232,6 +255,7 @@ public:
         }
         state.setProperty ("sessions", juce::JSON::toString (juce::var (list), true), nullptr);
         state.setProperty ("selectedSession", selected, nullptr);
+        state.setProperty ("removedPresets", juce::JSON::toString (juce::var (removedPresets), true), nullptr);
     }
 
     void fromState (const juce::ValueTree& state)
@@ -239,6 +263,12 @@ public:
         if (! state.hasProperty ("sessions")) return;
         const juce::ScopedLock sl (lock);
         sessions.clear();
+        removedPresets.clear();
+        const auto removed = juce::JSON::parse (state["removedPresets"].toString());   // absent in older states: none
+        if (const auto* names = removed.getArray())
+            for (const auto& n : *names) removedPresets.addIfNotAlreadyThere (n.toString());
+        for (auto& [key, data] : presets)
+            if (! removedPresets.contains (key)) sessions[key] = { juce::File(), data, true };
         const auto parsed = juce::JSON::parse (state["sessions"].toString());   // keep alive while iterating
         if (const auto* list = parsed.getArray())
             for (const auto& item : *list)
@@ -256,5 +286,7 @@ public:
 
 private:
     juce::String appName;
+    std::map<juce::String, juce::var> presets;   // as they come with the app
+    juce::StringArray removedPresets;             // taken off the list with x
 };
 } // namespace ixi

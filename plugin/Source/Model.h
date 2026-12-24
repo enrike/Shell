@@ -290,8 +290,8 @@ private:
     /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */
     void nameIfRecorded (int i, const BufferData* b);
     bool writeWav (const BufferData& b, int len, const juce::File& f) const;
-    void applySettingsJson (const juce::var& settings);
-    void applyLook (const juce::var& settings);
+    void applySettingsJson (const juce::var& settings, bool keepImage = false);
+    void applyLook (const juce::var& settings, bool keepImage = false);
 
     ShellEngine& engine;
     juce::AudioProcessorValueTreeState& apvts;

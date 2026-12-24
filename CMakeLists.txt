@@ -67,7 +67,8 @@ set(SHELL_SOURCES
 target_sources(Shell PRIVATE ${SHELL_SOURCES} plugin/Source/StandaloneApp.cpp)
 target_include_directories(Shell PRIVATE plugin/Source)
 
-juce_add_binary_data(ShellAssets SOURCES plugin/Resources/ixi_logo.png)
+juce_add_binary_data(ShellAssets SOURCES plugin/Resources/ixi_logo.png
+    "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
 
 set(SHELL_DEFINITIONS
     JUCE_WEB_BROWSER=0

@@ -105,6 +105,12 @@ docs/DESIGN.md.
   (`ShellEditor::setFullView`; kiosk in the standalone, tried under Xvfb; the field fills a plugin's window);
   Esc leaves without stopping anything; "Exit Full Screen" near the top. Not tried with a real window manager,
   macOS or Windows yet. Guide's "Mute and Lock on one line" reviewed: Shell already has them in one row of buttons.
+- 2026-12-24, owner (guide §5 "Presets"), branch `session-presets` (from `first-version`): the four presets
+  (`presets/*.json` from `scripts/make-presets.py`, in the binary); the guide's `SessionStore.h` and `SessionRow.h`
+  copied unchanged (`showReset` gone; new session's tooltip via `setNewSessionTooltip`); a shape without `buffer`
+  keeps its sound, a preset without `image` keeps the background image; toast "Preset "1 Calm" loaded." (+ "Load
+  a sample to hear it." with nothing loaded); the plugin state's session list via `SessionStore::toState`. Plugin
+  tests (the guide's list; peaks with the eight demo sounds -7.9 / -4.2 / -6.2 / -2.3 dBFS).
 - 2026-12-24, owner (guide §3, from Circles): **background image** in SETTINGS (Image: Load Image / name / x; Amount
   35 %; Fit Stretch | Crop), PNG / JPG dropped on the window, drawn into the field's cached layer under the guides;
   sessions keep a reduced copy (data URL), the plugin state each image once by id; reset to default and new session

@@ -285,7 +285,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     add ({ &sessionsHead, &sessionsBadge, &settingsHead, &settingsBadge, &sessionRow, &resetDefaultsBtn });
     sessionsBadge.setInterceptsMouseClicks (false, false);   // a click anywhere on the title line folds the card
     settingsBadge.setInterceptsMouseClicks (false, false);
-    sessionRow.showReset = false;   // "reset to default" is the last row of SETTINGS
+    sessionRow.setNewSessionTooltip ("Start from scratch: empty buffers, shapes at random places, the default settings");
     resetDefaultsBtn.setTooltip ("Back to the default settings (keeps the buffers and the session list). Click twice");
     resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
     imgLbl.setText ("Image");
@@ -309,7 +309,6 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
     sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
     sessionRow.onNew = [this] { model.newSession(); };
-    sessionRow.onReset = [this] { model.resetToDefault(); };
 
     pitchLbl.setText ("Pitch Range");
     pitchLbl.setTooltip ("Pitch at the left and right edges of the field, in semitones (0 = the buffer as it is)");

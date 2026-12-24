@@ -165,9 +165,17 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   are added to Shell's copy of `IxiUiKit.h` (not in the guide's template yet).
 - **Cards that fold** (2026-12-24, owner's OK, guide §3 / §5 b651433): SETTINGS & SESSIONS split into SESSIONS
   and SETTINGS, both folding (SESSIONS closed, SETTINGS open at first; plugin state). **SAMPLING never folds**:
-  sampling is Shell's centre (the guide allows it). `reset to default` moved to the last row of SETTINGS: Shell's
-  copy of `SessionRow.h` gets `showReset` (false here), not in the guide's template yet. To keep the panel within
+  sampling is Shell's centre (the guide allows it). `reset to default` moved to the last row of SETTINGS (the guide's
+  `SessionRow.h` no longer has it; Shell's copy is the template, unchanged, since the presets). To keep the panel within
   1280 × 960 the quad editor is 124 px (was 132) and no separator goes before `reset to default`.
+- **Presets** (2026-12-24, owner's OK, guide §5 "Presets", main 3ed4656): `presets/1 Calm.json`, `2 Rhythm`,
+  `3 Melody`, `4 Extreme` in the binary (`SessionStore::addPreset`). Shell has no `samples`: a preset is told by its
+  shapes having no `buffer` key (Shell's own sessions always write it, `null` when empty), so every shape keeps its
+  sound, and without `image` the background image stays. The files come from `scripts/make-presets.py` (Shell's
+  session format, same keys and order); a plugin test checks that Shell writes each back unchanged. Calm: three
+  voices, 66 BPM, minor pentatonic, long slots. Rhythm: eight voices, 120 BPM, short slots cut into pulses,
+  beat-repeat and tempo delays. Melody: major pentatonic, three shapes moving through it. Extreme: ±36 st, 168 BPM,
+  fast sweeps, dense grains, high feedback, master -6 dB.
 - **Background image** (2026-12-24, owner's OK, guide §3 d110f38): Image / Amount / Fit in SETTINGS, PNG / JPG
   dropped on the window, a reduced copy in sessions, once by id in the plugin state. **SETTINGS starts closed in
   Shell** (the guide opens it at first): with the image rows the panel would not fit at 1280 × 960 (owner's choice

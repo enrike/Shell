@@ -1,5 +1,6 @@
 // Shell — model. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Model.h"
+#include "BinaryData.h"
 
 #include <cmath>
 
@@ -255,6 +256,11 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
     store.snapshot = [this] { return toSessionJson(); };
     store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
     store.looksValid = [] (const var& v) { return v["shapes"].isArray(); };
+    // the four presets (guide §5 "Presets"): sessions without buffers, so every shape keeps its sound
+    store.addPreset ("1 Calm.json", BinaryData::_1_Calm_json, BinaryData::_1_Calm_jsonSize);
+    store.addPreset ("2 Rhythm.json", BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize);
+    store.addPreset ("3 Melody.json", BinaryData::_3_Melody_json, BinaryData::_3_Melody_jsonSize);
+    store.addPreset ("4 Extreme.json", BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize);
     startTimerHz (15);
 }
 
@@ -1067,9 +1073,10 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     return var (root.release());
 }
 
-void Model::applyLook (const var& g)
+void Model::applyLook (const var& g, bool keepImage)
 {
     background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
+    if (! (keepImage && ! g.hasProperty ("image")))   // a preset without an image leaves the user's (guide §5)
     {
         const var im = g["image"];
         const String data = im.isObject() ? im["data"].toString() : String();
@@ -1092,7 +1099,7 @@ void Model::applyLook (const var& g)
     sequenceVisible = g.hasProperty ("sequenceVisible") ? (bool) g["sequenceVisible"] : true;
 }
 
-void Model::applySettingsJson (const var& g)
+void Model::applySettingsJson (const var& g, bool keepImage)
 {
     setParam ("masterVolume", (float) num (g["masterVolumeDb"], MIN_DB, MAX_DB, 0));
     setParam ("bpm", (float) num (g["bpm"], MIN_BPM, MAX_BPM, DEFAULT_BPM));
@@ -1109,7 +1116,7 @@ void Model::applySettingsJson (const var& g)
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
-    applyLook (g);
+    applyLook (g, keepImage);
 }
 
 bool Model::applySessionJson (const var& data, const File& sessionFile)
@@ -1118,8 +1125,12 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
     const auto* arr = data["shapes"].getArray();
     if (arr == nullptr) return false;
-    if (restoringState) applyLook (data["settings"]);   // the parameters come from the APVTS part of the plugin state
-    else applySettingsJson (data["settings"]);
+    // a preset (guide §5): its shapes have no `buffer` key (Shell's own sessions always write it, null when empty),
+    // so every shape keeps its sound, and without `image` the background image stays
+    bool preset = true;
+    for (const auto& v : *arr) preset = preset && ! v.hasProperty ("buffer");
+    if (restoringState) applyLook (data["settings"], preset);   // the parameters come from the APVTS part of the plugin state
+    else applySettingsJson (data["settings"], preset);
 
     struct Load { int shape; File file; };
     std::vector<Load> toLoad;
@@ -1156,7 +1167,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
         pushShape (i);
 
-        // its buffer: by path, else the same name next to the session file
+        // its buffer: by path, else the same name next to the session file; none in a preset: it keeps its sound
+        if (! v.hasProperty ("buffer")) continue;
         const var buf = v["buffer"];
         const String path = buf["path"].toString(), name = buf["name"].toString();
         File f;
@@ -1265,6 +1277,20 @@ String Model::selectSession (int index)
     lastSessionNote = {};
     String msg = store.select (index);
     if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + DOT + lastSessionNote + ".";
+    bool preset = false;
+    {
+        const ScopedLock sl (store.lock);
+        const auto it = store.sessions.find (store.keyAt (index));
+        preset = it != store.sessions.end() && it->second.preset && store.selected == it->first;
+    }
+    if (preset)
+    {
+        // the guide's words for a preset (§5)
+        msg = "Preset \"" + ixi::SessionStore::niceName (store.keyAt (index)) + "\" loaded.";
+        bool anySound = false;
+        for (int i = 0; i < NUM_SHAPES; ++i) anySound = anySound || bufferSeconds (i) > 0;
+        if (! anySound) msg << " Load a sample to hear it.";
+    }
     notifySessions();
     return msg;
 }
@@ -1347,19 +1373,16 @@ ValueTree Model::toValueTree()
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
+    store.toState (v);
     {
-        // as SessionStore::toState, with the images taken out
-        const ScopedLock sl (store.lock);
-        Array<var> list;
-        for (auto& [key, e] : store.sessions)
+        // the session list without the image data (each image once, below)
+        const var list = JSON::parse (v.getProperty ("sessions").toString());
+        if (const auto* items = list.getArray())
         {
-            auto* o = new DynamicObject();
-            o->setProperty ("key", key);
-            o->setProperty ("file", e.file.getFullPathName());
-            o->setProperty ("data", strip (e.data));
-            list.add (var (o));
+            for (const auto& item : *items)
+                if (auto* o = item.getDynamicObject()) o->setProperty ("data", strip (item["data"]));
+            v.setProperty ("sessions", JSON::toString (list, true), nullptr);
         }
-        v.setProperty ("sessions", JSON::toString (var (list), true), nullptr);
     }
     v.setProperty ("images", JSON::toString (var (images.release()), true), nullptr);
     return v;
