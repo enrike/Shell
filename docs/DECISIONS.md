@@ -57,7 +57,7 @@ Decisions taken with the owner while building Shell. Shared ones go to
   the sample library row (each shape has its own buffer); the SAMPLING card is adapted (it is the app's core:
   round the eight buffers on the beat, recordings in memory, no time limit); MIDI is declared and unused.
 - **Session keys** (guide): the field colour is `backgroundColor`; the SAMPLING card's Source and Start at are plugin
-  state (`recSource`, `startAtDb` on the model's ValueTree), not session data.
+  state (`recSource`, `startAtDb`, `recGainDb_<source>` on the model's ValueTree), not session data.
 - **SHAPE card, compact**: the five shape buttons (Mute, Reverse, Lock, Reset, Random) in one row and the quad
   editor at 186 px, so the whole panel fits at the default 1280 × 960 without a scroll bar.
 - **Vertex menu Start** (decision 13): Stop keeps the vertex's path, Start replays it; Reset (vertex or shape)
@@ -141,3 +141,10 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   copies the region and reverse (the guide's "sound"), from the menu too.
 - **Numbered pitch references** (2026-12-22, owner: "igual que SpinDrum"): SpinDrum's rule and function, so every
   app numbers its pitch axis the same way; fewer numbers than Shell had at ±12, but never none in a narrow range.
+- **SAMPLING Gain** (2026-12-24, owner's OK to Circles' proposal, guide §6 branch `sampling-gain`): sampling
+  Shell's output and playing it back lost 11.8 dB a round (a shape at volume 0.8 = -5.8 dB, the mix × 0.5 =
+  -6.0 dB), so repeated resampling faded out. A Gain row under Source, -24..+24 dB in 0.1 steps, one value per
+  source, plugin state; applied (glided) before the meter and Start at, so they show what is recorded. Defaults:
+  0 dB on the inputs, +11.8 dB on Shell output and Input + Shell output. Four rounds in a row: -0.15 dB (engine
+  test). The hint line "Slot lengths and BPM…" moved into the Sample button's tooltip so the panel still fits at
+  1280 × 960.

@@ -191,6 +191,12 @@ public:
     void setRecThresholdDb (float db);
     std::atomic<int> source { (int) RecSource::Input12 };
     std::atomic<float> thresholdDb { kRecThresholdOff };
+    /** SAMPLING's Gain, one per source (dB, kRecGainMinDb..kRecGainMaxDb, 0.1 steps; defaults kRecGainDefaultDb). */
+    float recGainDb (RecSource s) const { return recGains[(size_t) juce::jlimit (0, kNumRecSources - 1, (int) s)].load(); }
+    float recGainDb() const { return recGainDb (recSource()); }
+    void setRecGainDb (RecSource s, float db);
+    std::array<std::atomic<float>, kNumRecSources> recGains { { { kRecGainDefaultDb[0] }, { kRecGainDefaultDb[1] }, { kRecGainDefaultDb[2] },
+                                                                { kRecGainDefaultDb[3] }, { kRecGainDefaultDb[4] } } };
     std::atomic<int> numInputs { 2 };              // set by the processor
 
     // ---- engine read-back (UI) ----

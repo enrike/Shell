@@ -95,6 +95,19 @@ static double num (const var& v, double lo, double hi, double fallback)
     return std::isfinite (n) ? jlimit (lo, hi, n) : fallback;
 }
 
+/** A number from the plugin state: a ValueTree read back from XML holds its properties as text. */
+static double stateNum (const var& v, double lo, double hi, double fallback)
+{
+    if (v.isString())
+    {
+        const auto t = v.toString().trim();
+        if (t.isEmpty() || ! t.containsOnly ("0123456789.-+eE")) return fallback;
+        const double n = t.getDoubleValue();
+        return std::isfinite (n) ? jlimit (lo, hi, n) : fallback;
+    }
+    return num (v, lo, hi, fallback);
+}
+
 static var pathToVar (const PathData& p)
 {
     if (! p.valid()) return {};
@@ -212,6 +225,7 @@ Params Model::engineParams() const
     p.effectsOn = flag ("effectsOn");
     p.source = recSource();
     p.thresholdDb = recThresholdDb();
+    p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();
     return p;
 }
@@ -567,6 +581,13 @@ void Model::setSampling (bool on)
 void Model::setRecSource (RecSource s)
 {
     source = jlimit (0, kNumRecSources - 1, (int) s);
+    notifySampling();
+}
+
+void Model::setRecGainDb (RecSource s, float db)
+{
+    const int i = jlimit (0, kNumRecSources - 1, (int) s);
+    recGains[(size_t) i] = std::round (jlimit (kRecGainMinDb, kRecGainMaxDb, db) * 10.0f) / 10.0f;
     notifySampling();
 }
 
@@ -1186,6 +1207,7 @@ ValueTree Model::toValueTree()
     // the SAMPLING card's settings are plugin state, not session data (guide)
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("startAtDb", recThresholdDb(), nullptr);
+    for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
     store.toState (v);
     return v;
 }
@@ -1195,7 +1217,10 @@ void Model::fromValueTree (const ValueTree& v)
     if (! v.hasType ("MODEL")) return;
     for (int i = 0; i < kNumRecSources; ++i)
         if (v.getProperty ("recSource").toString() == kRecSourceIds[i]) setRecSource ((RecSource) i);
-    setRecThresholdDb ((float) num (v.getProperty ("startAtDb", kRecThresholdOff), kRecThresholdOff, 0, kRecThresholdOff));
+    setRecThresholdDb ((float) stateNum (v.getProperty ("startAtDb", kRecThresholdOff), kRecThresholdOff, 0, kRecThresholdOff));
+    for (int i = 0; i < kNumRecSources; ++i)
+        setRecGainDb ((RecSource) i, (float) stateNum (v.getProperty (String ("recGainDb_") + kRecSourceIds[i], kRecGainDefaultDb[i]),
+                                                  kRecGainMinDb, kRecGainMaxDb, kRecGainDefaultDb[i]));
     store.fromState (v);
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());

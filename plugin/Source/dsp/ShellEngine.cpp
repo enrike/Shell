@@ -746,6 +746,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     if (! playing) sState = SamplerState::Idle;
 
     const float mT = dbToGain (p.masterDb);
+    const float rgT = dbToGain (std::clamp (p.recGainDb, kRecGainMinDb, kRecGainMaxDb));
     const float* in0 = inL;
     const float* in1 = p.numInputs >= 2 && inR != nullptr ? inR : inL;
     float pkL = 0, pkR = 0;
@@ -799,6 +800,11 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
             case RecSource::Output:  sL = l; sR = r; break;
             case RecSource::InputPlusOutput: sL = a0 + l; sR = a1 + r; break;
         }
+        // the source's Gain, before the meter and Start at: what they show is what is recorded
+        if (recG < 0 || std::abs (rgT - recG) <= 1.0e-6f) recG = rgT;   // the first block starts on it
+        else recG += (rgT - recG) * kMaster;
+        sL *= recG;
+        sR *= recG;
         inPkL = std::max (inPkL, std::abs (sL));
         inPkR = std::max (inPkR, std::abs (sR));
 

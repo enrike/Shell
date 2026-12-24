@@ -598,6 +598,24 @@ struct Runner : private Timer
                 check (m.isSampling() == wasSampling, "nor does sample ->");
                 editor->keyPressed (KeyPress ('s', {}, 's'));
                 check (m.sequenceVisible && field.slotAt (slot0) == 0 && c.seqBtn.getButtonText() == "Hide Sequence (S)", "S shows it again");
+                {
+                    // SAMPLING's Gain: one value per source, the slider shows the chosen source's, double-click = its default
+                    const auto srcWas = m.recSource();
+                    m.setRecSource (RecSource::Output);
+                    check (std::abs (c.recGain.getValue() - kRecGainOutputDb) < 1e-4 && std::abs (c.recGain.getDoubleClickReturnValue() - kRecGainOutputDb) < 1e-4,
+                           "Gain: Shell output starts at +11.8 dB (its double-click value)");
+                    c.recGain.setValue (3.0, sendNotificationSync);
+                    check (std::abs (m.recGainDb (RecSource::Output) - 3.0f) < 1e-4f && std::abs (m.engineParams().recGainDb - 3.0f) < 1e-4f,
+                           "Gain: the slider sets the source's gain (and the engine's)");
+                    m.setRecSource (RecSource::Input12);
+                    check (std::abs (c.recGain.getValue()) < 1e-4 && std::abs (c.recGain.getDoubleClickReturnValue()) < 1e-4
+                               && std::abs (m.recGainDb (RecSource::Output) - 3.0f) < 1e-4f,
+                           "Gain: another source shows its own (inputs: 0 dB), the output keeps its own");
+                    m.setRecGainDb (RecSource::Output, 40.0f);
+                    check (std::abs (m.recGainDb (RecSource::Output) - kRecGainMaxDb) < 1e-4f, "Gain: clamped to +24 dB");
+                    m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
+                    m.setRecSource (srcWas);
+                }
                 m.selectOnly (0);
                 (void) field.getTooltip();
                 step = 5; return;
@@ -639,10 +657,16 @@ struct Runner : private Timer
                 m.setRotation (4, -45.5f);
                 m.sequenceVisible = false;
                 m.copySound (3, 5);
+                m.setRecGainDb (RecSource::Output, 7.5f);
+                m.setRecGainDb (RecSource::Input1, -3.24f);
+                m.setRecThresholdDb (-30.0f);
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
                 proc->getStateInformation (state);
+                m.setRecThresholdDb (kRecThresholdOff);   // SAMPLING back to its defaults for what follows
+                m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
+                m.setRecGainDb (RecSource::Input1, 0.0f);
                 ++step; return;
             }
             case 7:
@@ -660,6 +684,10 @@ struct Runner : private Timer
                 check (std::abs (m2.param ("masterVolume") + 6.0f) < 0.01f, "state: master volume");
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
+                check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
+                check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.2f) < 1e-4f
+                           && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
+                       "state: SAMPLING's Gain, one per source (0.1 dB steps): " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
                 bool same = true;
                 for (int i = 0; i < NUM_SHAPES; ++i)
                     same = same && lens[(size_t) i] == (int) std::lround (m2.bufferSeconds (i) * 1000)

@@ -96,6 +96,11 @@ docs/DESIGN.md.
   (`pitchLabelStepCents` in `dsp/PitchGrid.h`, as SpinDrum's): ±12 now shows -6, 0, +6 (before: every 1-2 st), a
   1-semitone range every 10 cents (before: no number). Engine test over many ranges; plugin test snapshots
   `pitch_narrow_cents.png` / `pitch_narrow_scale.png`.
+- 2026-12-24, owner (Circles' proposal, guide §6 branch `sampling-gain`): SAMPLING **Gain** under Source, per
+  source, -24..+24 dB (`Params::recGainDb`, `Model::recGains`, plugin state `recGainDb_<source>`), before the meter
+  and Start at. Shell output loses 11.84 dB a round; default +11.8 dB there, 0 dB on the inputs; four rounds:
+  -0.15 dB (engine `testSamplingGain`). Pre-existing bug found by the new state test: numbers in the plugin state
+  come back from XML as text and `num()` rejected them, so **Start at** was never restored (`stateNum`).
 - 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
   buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
   file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique

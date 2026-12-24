@@ -263,19 +263,25 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
     recSourceBox.setTooltip ("What to sample: an input of the sound card (in a plugin, of the host), Shell's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
+    recGainLbl.setText ("Gain");
+    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.1);
+    recGain.setTooltip ("The level of what is sampled, before the meter and Start at, one value per source. For Shell's output "
+                        "it makes up what a shape loses (+11.8 dB: a shape at the default volume plays a recording at its own "
+                        "level). Double-click: the default");
+    recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
     recStartLbl.setText ("Start at");
     recThreshold.setRange (kRecThresholdOff, 0.0, 1.0);
     recThreshold.setTooltip ("Wait until the sound reaches this level, then start at once (all the way left = off: start on the next beat)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
     recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): slot 1 records into buffer 1 "
-                                         "as many beats as it is long, then slot 2 into buffer 2... round the eight, until you stop it"));
+                                         "as many beats as it is long, then slot 2 into buffer 2... round the eight, until you stop it. "
+                                         "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
     clearBtn.onConfirm = [this] { model.clearAllBuffers(); };
     seqBtn.setTooltip ("Hide or show the sequence bar at the top of the field (S); sampling goes on while it is hidden");
     seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
-    recHelp.setText (String::fromUTF8 ("Slot lengths and BPM: the bar at the top of the field."));
-    add ({ &recSourceLbl, &recSourceBox, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &seqBtn, &recHelp });
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &seqBtn });
 
     // ---------------- SETTINGS & SESSIONS (ixi template)
     add ({ &settingsHead, &sessionRow });
@@ -454,6 +460,10 @@ void InspectorContent::syncSampling()
     const float thr = model.recThresholdDb();
     recThreshold.setValue (thr, dontSendNotification);
     recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");
+    const float gain = model.recGainDb();
+    recGain.setValue (gain, dontSendNotification);
+    recGain.setDoubleClickReturnValue (true, kRecGainDefaultDb[jlimit (0, kNumRecSources - 1, (int) model.recSource())]);
+    recGainVal.setText ((gain > 0.05f ? "+" : "") + String (gain, 1) + " dB");
     lastRecTick = 0;
     tick();
 }
@@ -626,13 +636,13 @@ void InspectorContent::resized()
         y += 14 + 6;
     }
     labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
+    y += 4;
+    labelled (recGainLbl, recGain, &recGainVal, 52, 56, 20);
+    y += 3;
+    labelled (recStartLbl, recThreshold, &recStartVal, 52, 56, 20);
     y += 6;
-    labelled (recStartLbl, recThreshold, &recStartVal, 52, 50, 20);
-    y += 6;
-    recBtn.setBounds (ix, y, iw, 26);
-    y += 26 + 4;
-    recHelp.setBounds (ix, y, iw, 13);
-    y += 13;
+    recBtn.setBounds (ix, y, iw, 24);   // with Gain the whole panel still fits at 1280 x 960
+    y += 24;
     sep();
     rowOf ({ &clearBtn, &seqBtn }, btnH);
     y += cardPad;

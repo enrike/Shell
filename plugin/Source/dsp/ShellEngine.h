@@ -73,6 +73,12 @@ constexpr int kNumRecSources = 5;
 inline constexpr const char* kRecSourceNames[kNumRecSources] = {
     "Input 1", "Input 2", "Input 1+2 (stereo)", "Shell output", "Input + Shell output" };
 inline constexpr const char* kRecSourceIds[kNumRecSources] = { "in1", "in2", "in12", "out", "inout" };
+/** SAMPLING's Gain (dB), one value per source, applied before the meter and Start at (owner, 2026-12-24, from
+    Circles). The output's default makes up what a shape loses when it plays a buffer at the default volume in the
+    middle: the mix x 0.5 (-6.0 dB) and 0.8³ (-5.8 dB), so sampling the output again and again keeps the level. */
+constexpr float kRecGainMinDb = -24.0f, kRecGainMaxDb = 24.0f;
+constexpr float kRecGainOutputDb = 11.8f;
+inline constexpr float kRecGainDefaultDb[kNumRecSources] = { 0.0f, 0.0f, 0.0f, kRecGainOutputDb, kRecGainOutputDb };   // by RecSource
 constexpr float kRecThresholdOff = -61.0f;   // "Start at" slider minimum = off (start on the next beat)
 
 float dbToGain (float db) noexcept;
@@ -150,6 +156,7 @@ struct Params
     bool pitchOn = true, effectsOn = true;
     RecSource source = RecSource::Input12;
     float thresholdDb = kRecThresholdOff;
+    float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
     bool monoOut = false;              // a mono output: outL gets the downmix (also metered); outR is scratch
 };
@@ -321,6 +328,7 @@ private:
     int nextSlot = 0, recSlot = -1, recPos = 0, recLen = 0;
     BufferData* recBuf = nullptr;
     float inPkL = 0, inPkR = 0;
+    float recG = -1.0f;                 // the sampler source's gain, gliding to Params::recGainDb (< 0: not set yet)
 };
 
 /** Message thread: owns every buffer and path handed to the engine and frees them once the audio thread cannot be

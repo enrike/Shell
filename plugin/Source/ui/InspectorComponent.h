@@ -98,6 +98,7 @@ public:
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
     juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;
+    juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Lock", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
@@ -148,9 +149,9 @@ private:
     Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::ComboBox recSourceBox;
     juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    Txt recGainLbl, recGainVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Btn recBtn { {}, Btn::danger(), 12.0f };
     ixi::ui::ConfirmButton clearBtn { "Clear all buffers", Btn::danger(), 11.0f };
-    Txt recHelp { ixi::ui::sans (10.0f), ixi::ui::muted };
     double lastRecTick = 0;
     bool recBlink = false;
 

@@ -44,7 +44,8 @@ inside a DAW, on Windows, macOS and Linux.
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
 - **Sampling** (R): on the next beat slot 1 records its length into buffer 1, then slot 2 into buffer 2, and so on
   round the eight until you stop it; off slots and locked buffers are skipped. The buffers keep playing while they
-  are recorded. Source: an input, Shell's own output or both; **Start at** waits for the sound.
+  are recorded. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
+  output starts at +11.8 dB, so sampling it again and again keeps the level); **Start at** waits for the sound.
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
   its slots start on the song's beats.
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid.

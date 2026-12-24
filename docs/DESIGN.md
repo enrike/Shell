@@ -71,7 +71,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   being recorded finishes). Slots that are off and locked buffers are skipped without taking time. Writing is in
   place, so a buffer keeps looping while it is recorded (decision 14) and the new sound is heard as the write head
   passes. Changing a slot's length or the BPM affects the **next** recording of that buffer only; imported sounds
-  keep their own length (fixes §6.1, §6.4, §6.5). Input source and **Start at** threshold as the guide's SAMPLING
+  keep their own length (fixes §6.1, §6.4, §6.5). Input source, **Gain** (per source) and **Start at** threshold as the guide's SAMPLING
   card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
@@ -133,7 +133,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`);
      Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
-  2. **SAMPLING** — the guide's card adapted: source, mini meter, Start at, badge READY / WAITING / ● REC slot n,
+  2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
   3. **SETTINGS & SESSIONS** — Session rows; Pitch Range + Grid; Background | Hide Guides (G); Effects on / off,
      Pitch on / off, Sync to host on / off.

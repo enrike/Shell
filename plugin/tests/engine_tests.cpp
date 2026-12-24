@@ -694,6 +694,65 @@ struct SamplerRig : Rig
     }
 };
 
+/** SAMPLING's Gain (owner, 2026-12-24): sampling Shell's output again and again keeps the level. Round k: shape k
+    (default volume, centred, untouched square, no fill) plays buffer k, slot k + 1 records the output into buffer k + 1. */
+float roundTripDb (float gainDb, int rounds)
+{
+    Rig r;
+    r.p.bpm = 120;
+    r.p.source = RecSource::Output;
+    r.p.recGainDb = gainDb;
+    const double w = 2 * 3.141592653589793 * 220.0 / SR;
+    const int len = (int) std::lround (110.0 / 220.0 * SR);   // one beat, whole cycles
+    r.shape (0, 0.5f, DEFAULT_VOLUME, makeBuffer (len, SR, [w] (int i) { return 0.5f * (float) std::sin (w * i); }));
+    for (int n = 0; n < NUM_SHAPES; ++n) { r.e->shapes.beats[(size_t) n] = 1; r.e->shapes.slotOn[(size_t) n] = 0; }
+    auto rms = [] (const BufferData* b)
+    {
+        double s = 0;
+        const int n = b != nullptr ? b->len.load() : 0;
+        for (int i = n / 5; i < n * 4 / 5; ++i) s += (double) b->L[(size_t) i] * b->L[(size_t) i];
+        return std::sqrt (s / std::max (1, n * 3 / 5));
+    };
+    const double first = rms (r.pool.bufferOf (0));
+    for (int k = 0; k < rounds; ++k)
+    {
+        for (int n = 0; n < NUM_SHAPES; ++n) { r.e->shapes.mute[(size_t) n] = n == k ? 0 : 1; r.e->shapes.slotOn[(size_t) n] = n == k + 1 ? 1 : 0; }
+        r.e->shapes.x[(size_t) k] = 0.5f;
+        r.e->shapes.y[(size_t) k] = 0.5f;
+        r.e->shapes.volume[(size_t) k] = DEFAULT_VOLUME;
+        r.pool.ensureCapacity (k + 1, ShellEngine::slotSamples (1, 120, SR), SR);
+        r.p.sampling = true;
+        r.run (r.frames (1.6), 256, [&] (long) { r.pool.collect(); });
+        r.p.sampling = false;
+        r.run (r.frames (0.6));
+    }
+    const double last = rms (r.pool.bufferOf (rounds));
+    return (float) (20.0 * std::log10 (std::max (1e-12, last) / first));
+}
+
+void testSamplingGain()
+{
+    const float plain = roundTripDb (0.0f, 1), kept = roundTripDb (kRecGainOutputDb, 4);
+    std::printf ("  sampling the output: %.2f dB per round without Gain, %.2f dB after four rounds with %.1f dB\n", plain, kept, kRecGainOutputDb);
+    check (near (plain, -kRecGainOutputDb, 0.3), "sampling the output: a round trip loses " + std::to_string (plain) + " dB without Gain");
+    check (std::abs (kept) <= 1.0f, "sampling the output four times with the default Gain: " + std::to_string (kept) + " dB (within 1 dB)");
+    check (near (kRecGainDefaultDb[(int) RecSource::Input12], 0, 1e-9) && near (kRecGainDefaultDb[(int) RecSource::InputPlusOutput], kRecGainOutputDb, 1e-9),
+           "Gain defaults: 0 dB on the inputs, the output's loss where the output is sampled");
+    // before the meter and Start at: +6 dB on an input at 0.25 = a peak of 0.5, and Start at -7 dB starts
+    {
+        SamplerRig r;
+        r.p.source = RecSource::Input12;
+        r.p.recGainDb = 6.0206f;
+        r.input = [] (long) { return 0.25f; };
+        r.p.thresholdDb = -7.0f;
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (r.frames (0.05));
+        check (near (r.e->status.inPeakL.load(), 0.5, 1e-3) && r.e->status.recSlot.load() == 0,
+               "Gain comes before the meter and Start at (peak " + std::to_string (r.e->status.inPeakL.load()) + ")");
+    }
+}
+
 void testSampler()
 {
     const int beat = (int) std::lround (SR * 0.5);   // 120 bpm
@@ -938,6 +997,7 @@ int main (int argc, char** argv)
     testEffectModes();
     testStereoPhase();
     testPitchLabels();
+    testSamplingGain();
     testBlockSizeIndependence();
     testSampler();
     testHostSync();

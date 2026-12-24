@@ -46,6 +46,7 @@ THE SHAPE CARD
 
 SAMPLING
 - Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.
+- Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter and Start at show the level after Gain.
 - Start at (off when all the way left): wait until the sound reaches that level, then start at once (otherwise sampling starts on the next beat).
 - Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
