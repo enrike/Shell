@@ -92,7 +92,7 @@ void RecMeter::paint (Graphics& g)
 void ShapeButton::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (1.0f);
-    const bool isShown = model.shown == index;
+    const bool isShown = model.shown == index && ! model.selected.empty();   // none selected: the card is ALL SHAPES
     g.setColour (isShown ? Colours::white : slate50);
     g.fillRoundedRectangle (r, 3.0f);
     g.setColour (isShown ? slate700 : slate200);
@@ -179,7 +179,7 @@ private:
 
 void InspectorContent::openFillPicker()
 {
-    CallOutBox::launchAsynchronously (std::make_unique<FillPicker> (model, model.targetsFor (model.shown)), fillSwatch.getScreenBounds(), nullptr);
+    CallOutBox::launchAsynchronously (std::make_unique<FillPicker> (model, model.cardTargets()), fillSwatch.getScreenBounds(), nullptr);
 }
 
 // ---------------------------------------------------------------- InspectorContent
@@ -198,41 +198,39 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
-    effectBox.setTooltip ("What this shape's square drives (with the shape selected, every selected shape). "
-                          "Each mode gives the eight values another meaning: hover the square to see them");
+    effectBox.setTooltip ("What the shape's square drives. Each mode gives the eight values another meaning: hover the square "
+                          "to see them. Empty when the shapes have different effects." + String (" Acts on the selected shapes, or on all of them when none is selected."));
+    effectBox.setTextWhenNothingSelected ("(mixed)");
     effectBox.onChange = [this]
     {
         const int e = effectBox.getSelectedItemIndex();
         if (updating || e < 0) return;
-        for (int k : model.targetsFor (model.shown)) model.setEffect (k, e);
+        for (int k : model.cardTargets()) model.setEffect (k, e);
     };
     fillLbl.setText ("Fill");
     fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
                            "(high-pass), saturated = drive; the hue is the stereo phase of the effect's movement (red: both sides together, cyan: opposite); "
-                           "the more saturated and opaque, the stronger. Click to change it, right-click: no fill");
+                           "the more saturated and opaque, the stronger. Click to change it, right-click: no fill. Acts on the selected shapes, or on all of them when none is selected.");
     fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
     fillSwatch.onClick = [this] { openFillPicker(); };
-    fillSwatch.onClear = [this] { for (int k : model.targetsFor (model.shown)) model.setFill (k, Colour (0x00000000)); };
+    fillSwatch.onClear = [this] { for (int k : model.cardTargets()) model.setFill (k, Colour (0x00000000)); };
     rotLbl.setText ("Rotation");
     rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
     rotSlider.setDoubleClickReturnValue (true, 0.0);
     rotSlider.setTooltip ("This shape's rotation: the speed of its effect's movement (LFOs, grains), x0.25 at -180 to x4 at +180. "
-                          "Also Ctrl / Cmd + mouse wheel over a shape. With the shape selected, every selected shape. Double-click: 0");
+                          "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
     rotSlider.onValueChange = [this]
     {
         if (updating) return;
-        for (int k : model.targetsFor (model.shown)) model.setRotation (k, (float) rotSlider.getValue());
+        for (int k : model.cardTargets()) model.setRotation (k, (float) rotSlider.getValue());
     };
     volLbl.setText ("Volume");
     volSlider.setRange (0.0, 1.0, 0.0);
-    volSlider.setDoubleClickReturnValue (true, DEFAULT_VOLUME);
-    volSlider.setTooltip ("This shape's volume, also its size on the field (mouse wheel over a shape). "
-                          "With the shape selected, every selected shape. Double-click: back to the default");
-    volSlider.onValueChange = [this]
-    {
-        if (updating) return;
-        for (int k : model.targetsFor (model.shown)) model.setVolume (k, (float) volSlider.getValue());
-    };
+    volSlider.setTooltip ("The shape's volume, also its size on the field (mouse wheel over a shape). Acts on the selected shapes, or on all of them when none is selected. "
+                          "With several, it shows the loudest and moves them all keeping their differences in dB. "
+                          "Double-click: back to the default (all of them)");
+    volSlider.onValueChange = [this] { if (! updating) setVolumes ((float) volSlider.getValue()); };
+    volSlider.onDoubleClick = [this] { volBase.clear(); for (int k : model.cardTargets()) model.setVolume (k, DEFAULT_VOLUME); };
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         auto b = std::make_unique<ShapeButton> (model, i);
@@ -240,21 +238,21 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         addAndMakeVisible (*b);
         shapeButtons.push_back (std::move (b));
     }
-    muteBtn.setTooltip ("Mute this shape (also in its right-click menu). With the shape selected, every selected shape.");
-    // with the shown shape selected, the card acts on every selected shape (toggles take the shown shape's new value)
-    muteBtn.onClick = [this] { const bool v = ! model.shapes[(size_t) model.shown].mute; for (int k : model.targetsFor (model.shown)) model.setMute (k, v); };
-    reverseBtn.setTooltip ("Play its buffer backwards. With the shape selected, every selected shape.");
-    reverseBtn.onClick = [this] { const bool v = ! model.shapes[(size_t) model.shown].reverse; for (int k : model.targetsFor (model.shown)) model.setReverse (k, v); };
-    lockBtn.setTooltip ("Lock its sound: sampling skips this buffer (without taking time). With the shape selected, every selected shape.");
-    lockBtn.onClick = [this] { const bool v = ! model.shapes[(size_t) model.shown].lock; for (int k : model.targetsFor (model.shown)) model.setLock (k, v); };
-    importBtn.setTooltip ("Import an audio file into this shape's buffer (into every selected shape if it is one of them). "
-                          "Also: drop audio files on the window");
-    importBtn.onClick = [this] { if (onImport) onImport (model.targetsFor (model.shown)); };
-    resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). With the shape selected, every selected shape.");
-    resetBtn.onClick = [this] { for (int k : model.targetsFor (model.shown)) model.resetQuad (k); };
-    randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). With the shape selected, every selected shape.");
-    randomBtn.onClick = [this] { for (int k : model.targetsFor (model.shown)) model.randomQuad (k); };
-    region.editor.onChange = [this] (float s, float e) { if (! updating) for (int k : model.targetsFor (model.shown)) model.setRegion (k, s, e); };
+    // the card acts on the selected shapes, or on all eight when none is selected (guide §3); a toggle is lit only
+    // when every one of them is on, and a click sets them all (on, when they are mixed)
+    muteBtn.setTooltip ("Mute the shape (also in its right-click menu); lit when every one is muted. Acts on the selected shapes, or on all of them when none is selected.");
+    muteBtn.onClick = [this] { toggleOnCard (0); };
+    reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
+    reverseBtn.onClick = [this] { toggleOnCard (1); };
+    lockBtn.setTooltip ("Lock the sound: sampling skips the buffer (without taking time); lit when every one is locked. Acts on the selected shapes, or on all of them when none is selected.");
+    lockBtn.onClick = [this] { toggleOnCard (2); };
+    importBtn.setTooltip ("Import an audio file into the shape's buffer. Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
+    importBtn.onClick = [this] { if (onImport) onImport (model.cardTargets()); };
+    resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). Acts on the selected shapes, or on all of them when none is selected.");
+    resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
+    randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
+    randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
+    region.editor.onChange = [this] (float s, float e) { if (! updating) for (int k : model.cardTargets()) model.setRegion (k, s, e); };
 
     // ---------------- SAMPLING
     add ({ &samplingHead, &recBadge, &recMeter });
@@ -387,21 +385,57 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     const ScopedValueSetter<bool> svs (updating, true);
     const int i = model.shown;
     const auto& s = model.shapes[(size_t) i];
-    shapeBadge.set ("SHAPE " + String (i + 1) + " " + String (SHAPE_COLOUR_NAMES[i]).toUpperCase(), Badge::Tone::info);
-    shapeBadge.setTooltip ("The shape shown here (the last one clicked)" + String (model.selected.size() > 1 ? ": " + String ((int) model.selected.size()) + " shapes selected" : String()));
-    muteBtn.setStyle (s.mute ? Btn::active() : Btn::normal());
-    reverseBtn.setStyle (s.reverse ? Btn::active() : Btn::normal());
-    lockBtn.setStyle (s.lock ? Btn::locked() : Btn::normal());
-    volSlider.setValue (s.volume, dontSendNotification);
+    // what the card acts on (guide §3): one shape, N shapes, or ALL SHAPES (none selected, or all eight) in amber
+    const auto targets = model.cardTargets();
+    const bool one = targets.size() == 1, none = model.selected.empty();
+    if (model.cardActsOnAll())
+    {
+        shapeBadge.set ("ALL SHAPES", Badge::Tone::all);
+        shapeBadge.setTooltip (none ? "No shape selected: this card acts on all eight (select one to edit its square and region)"
+                                    : "All eight shapes are selected: this card acts on all of them");
+    }
+    else if (one)
+    {
+        shapeBadge.set ("SHAPE " + String (i + 1) + " " + String (SHAPE_COLOUR_NAMES[i]).toUpperCase(), Badge::Tone::info);
+        shapeBadge.setTooltip ("This card acts on shape " + String (i + 1));
+    }
+    else
+    {
+        shapeBadge.set (String ((int) targets.size()) + " SHAPES", Badge::Tone::info);
+        shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the square and the region show shape "
+                               + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + ")");
+    }
+    bool allMute = true, allReverse = true, allLock = true, sameEffect = true;
+    float loudest = 0;
+    for (int k : targets)
+    {
+        const auto& t = model.shapes[(size_t) k];
+        allMute = allMute && t.mute;
+        allReverse = allReverse && t.reverse;
+        allLock = allLock && t.lock;
+        sameEffect = sameEffect && t.effect == s.effect;
+        loudest = std::max (loudest, t.volume);
+    }
+    muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
+    reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
+    lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
+    // what needs one shape (its square, its region and buffer) is disabled when none is selected
+    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &region, (Component*) &bufferInfo })
+    {
+        c->setEnabled (! none);
+        c->setAlpha (none ? 0.35f : 1.0f);
+    }
+    volSlider.setValue (loudest, dontSendNotification);
     rotSlider.setValue (s.rotation, dontSendNotification);
     rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
     rotVal.setTooltip ("Effect speed x" + String (ShellEngine::speedFor (s.rotation), 2));
-    effectBox.setSelectedItemIndex (jlimit (0, kNumEffects - 1, s.effect), dontSendNotification);
+    if (sameEffect) effectBox.setSelectedItemIndex (jlimit (0, kNumEffects - 1, s.effect), dontSendNotification);
+    else effectBox.setSelectedId (0, dontSendNotification);   // mixed: no effect shown, so any choice applies
     fillSwatch.setColour (s.fill);
     values.setTooltip ("Each vertex's distance in from its own corner. " + QuadEditor::mappingText (s.effect));
     values2.setTooltip (values.getTooltip());
     {
-        const float gain = ShellEngine::gainFor (s.volume);
+        const float gain = ShellEngine::gainFor (loudest);
         volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
     }
     if (repaintShapes)
@@ -426,6 +460,48 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
     seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
     seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
+}
+
+void InspectorContent::toggleOnCard (int which)
+{
+    const auto targets = model.cardTargets();
+    auto isOn = [this, which] (int k)
+    {
+        const auto& s = model.shapes[(size_t) k];
+        return which == 0 ? s.mute : which == 1 ? s.reverse : s.lock;
+    };
+    bool all = true;
+    for (int k : targets) all = all && isOn (k);
+    for (int k : targets)
+    {
+        if (which == 0) model.setMute (k, ! all);
+        else if (which == 1) model.setReverse (k, ! all);
+        else model.setLock (k, ! all);
+    }
+}
+
+void InspectorContent::setVolumes (float loudest)
+{
+    const auto targets = model.cardTargets();
+    if (targets.size() == 1) { volBase.clear(); model.setVolume (*targets.begin(), loudest); return; }
+    // start again from the volumes as they are when the shapes changed or something else moved a volume
+    bool fresh = volBase.size() != targets.size();
+    for (int k : targets)
+        fresh = fresh || volBase.count (k) == 0 || volSet.count (k) == 0 || std::abs (volSet[k] - model.volumeOf (k)) > 1.0e-5f;
+    if (fresh)
+    {
+        volBase.clear();
+        for (int k : targets) volBase[k] = model.volumeOf (k);
+    }
+    float top = 0;
+    for (auto& [k, v] : volBase) top = std::max (top, v);
+    volSet.clear();
+    for (auto& [k, v] : volBase)
+    {
+        // the same ratio of volumes = the same difference in dB (gain = volume³); all silent: all to the slider
+        model.setVolume (k, top > 1.0e-6f ? v * loudest / top : loudest);
+        volSet[k] = model.volumeOf (k);
+    }
 }
 
 void InspectorContent::syncParams()

@@ -42,14 +42,21 @@ public:
     ShapeButton (Model& m, int i) : model (m), index (i)
     {
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
-        setTooltip (juce::String ("Shape ") + juce::String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + "): click to show it here (key "
+        setTooltip (juce::String ("Shape ") + juce::String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + "): click to select it (key "
                     + juce::String (i + 1) + "). Right-click: its menu");
     }
     std::function<void (int)> onMenu;
     void paint (juce::Graphics& g) override;
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (e.mods.isPopupMenu()) { model.show (index); if (onMenu) onMenu (index); return; }
+        if (e.mods.isPopupMenu())
+        {
+            // the menu acts on the selection if the shape is in it; otherwise it selects that shape alone first
+            if (model.selected.count (index) == 0) model.selectOnly (index);
+            else model.show (index);
+            if (onMenu) onMenu (index);
+            return;
+        }
         if (e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown()) model.toggleSelected (index);
         else model.selectOnly (index);
     }
@@ -91,10 +98,24 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
     // for the tests
+    ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
+    std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
     ixi::SessionRow sessionRow { "Shell" };
     QuadEditor quad;
     ixi::ui::RegionSection region;
-    juce::Slider volSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // the shown shape's volume
+    /** A slider whose double-click runs onDoubleClick (Volume: every shape of the card back to the default). */
+    struct ResetSlider : juce::Slider
+    {
+        using juce::Slider::Slider;
+        std::function<void()> onDoubleClick;
+        void mouseDoubleClick (const juce::MouseEvent& e) override { if (onDoubleClick) onDoubleClick(); else juce::Slider::mouseDoubleClick (e); }
+    };
+    ResetSlider volSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // the loudest of the card's shapes
+    /** Volume of several shapes, relative (guide §3): every one moves by the same dB as the loudest, from the volumes
+        they had when this began; remembered while nothing else changes them, so ones that reached silence come back. */
+    void setVolumes (float loudest);
+    void toggleOnCard (int which);   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
+    std::map<int, float> volBase, volSet;
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
     juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;
@@ -132,8 +153,6 @@ private:
 
     // SHAPE
     ixi::ui::Heading shapeHead { "Shape" };
-    ixi::ui::Badge shapeBadge;
-    std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
     Txt values { ixi::ui::mono (9.5f), ixi::ui::slate700 }, values2 { ixi::ui::mono (9.5f), ixi::ui::slate700 };
     Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };

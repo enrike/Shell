@@ -313,7 +313,11 @@ void Model::selectOnly (int i)
 void Model::toggleSelected (int i)
 {
     if (i < 0 || i >= NUM_SHAPES) return;
-    if (selected.count (i)) selected.erase (i);
+    if (selected.count (i))
+    {
+        selected.erase (i);
+        if (i == shown && ! selected.empty()) shown = *selected.begin();   // the card shows one of those it acts on
+    }
     else { selected.insert (i); shown = i; }
     notifySelection();
 }
@@ -322,7 +326,7 @@ void Model::setSelection (std::set<int> indices)
 {
     if (indices == selected) return;
     selected = std::move (indices);
-    if (selected.size() == 1) shown = *selected.begin();
+    if (! selected.empty() && selected.count (shown) == 0) shown = *selected.begin();   // the card shows one it acts on
     notifySelection();
 }
 
@@ -776,7 +780,7 @@ bool Model::bufferHasFile (int i) const
 
 void Model::importInto (std::set<int> targets, const File& file)
 {
-    if (targets.empty()) targets = { shown };
+    if (targets.empty()) targets = cardTargets();
     ++loadingJobs;
     WeakReference<Model> weak (this);
     loader.addJob ([weak, targets, file, this]

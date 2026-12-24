@@ -312,9 +312,9 @@ void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTarget
     }
     if (! audio.isEmpty())
     {
-        // one sound per drop: dropped on a shape, it (or its selection); elsewhere the selected shapes (or the one
-        // shown). The targets go with the asynchronous load, so a selection change meanwhile does not move it.
-        model.importInto (soundTargets.empty() ? model.selected : soundTargets, audio.getFirst());
+        // one sound per drop: dropped on a shape, it (or its selection); elsewhere the selected shapes (all of them
+        // when none is selected, guide §3). The targets go with the asynchronous load, so a selection change meanwhile does not move it.
+        model.importInto (soundTargets.empty() ? model.cardTargets() : soundTargets, audio.getFirst());   // none selected: all
         if (audio.size() > 1) model.notifyToast ("Only the first file was imported (" + audio.getFirst().getFileName() + ").");
     }
 }

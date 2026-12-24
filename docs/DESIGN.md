@@ -105,8 +105,15 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   click, box selection, Ctrl/Cmd + A — it sets, not toggles: fixes §6.15), group drag clamped to the field (fixes
   §6.14), arrows (Shift × 5) clamped too.
 - Sequence: 8 slots (1–12 beats, on / off), BPM, sync.
-- Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the shape shown in SHAPE (or the
-  right-clicked one) is selected, every change in the card and in the shape menu goes to every selected shape —
+- **What the SHAPE card acts on** (guide §3, owner 2026-12-24): the selected shapes, or all eight when none is
+  selected (`Model::cardTargets`). Badge `SHAPE 3 GREEN` / `3 SHAPES` / `ALL SHAPES` (solid amber, white text,
+  `Badge::Tone::all`, when none or all eight are selected; the card stays white). Volume of several is relative
+  (the slider shows the loudest; the others keep their dB differences, remembered while nothing else moves them;
+  double-click: all to the default). Mute / Reverse / Lock are lit only when all are on; a click sets them all.
+  Effect shows nothing when they differ. The square, its values, the region and the buffer line need one shape:
+  disabled (faded) with none selected; with several they show one of them (`shown` is kept in the selection).
+  Import with none selected (or a file dropped off the shapes) goes into all eight.
+- Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the right-clicked shape is selected, every change in the card and in the shape menu goes to every selected shape —
   toggles (mute, reverse, lock) take that shape's new value, reset / random / snap / stop act on each, a drag in
   the quad editor moves the same vertex (or the four) by the same amount in each (as a group drag on the field;
   M + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
@@ -132,7 +139,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   1. **SHAPE** — the selected shape (the original's edit area): eight coloured buttons to pick a shape (the
      original's dock, for shapes that move; they show the fill); **Effect** ComboBox + **Fill** swatch on one row
      (the swatch opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
-     both edit every selected shape when the shown one is selected); the **quad editor** (132 px, vertex numbers,
+     both edit the shapes the card acts on); the **quad editor** (132 px, vertex numbers,
      the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
      menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`);
      Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the

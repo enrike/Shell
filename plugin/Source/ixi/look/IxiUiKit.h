@@ -102,6 +102,7 @@ public:
     // Only repaint on a real change: editors refresh their buttons from timers several times a second
     // (Slicer's code review, Dec 2026: ~35 needless button repaints a second while idle).
     void setStyle (Style s)              { if (s != style) { style = s; repaint(); } }
+    const Style& getStyle() const        { return style; }
     void setFontPx (float px)            { if (! juce::exactlyEqual (px, fontPx)) { fontPx = px; repaint(); } }
     void setIcon (std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> f) { icon = std::move (f); repaint(); }   // always repaints: set it on changes only
     void setRadius (float r)             { if (! juce::exactlyEqual (r, radius)) { radius = r; repaint(); } }
@@ -192,7 +193,7 @@ private:
 class Badge : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    enum class Tone { neutral, info, ok, warn, bad };
+    enum class Tone { neutral, info, ok, warn, bad, all };   // all: solid amber, white text (guide §3: the card acts on ALL items)
 
     void set (const juce::String& t, Tone tone, bool monoFont = true)
     {
@@ -214,6 +215,7 @@ public:
             case Tone::ok: fgc = juce::Colour (0xff065f46); bgc = juce::Colour (0xffd1fae5); bc = juce::Colour (0xff6ee7b7); break;
             case Tone::warn: fgc = juce::Colour (0xff92400e); bgc = juce::Colour (0xfffef3c7); bc = juce::Colour (0xfffcd34d); break;
             case Tone::bad:   fgc = juce::Colour (0xff9f1239); bgc = juce::Colour (0xffffe4e6); bc = juce::Colour (0xfffda4af); break;
+            case Tone::all:   fgc = juce::Colours::white; bgc = amber; bc = amber; break;
             case Tone::neutral: break;
         }
         auto r = getLocalBounds().toFloat().reduced (0.5f);

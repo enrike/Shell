@@ -12,7 +12,7 @@ Shell is a live looping sampler. It records the sound that comes in, a few beats
 GET STARTED
 - Press Play (top bar, or Space).
 - Click sample -> at the top of the field (or press R): on the next beat slot 1 records into buffer 1 (the black shape), then slot 2 into buffer 2 (red)... round the eight, again and again, until you click it (or R) again. Each buffer loops as soon as it has sound.
-- Or right-click a shape and import a sound file into its buffer, or drop an audio file on a shape: it gets the sound (a selected shape: the whole selection). Dropped elsewhere it goes to the selected shapes.
+- Or right-click a shape and import a sound file into its buffer, or drop an audio file on a shape: it gets the sound (a selected shape: the whole selection). Dropped elsewhere it goes to the selected shapes (all of them when none is selected).
 - Move the shapes. Pull the corners of the square in the SHAPE card, pick its Effect, give it a Fill, turn it.
 
 THE SEQUENCE BAR (top of the field, as the original)
@@ -23,7 +23,7 @@ THE SEQUENCE BAR (top of the field, as the original)
 - Hide Sequence (S, or the button in the SAMPLING card) hides the bar: it is neither drawn nor clickable, and sampling goes on.
 
 SHAPES
-- Click selects a shape and shows it in the SHAPE card; Shift / Ctrl / Cmd + click adds or removes; drag on empty space to box-select. Ctrl / Cmd + A selects all. Keys 1 to 8 show and select shape 1 to 8.
+- Click selects a shape (the SHAPE card acts on it); click on empty space: none selected (the card acts on all); Shift / Ctrl / Cmd + click adds or removes; drag on empty space to box-select. Ctrl / Cmd + A selects all. Keys 1 to 8 show and select shape 1 to 8.
 - Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size; Ctrl / Cmd + mouse wheel: its rotation (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
 - Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
 - Double-click a shape: back to the square (no effects).
@@ -32,9 +32,10 @@ SHAPES
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
-- The eight buttons show the shapes (click one to show it here, also when it is moving).
-- When the shape shown here is selected, everything in the card changes every selected shape: Mute, Reverse and Lock take its new value, Reset and Random reset or randomise each one, a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer.
-- Effect: what the square drives, per shape (with the shape selected, every selected shape). Fill: the colour inside the shape and its opacity (click the swatch; right-click or No fill: none). Its lightness is a tone (dark = low-pass, light = high-pass, mid grey = neutral), its saturation a drive (soft clipping); the more opaque, the stronger. Its hue is the stereo phase of the effect's movement: red = both sides move together, yellow / green = the right side a little behind, cyan = opposite (the tremolo pans, the flanger and the filter turn round you), blue / magenta = the right side a little ahead; in Granular / Stutter it spreads the grains across the stereo. Grey or no fill: no stereo phase; the more saturated and opaque, the stronger.
+- The card acts on the selected shapes, or on all eight when none is selected. The badge on the right says it: SHAPE 3 GREEN, 3 SHAPES, or ALL SHAPES in amber (none selected, or all eight).
+- The eight buttons select a shape (Shift / Ctrl / Cmd + click adds or removes; right-click: its menu).
+- With several shapes: Mute, Reverse and Lock are lit only when every one is on, and a click sets them all; Volume shows the loudest and moves them all keeping their differences in dB (double-click: all to the default); Effect is empty when they differ; Reset and Random reset or randomise each one; a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer. The square and the region show one of the selected shapes; with none selected they are disabled.
+- Effect: what the square drives, per shape. Fill: the colour inside the shape and its opacity (click the swatch; right-click or No fill: none). Its lightness is a tone (dark = low-pass, light = high-pass, mid grey = neutral), its saturation a drive (soft clipping); the more opaque, the stronger. Its hue is the stereo phase of the effect's movement: red = both sides move together, yellow / green = the right side a little behind, cyan = opposite (the tremolo pans, the flanger and the filter turn round you), blue / magenta = the right side a little ahead; in Granular / Stutter it spreads the grains across the stereo. Grey or no fill: no stereo phase; the more saturated and opaque, the stronger.
 - The square: drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its value (1H = vertex 1 across, 1V = vertex 1 up / down...). The values are shown under it; hover the square to see what they do in the shape's effect:
   Flanger + Tremolo: 1H tremolo rate, 1V tremolo depth, 2H flanger delay, 2V feedback, 3H flanger depth, 3V flanger speed, 4H flanger level (4V does nothing, as in the original).
   Filter + Delay: 1H low-pass, 1V resonance, 2H high-pass, 2V filter LFO depth, 3H filter LFO speed, 3V delay time (1/16 to 1 beat), 4H delay level, 4V ping-pong feedback.
@@ -42,7 +43,7 @@ THE SHAPE CARD
   An untouched square is dry in every mode. Hold M and drag to record the vertex (or the four) and replay it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
 - Mute, Reverse, Lock, Reset (the square), Random (a random shape). Volume: the shape's volume, also its size on the field (double-click: the default). Rotation: the shape turned, -180 to +180 degrees; the speed of its effect's movement (LFOs, grains), x0.25 to x4 (double-click: 0; also Ctrl / Cmd + mouse wheel).
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
-- Import sound: a file into this shape's buffer (into every selected shape if it is one of them). Files keep their own length.
+- Import sound: a file into the buffers of the shapes the card acts on (all eight when none is selected). Files keep their own length.
 
 SAMPLING
 - Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.

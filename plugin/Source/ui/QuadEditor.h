@@ -109,7 +109,7 @@ public:
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, i, v] (int r)
             {
                 if (safe == nullptr) return;
-                for (int k : safe->model.targetsFor (i))   // every selected shape when the shown one is selected
+                for (int k : safe->model.cardTargets())   // every selected shape (the square is disabled with none)
                 {
                     if (r == 1) safe->model.resetVertex (k, v);
                     if (r == 2) safe->model.stopVertexPath (k, v);
@@ -122,7 +122,7 @@ public:
         // the drag moves the same vertex (or the four) by the same amount in every selected shape, as a group drag
         // on the field; grabbing a vertex (or the quad) stops its recorded movement
         targets.clear();
-        for (int k : model.targetsFor (i))
+        for (int k : model.cardTargets())
         {
             if (vertex >= 0) model.stopVertexPath (k, vertex);
             else model.stopVertexPaths (k);
@@ -189,7 +189,7 @@ public:
         startTimerHz (15);
     }
 
-    void mouseDoubleClick (const juce::MouseEvent&) override { for (int k : model.targetsFor (model.shown)) model.resetQuad (k); }
+    void mouseDoubleClick (const juce::MouseEvent&) override { for (int k : model.cardTargets()) model.resetQuad (k); }
 
 private:
     void timerCallback() override

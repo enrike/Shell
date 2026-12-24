@@ -161,6 +161,16 @@ public:
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
     /** The targets of an edit in the SHAPE card or the wheel over shape i: every selected shape when i is one of them. */
     std::set<int> targetsFor (int i) const { return selected.count (i) > 0 ? selected : std::set<int> { i }; }
+    /** What the SHAPE card acts on (guide §3): the selected shapes, or all eight when none is selected. */
+    std::set<int> cardTargets() const
+    {
+        if (! selected.empty()) return selected;
+        std::set<int> all;
+        for (int k = 0; k < NUM_SHAPES; ++k) all.insert (k);
+        return all;
+    }
+    /** The card acts on every shape (none selected, or all of them): its badge says ALL SHAPES in amber. */
+    bool cardActsOnAll() const { return selected.empty() || (int) selected.size() == NUM_SHAPES; }
     void setRegion (int i, float start, float end);
     void snapToPitch0 (int i);
     void randomPlaces();

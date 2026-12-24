@@ -153,6 +153,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   JUCE's kiosk mode (tried under Xvfb: the window fills the display without its title bar and comes back to its
   bounds); the maximise button's bounds are not stored meanwhile. Esc order: Help, sound drag, full screen, then
   stop the movements. Neither V nor F11 was used in Shell.
+- **What the item cards act on** (2026-12-24, owner's OK, guide §3 #36 / #37): the SHAPE card acts on the
+  selected shapes, or on all eight when none is selected; only the badge turns solid amber (ALL SHAPES). Before,
+  the card acted on the last shape shown (alone when it was not selected). Owner: with none selected the square is
+  disabled (not the last shape shown). Volume of several is relative, mixed toggles are unlit, a mixed Effect
+  shows nothing, Import with none selected goes into all eight. `Badge::Tone::all` and `StyledButton::getStyle`
+  are added to Shell's copy of `IxiUiKit.h` (not in the guide's template yet).
 - **Mute and Lock on one line** (guide §3, #34, reviewed 2026-12-24): the rule is for apps whose item card has two
   Mute / Lock switches. Shell's are toggle buttons in the SHAPE card's one row (Mute, Reverse, Lock, Reset,
   Random), already on one line, with no state pill; nothing to change.

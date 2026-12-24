@@ -422,12 +422,55 @@ struct Runner : private Timer
                     field.mouseDoubleClick (mouseAt (field, field.toPx (m.positionOf (2)), {}, 2));
                     check (square (1) && square (2) && ! m.shapes[1].vertexMoving() && ! m.shapes[2].vertexMoving(),
                            "selection: double-click on a selected shape resets each");
-                    // the shown shape outside the selection: only it
+                    // guide §3: the card acts on the selected shapes, or on all of them when none is selected
                     m.setSelection ({ 2, 3 });
-                    m.show (1);
+                    check (c.shapeBadge.getText() == "2 SHAPES" && m.selected.count (m.shown) == 1 && c.quad.isEnabled(),
+                           "card: the badge says 2 SHAPES, and the square shows one of them (" + c.shapeBadge.getText() + ")");
+                    m.setMute (2, true);
+                    m.setMute (3, false);
+                    check (! (c.muteBtn.getStyle() != ixi::ui::StyledButton::normal()), "card: Mute with mixed states is not lit");
                     c.muteBtn.onClick();
-                    check (m.shapes[1].mute && ! m.shapes[2].mute && ! m.shapes[3].mute, "selection: a shown shape that is not selected changes alone");
+                    check (m.shapes[2].mute && m.shapes[3].mute && ! m.shapes[1].mute, "card: a click on a mixed Mute mutes them all");
                     c.muteBtn.onClick();
+                    check (! m.shapes[2].mute && ! m.shapes[3].mute, "card: and again unmutes them all");
+                    m.setEffect (2, 1);
+                    m.setEffect (3, 2);
+                    check (c.effectBox.getSelectedId() == 0, "card: Effect shows nothing when the shapes differ");
+                    m.setEffect (2, before[2].effect);
+                    m.setEffect (3, before[3].effect);
+                    {
+                        // Volume of several: relative, keeps the mix; back from silence; double-click: all to the default
+                        m.setVolume (2, 0.8f);
+                        m.setVolume (3, 0.4f);
+                        c.syncFromModel (false);
+                        const bool showsLoudest = std::abs (c.volSlider.getValue() - 0.8) < 1e-6;
+                        c.volSlider.setValue (0.4, sendNotificationSync);
+                        const bool halved = std::abs (m.volumeOf (2) - 0.4f) < 1e-5f && std::abs (m.volumeOf (3) - 0.2f) < 1e-5f;
+                        c.volSlider.setValue (0.0, sendNotificationSync);
+                        c.volSlider.setValue (0.8, sendNotificationSync);
+                        check (showsLoudest && halved && std::abs (m.volumeOf (2) - 0.8f) < 1e-5f && std::abs (m.volumeOf (3) - 0.4f) < 1e-5f,
+                               "card: Volume of several keeps their differences in dB, also back from silence");
+                        c.volSlider.onDoubleClick();
+                        check (std::abs (m.volumeOf (2) - DEFAULT_VOLUME) < 1e-6f && std::abs (m.volumeOf (3) - DEFAULT_VOLUME) < 1e-6f,
+                               "card: Volume double-click: every one to the default");
+                    }
+                    m.clearSelection();
+                    check (c.shapeBadge.getText() == "ALL SHAPES" && ! c.quad.isEnabled() && ! c.region.isEnabled(),
+                           "card: none selected = ALL SHAPES; the square and the region are disabled");
+                    std::array<bool, NUM_SHAPES> muteWas {};
+                    for (int k = 0; k < NUM_SHAPES; ++k) muteWas[(size_t) k] = m.shapes[(size_t) k].mute;
+                    c.muteBtn.onClick();
+                    bool allMuted = true;
+                    for (int k = 0; k < NUM_SHAPES; ++k) allMuted = allMuted && m.shapes[(size_t) k].mute;
+                    check (allMuted, "card: with none selected, Mute acts on all eight");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setMute (k, muteWas[(size_t) k]);
+                    m.selectAll();
+                    check (c.shapeBadge.getText() == "ALL SHAPES" && c.quad.isEnabled(), "card: all eight selected = ALL SHAPES too (the square works)");
+                    m.selectOnly (2);
+                    check (c.shapeBadge.getText().startsWith ("SHAPE 3"), "card: one shape: its number and colour");
+                    c.shapeButtons[5]->mouseDown (mouseAt (*c.shapeButtons[5], Point<float> (4.0f, 4.0f), ModifierKeys::rightButtonModifier));
+                    PopupMenu::dismissAllActiveMenus();
+                    check (m.selected == std::set<int> { 5 } && m.shown == 5, "card: right-click on a shape button outside the selection selects it");
                     for (int k : { 1, 2, 3 })
                     {
                         const auto& b = before[(size_t) k];
@@ -436,6 +479,7 @@ struct Runner : private Timer
                         m.setLock (k, b.lock);
                         m.setRegion (k, b.regionStart, b.regionEnd);
                         m.setQuad (k, b.quad);
+                        m.setVolume (k, b.volume);
                     }
                     m.selectOnly (1);
                 }
@@ -824,6 +868,13 @@ struct Runner : private Timer
                     editor->setSize (820, 560);
                     check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
                     editor->setSize (1280, 960);
+                }
+                {
+                    // guide §3: none selected, the card acts on ALL SHAPES (amber badge; square and region disabled)
+                    const auto selWas = m.selected;
+                    m.clearSelection();
+                    snapshot ("all_shapes@2x.png", 2.0f);
+                    m.setSelection (selWas);
                 }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();

@@ -31,7 +31,8 @@ inside a DAW, on Windows, macOS and Linux.
   their meaning: **Flanger + Tremolo** (the original's: tremolo speed and depth, flanger delay, feedback, depth,
   speed and level), **Filter + Delay** (low-pass, resonance, high-pass, a filter LFO, a beat-synced ping-pong
   delay) or **Granular / Stutter** (beat-repeat slices and grains). The untouched square is the dry sound in every
-  mode. Edit it in the SHAPE card; double-click a shape for the square again.
+  mode. Edit it in the SHAPE card; double-click a shape for the square again. The SHAPE card acts on the selected
+  shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue is the stereo phase of the
   effect's movement (red: both sides together, cyan: opposite, so the tremolo pans and the flanger turns round you;
