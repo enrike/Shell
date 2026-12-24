@@ -139,16 +139,22 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   1. **SHAPE** — the selected shape (the original's edit area): eight coloured buttons to pick a shape (the
      original's dock, for shapes that move; they show the fill); **Effect** ComboBox + **Fill** swatch on one row
      (the swatch opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
-     both edit the shapes the card acts on); the **quad editor** (132 px, vertex numbers,
+     both edit the shapes the card acts on); the **quad editor** (124 px, vertex numbers,
      the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
      menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`);
      Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
-  3. **SETTINGS & SESSIONS** — Session rows; Pitch Range + Grid; Background | Hide Guides (G); Effects on / off,
-     Pitch on / off, Sync to host on / off.
-  The whole panel fits at the default 1280 × 960 without a scroll bar (913 of 916 px; a plugin test checks it).
+  3. **SESSIONS** — the Session rows (`reset to default` hidden there). Folds (guide §3): closed at first, its
+     badge then names the session ("None selected", "No sessions").
+  4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); Effects on / off, Pitch on / off, Sync to host
+     on / off; `reset to default` as the last row. Folds: open at first; closed, a badge with the grid or scale.
+  A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
+  (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
+  The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
+  The whole panel fits at the default 1280 × 960 without a scroll bar (915 of 916 px, SETTINGS open; a plugin test
+  checks it).
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
@@ -199,7 +205,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 | Several selected items take a new sound | yes (import) |
 | Region (Start / End) | yes, one per shape, in the SHAPE card |
 | Pitch grid | yes, as Lauki (pitch on the vertical) |
-| SETTINGS & SESSIONS | yes |
+| SESSIONS, SETTINGS (fold) | yes |
 | Sessions | yes, with the buffers written as WAV next to the session |
 | Standalone, JACK | yes |
 | Motion on the audio thread, no allocations, fades | yes |
@@ -223,5 +229,5 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 1. Skeleton from the templates + empty editor; build here (also with g++-11).
 2. Engine + tests (clock, buffers, players, effects, sampler).
 3. Model + field + SHAPE card (shapes, quad editor, paths).
-4. Sequence bar, SAMPLING, SETTINGS & SESSIONS, help.
+4. Sequence bar, SAMPLING, SESSIONS, SETTINGS, help.
 5. Screenshot, README, STATUS; the owner tries the Linux build ("sube").

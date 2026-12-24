@@ -86,11 +86,14 @@ public:
         combo.setBounds (row);
 
         auto row2 = getLocalBounds().withTrimmedTop (22 + 4).removeFromTop (20);
+        resetBtn.setVisible (showReset);
         resetBtn.setBounds (row2.removeFromRight (104));
         newBtn.setBounds (row2.removeFromLeft (84));
     }
 
     ReselectComboBox combo;
+    /** Shell: "reset to default" is the last row of the SETTINGS card (guide §3 / §5, Dec 2026), not here. */
+    bool showReset = true;
 
 private:
     ui::TextItem label { ui::sans (11.0f), ui::slate700 };

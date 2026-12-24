@@ -163,6 +163,14 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   disabled (not the last shape shown). Volume of several is relative, mixed toggles are unlit, a mixed Effect
   shows nothing, Import with none selected goes into all eight. `Badge::Tone::all` and `StyledButton::getStyle`
   are added to Shell's copy of `IxiUiKit.h` (not in the guide's template yet).
+- **Cards that fold** (2026-12-24, owner's OK, guide §3 / §5 b651433): SETTINGS & SESSIONS split into SESSIONS
+  and SETTINGS, both folding (SESSIONS closed, SETTINGS open at first; plugin state). **SAMPLING never folds**:
+  sampling is Shell's centre (the guide allows it). `reset to default` moved to the last row of SETTINGS: Shell's
+  copy of `SessionRow.h` gets `showReset` (false here), not in the guide's template yet. To keep the panel within
+  1280 × 960 the quad editor is 124 px (was 132) and no separator goes before `reset to default`.
+- **The colour of the item** (2026-12-24, owner's OK, guide §3 4aad1b2): before SHAPE, the colour of the selected
+  shape (14 × 14, corners 3), or of two or three (9 wide, 2 apart); none for more or ALL SHAPES. A faint darker
+  edge so that the near-white shape 5 shows on the white card. The badge is not coloured.
 - **Mute and Lock on one line** (guide §3, #34, reviewed 2026-12-24): the rule is for apps whose item card has two
   Mute / Lock switches. Shell's are toggle buttons in the SHAPE card's one row (Mute, Reverse, Lock, Reset,
   Random), already on one line, with no state pill; nothing to change.

@@ -155,7 +155,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
 | `plugin/Source/ui/FieldComponent.*` | The field: shapes, sequence bar, pitch guides, selection, paths, menus, tooltips |
 | `plugin/Source/ui/QuadEditor.h` | The quad editor of the SHAPE card |
-| `plugin/Source/ui/InspectorComponent.*` | Right panel: SHAPE / SAMPLING / SETTINGS & SESSIONS |
+| `plugin/Source/ui/InspectorComponent.*` | Right panel: SHAPE / SAMPLING / SESSIONS / SETTINGS |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, state, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, sessions, toasts, region editor, standalone window) |

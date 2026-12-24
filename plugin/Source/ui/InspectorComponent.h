@@ -1,4 +1,4 @@
-// Shell — right panel in cards: SHAPE, SAMPLING, SETTINGS & SESSIONS (docs/DESIGN.md §5).
+// Shell — right panel in cards: SHAPE, SAMPLING, SESSIONS, SETTINGS (docs/DESIGN.md §5).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -96,6 +96,13 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;   // a click on the title line of SESSIONS / SETTINGS folds it
+    void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS (guide §3, "Cards that fold")
+    juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : settingsFold; }
+    // for the tests
+    const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
+    const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }
+    const std::vector<juce::Colour>& shapeColourChips() const { return chipColours; }
 
     // for the tests
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
@@ -174,8 +181,17 @@ private:
     double lastRecTick = 0;
     bool recBlink = false;
 
-    // SETTINGS & SESSIONS
-    ixi::ui::Heading settingsHead { "Settings & Sessions" };
+    // SESSIONS and SETTINGS: two cards that fold (SAMPLING stays open: sampling is Shell's centre)
+    ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
+    ixi::ui::Badge sessionsBadge, settingsBadge;       // closed: the session's name; the scale or the grid
+    ixi::ui::ConfirmButton resetDefaultsBtn { "reset to default", Btn::danger(), 10.0f };   // the last row of SETTINGS
+    juce::Rectangle<int> sessionsFold, settingsFold;   // the title lines
+    std::array<bool, 2> laidOutOpen { { false, true } };
+    void syncFoldBadges();
+    // SHAPE: the colours of the selected shapes before its title (one: 14 x 14; two or three: 9 wide each)
+    juce::Rectangle<int> shapeHeadRow;
+    std::vector<juce::Colour> chipColours;
+    void placeShapeHead();
     Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
     juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
     Txt gridLbl;

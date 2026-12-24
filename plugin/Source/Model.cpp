@@ -1212,6 +1212,8 @@ ValueTree Model::toValueTree()
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("startAtDb", recThresholdDb(), nullptr);
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
+    v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
+    v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
     store.toState (v);
     return v;
 }
@@ -1225,6 +1227,8 @@ void Model::fromValueTree (const ValueTree& v)
     for (int i = 0; i < kNumRecSources; ++i)
         setRecGainDb ((RecSource) i, (float) stateNum (v.getProperty (String ("recGainDb_") + kRecSourceIds[i], kRecGainDefaultDb[i]),
                                                   kRecGainMinDb, kRecGainMaxDb, kRecGainDefaultDb[i]));
+    sessionsOpen = stateNum (v.getProperty ("sessionsOpen", 0), 0, 1, 0) >= 0.5;
+    settingsOpen = stateNum (v.getProperty ("settingsOpen", 1), 0, 1, 1) >= 0.5;
     store.fromState (v);
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());

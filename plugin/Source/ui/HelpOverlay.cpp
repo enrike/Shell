@@ -52,10 +52,11 @@ SAMPLING
 - Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 
-SETTINGS & SESSIONS, TOP BAR
+SESSIONS, SETTINGS, TOP BAR
+- SESSIONS and SETTINGS fold: click their title line. Closed, SESSIONS shows the session's name and SETTINGS the grid or scale. They stay as you leave them. SAMPLING is always open.
 - Session: Save writes a .json file with the settings, the shapes (place, square, effect, fill, rotation, paths, region), the sequence and the eight buffers: buffers that only exist in Shell are written as WAV next to it (<session>-buffer1.wav...), imported ones are found by their path. Saved and imported sessions go to the menu; pick one to load it. new session (click twice): empty buffers, shapes at random places; reset to default (click twice): every setting back to default.
 - Pitch Range: the pitch at the bottom and top edges (-36 to +36 st; double-click: +/-12). Grid: what a dragged shape sticks to (Off, Cents, Scale, Harmonic); Scale and Harmonic also keep every shape's pitch on the grid.
-- Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport.
+- Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport. reset to default (click twice, the last row): the default settings, keeping the buffers and the shapes.
 - The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/Shell/state).
 - Top bar: Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol; Rec WAV records the master output (24-bit) to Music/Shell; Full Screen (V or F11, shown when the bar has room): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
 

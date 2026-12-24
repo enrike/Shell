@@ -704,11 +704,15 @@ struct Runner : private Timer
                 m.setRecGainDb (RecSource::Output, 7.5f);
                 m.setRecGainDb (RecSource::Input1, -3.24f);
                 m.setRecThresholdDb (-30.0f);
+                m.sessionsOpen = true;   // the folding cards are plugin state
+                m.settingsOpen = false;
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
                 proc->getStateInformation (state);
                 m.setRecThresholdDb (kRecThresholdOff);   // SAMPLING back to its defaults for what follows
+                m.sessionsOpen = false;
+                m.settingsOpen = true;
                 m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
                 m.setRecGainDb (RecSource::Input1, 0.0f);
                 ++step; return;
@@ -729,6 +733,7 @@ struct Runner : private Timer
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
                 check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
+                check (m2.sessionsOpen && ! m2.settingsOpen, "state: the folding cards as they were left");
                 check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.2f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
                        "state: SAMPLING's Gain, one per source (0.1 dB steps): " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
@@ -875,6 +880,45 @@ struct Runner : private Timer
                     editor->setSize (820, 560);
                     check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
                     editor->setSize (1280, 960);
+                }
+                {
+                    // guide §3: SESSIONS and SETTINGS fold (a click on the title line); SAMPLING stays open
+                    auto& c = editor->getInspector().content;
+                    check (! m.sessionsOpen && m.settingsOpen && ! c.sessionRow.isVisible() && c.foldBadge (0).isVisible()
+                               && ! c.foldBadge (1).isVisible() && c.resetDefaultsButton().isVisible(),
+                           "fold: SESSIONS closed with its badge (" + c.foldBadge (0).getText() + "), SETTINGS open, reset to default in it");
+                    const int h0 = c.idealHeight();
+                    c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
+                    check (m.sessionsOpen && c.sessionRow.isVisible() && ! c.foldBadge (0).isVisible() && c.idealHeight() > h0,
+                           "fold: a click on its title line opens SESSIONS");
+                    c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
+                    c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
+                    check (! m.sessionsOpen && ! m.settingsOpen && ! c.resetDefaultsButton().isVisible() && ! c.sessionRow.isVisible(),
+                           "fold: both closed");
+                    const float gridWas = m.param ("pitchGrid");
+                    m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
+                    c.syncParams();
+                    check (c.foldBadge (1).isVisible() && c.foldBadge (1).getText() == "Cents", "fold: closed SETTINGS shows the grid (" + c.foldBadge (1).getText() + ")");
+                    m.setParam ("pitchGrid", (float) (int) PitchGrid::Off);
+                    c.syncParams();
+                    check (! c.foldBadge (1).isVisible(), "fold: and nothing when the grid is Off");
+                    m.setParam ("pitchGrid", gridWas);
+                    c.syncParams();
+                    c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
+                    check (m.settingsOpen && c.idealHeight() == h0, "fold: SETTINGS open again, the panel as before");
+                    // the colours of the selected shapes before SHAPE: one to three, none for more or all
+                    const auto selWas = m.selected;
+                    m.selectOnly (2);
+                    const bool one = c.shapeColourChips().size() == 1 && c.shapeColourChips()[0] == SHAPE_COLOURS[2];
+                    m.setSelection ({ 1, 2, 5 });
+                    const bool three = c.shapeColourChips().size() == 3;
+                    m.setSelection ({ 1, 2, 5, 6 });
+                    const bool four = c.shapeColourChips().empty();
+                    m.clearSelection();
+                    check (one && three && four && c.shapeColourChips().empty(), "SHAPE: the colours of one to three selected shapes, none for more or all");
+                    m.setSelection ({ 2, 3 });
+                    snapshot ("colour_chips@2x.png", 2.0f);
+                    m.setSelection (selWas);
                 }
                 {
                     // guide §3: none selected, the card acts on ALL SHAPES (amber badge; square and region disabled)

@@ -281,8 +281,13 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
     add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &seqBtn });
 
-    // ---------------- SETTINGS & SESSIONS (ixi template)
-    add ({ &settingsHead, &sessionRow });
+    // ---------------- SESSIONS and SETTINGS (ixi template; both fold, guide §3)
+    add ({ &sessionsHead, &sessionsBadge, &settingsHead, &settingsBadge, &sessionRow, &resetDefaultsBtn });
+    sessionsBadge.setInterceptsMouseClicks (false, false);   // a click anywhere on the title line folds the card
+    settingsBadge.setInterceptsMouseClicks (false, false);
+    sessionRow.showReset = false;   // "reset to default" is the last row of SETTINGS
+    resetDefaultsBtn.setTooltip ("Back to the default settings (keeps the buffers and the session list). Click twice");
+    resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
     sessionRow.onSelect = [this] (int i) { model.notifyToast (model.selectSession (i)); };
     sessionRow.onRemove = [this] (int i) { model.notifyToast (model.store.remove (i)); rebuildSessions(); };
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
@@ -376,8 +381,53 @@ InspectorContent::~InspectorContent() { model.removeListener (this); }
 
 void InspectorContent::rebuildSessions()
 {
-    const ScopedLock sl (model.store.lock);
-    sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
+    {
+        const ScopedLock sl (model.store.lock);
+        sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
+    }
+    syncFoldBadges();
+}
+
+void InspectorContent::syncFoldBadges()
+{
+    String name;
+    {
+        const ScopedLock sl (model.store.lock);
+        const auto names = model.store.displayNames();
+        const int sel = model.store.selectedIndex();
+        name = names.isEmpty() ? String ("No sessions") : sel < 0 ? String ("None selected") : names[sel];
+    }
+    if (name.length() > 22) name = name.substring (0, 21) + String::fromUTF8 ("\xe2\x80\xa6");
+    sessionsBadge.set (name, Badge::Tone::neutral, false);
+    const int g = (int) std::lround (model.param ("pitchGrid"));
+    const String grid = g == (int) PitchGrid::Scale ? String (kScales[clampScale ((int) std::lround (model.param ("scale")))].name)
+                      : g > 0 && g < kNumPitchGrids ? String (kPitchGridNames[g]) : String();
+    settingsBadge.set (grid, Badge::Tone::neutral, false);
+    // the fold state may come from the plugin state: lay out again when it differs from the layout
+    if (laidOutOpen[0] != model.sessionsOpen || laidOutOpen[1] != model.settingsOpen) setCardOpen (-1, true);
+    else if (getWidth() > 0) resized();   // the badges' widths
+}
+
+void InspectorContent::setCardOpen (int card, bool open)
+{
+    if (card == 0) model.sessionsOpen = open;
+    if (card == 1) model.settingsOpen = open;
+    resized();
+    if (auto* ic = findParentComponentOfClass<InspectorComponent>()) ic->resized();
+}
+
+void InspectorContent::mouseUp (const MouseEvent& e)
+{
+    if (e.eventComponent != this || ! e.mouseWasClicked()) return;
+    if (sessionsFold.contains (e.getPosition())) setCardOpen (0, ! model.sessionsOpen);
+    else if (settingsFold.contains (e.getPosition())) setCardOpen (1, ! model.settingsOpen);
+}
+
+void InspectorContent::placeShapeHead()
+{
+    const int n = (int) chipColours.size();
+    const int w = n == 0 ? 0 : n == 1 ? 14 : n * 9 + (n - 1) * 2;
+    shapeHead.setBounds (shapeHeadRow.getX() + (w > 0 ? w + 6 : 0), shapeHeadRow.getY(), shapeHead.getIdealWidth(), 14);
 }
 
 void InspectorContent::syncFromModel (bool repaintShapes)
@@ -388,6 +438,13 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     // what the card acts on (guide §3): one shape, N shapes, or ALL SHAPES (none selected, or all eight) in amber
     const auto targets = model.cardTargets();
     const bool one = targets.size() == 1, none = model.selected.empty();
+    {
+        // the colours before the title: one to three selected shapes; more, or all of them: none (guide §3)
+        std::vector<Colour> chips;
+        if (! none && targets.size() <= 3)
+            for (int k : targets) chips.push_back (SHAPE_COLOURS[k]);
+        if (chips != chipColours) { chipColours = chips; placeShapeHead(); repaint (shapeHeadRow.expanded (2)); }
+    }
     if (model.cardActsOnAll())
     {
         shapeBadge.set ("ALL SHAPES", Badge::Tone::all);
@@ -517,6 +574,7 @@ void InspectorContent::syncParams()
     effectsRow.seg.setState (model.flag ("effectsOn"));
     pitchRow.seg.setState (model.flag ("pitchOn"));
     syncRow.seg.setState (model.flag ("syncToHost"));
+    syncFoldBadges();
 }
 
 void InspectorContent::mouseDoubleClick (const MouseEvent& e)
@@ -602,6 +660,33 @@ void InspectorContent::paint (Graphics& g)
 {
     for (auto& c : cards) paintCard (g, c);
     for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
+    // the folding cards' triangles: closed ▸, open ▾ (8 px, before the title)
+    for (int card = 0; card < 2; ++card)
+    {
+        const auto& h = card == 0 ? sessionsHead : settingsHead;
+        const bool open = card == 0 ? model.sessionsOpen : model.settingsOpen;
+        const auto c = Rectangle<float> ((float) h.getX() - 12.0f, (float) h.getY() + 3.0f, 8.0f, 8.0f);
+        Path tri;
+        if (open) tri.addTriangle (c.getX(), c.getY() + 1.0f, c.getRight(), c.getY() + 1.0f, c.getCentreX(), c.getBottom() - 0.5f);
+        else tri.addTriangle (c.getX() + 1.0f, c.getY(), c.getX() + 1.0f, c.getBottom(), c.getRight() - 0.5f, c.getCentreY());
+        g.setColour (muted);
+        g.fillPath (tri);
+    }
+    // the colours of the selected shapes before SHAPE (guide §3)
+    {
+        float x = (float) shapeHeadRow.getX();
+        const float w = chipColours.size() == 1 ? 14.0f : 9.0f;
+        for (auto c : chipColours)
+        {
+            const auto r = Rectangle<float> (x, (float) shapeHeadRow.getY(), w, 14.0f);
+            g.setColour (c);
+            g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (c.darker (0.35f).withAlpha (0.6f));   // the near-white shape still shows on the white card
+            g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.0f);
+            x += w + 2.0f;
+        }
+    }
+    if (! pitchScale.isVisible()) return;
     g.setColour (muted);
     g.setFont (mono (9.0f));
     const auto sr = pitchScale.getBounds();
@@ -619,12 +704,6 @@ void InspectorContent::resized()
     int y = cardGap;
     const int x0 = 8, cw = W - 16, ix = x0 + 10, iw = cw - 20;
     auto sep = [&] { y += 6; separators.push_back ({ (int) cards.size(), y }); y += 5; };
-    auto head = [&] (Heading& h, Badge* b)
-    {
-        h.setBounds (ix, y, h.getIdealWidth(), 14);
-        if (b != nullptr) { const int bw = b->getIdealWidth(); b->setBounds (ix + iw - bw, y - 1, bw, 16); }
-        y += 14 + 6;
-    };
     auto row = [&] (ToggleRow& r)
     {
         r.name.setBounds (ix, y + 2, iw - 84, 20);
@@ -651,7 +730,8 @@ void InspectorContent::resized()
     y += cardPad;
     {
         const int bw = shapeBadge.getIdealWidth();
-        shapeHead.setBounds (ix, y, shapeHead.getIdealWidth(), 14);
+        shapeHeadRow = { ix, y, iw, 14 };
+        placeShapeHead();
         shapeBadge.setBounds (ix + iw - std::max (bw, 120), y - 1, std::max (bw, 120), 16);
         y += 14 + 6;
     }
@@ -674,7 +754,7 @@ void InspectorContent::resized()
         y += 22 + 6;
     }
     // the square: smaller than in v0.1.0 so that the whole panel still fits at 1280 x 960
-    const int qs = std::min (iw, 132);
+    const int qs = std::min (iw, 124);   // 124 since SESSIONS became a card of its own
     quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
     y += qs + 2;
     values.setBounds (ix, y, iw, 13);
@@ -725,13 +805,48 @@ void InspectorContent::resized()
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
 
-    // ---- SETTINGS & SESSIONS (guide: sessions, Pitch Range + Grid, Background | Hide Guides, the app's switches)
+    // ---- SESSIONS and SETTINGS (guide: both fold; a click on the title line, a triangle before the title)
+    auto foldHead = [&] (Heading& h, Badge& b, bool open, Rectangle<int>& line)
+    {
+        line = { x0, y, cw, cardPad + 14 + (open ? 6 : cardPad) };
+        y += cardPad;
+        h.setBounds (ix + 12, y, h.getIdealWidth(), 14);
+        b.setVisible (! open && b.getText().isNotEmpty());   // open: its controls say the same
+        const int bw = std::min (b.getIdealWidth(), iw - 12 - h.getIdealWidth() - 8);
+        b.setBounds (ix + iw - bw, y - 1, bw, 16);
+        y += 14 + (open ? 6 : 0);
+    };
+    laidOutOpen = { { model.sessionsOpen, model.settingsOpen } };
     top = y;
+    foldHead (sessionsHead, sessionsBadge, model.sessionsOpen, sessionsFold);
+    sessionRow.setVisible (model.sessionsOpen);
+    if (model.sessionsOpen)
+    {
+        sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
+        y += ixi::SessionRow::idealHeight;
+    }
     y += cardPad;
-    head (settingsHead, nullptr);
-    sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
-    y += ixi::SessionRow::idealHeight;
-    sep();
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    top = y;
+    foldHead (settingsHead, settingsBadge, model.settingsOpen, settingsFold);
+    for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
+                          (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
+                          (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
+                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &resetDefaultsBtn })
+        c->setVisible (model.settingsOpen);
+    if (! model.settingsOpen)
+    {
+        y += cardPad;
+        cards.push_back ({ x0, top, cw, y - top });
+        y += cardGap;
+        contentHeight = y;
+        ignoreUnused (btnGap);
+        tick();
+        repaint();
+        return;
+    }
     pitchLbl.setBounds (ix, y, iw - 100, 16);
     pitchVal.setBounds (ix + iw - 100, y, 100, 16);
     y += 16;
@@ -761,7 +876,9 @@ void InspectorContent::resized()
     row (effectsRow);
     row (pitchRow);
     row (syncRow);
-    y += cardPad - 4;
+    y += 5;   // between the widgets of a card (no separator: the panel still fits at 1280 x 960)
+    resetDefaultsBtn.setBounds (ix + iw - 104, y, 104, 20);   // the last row (guide §5)
+    y += 20 + cardPad;
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
     contentHeight = y;

@@ -121,7 +121,9 @@ public:
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
     bool guidesVisible = true;
-    bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
+    bool sequenceVisible = true;
+    /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds. */
+    bool sessionsOpen = false, settingsOpen = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
 
