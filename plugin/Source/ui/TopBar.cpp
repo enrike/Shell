@@ -93,12 +93,10 @@ static void stopIcon (Graphics& g, Rectangle<float> r, Colour c)
     g.setColour (c); g.fillRect (r.reduced (2.0f));
 }
 
-TopBar::TopBar (ShellProcessor& p) : proc (p)
+TopBar::TopBar (ShellProcessor& p)
+    : proc (p), logo (ImageCache::getFromMemory (BinaryData::ixi_logo_png, BinaryData::ixi_logo_pngSize))
 {
-    site.setFont (sans (11.0f), false);
-    site.setColour (HyperlinkButton::textColourId, muted);
-    addAndMakeVisible (site);
-    ixiLogo = ImageCache::getFromMemory (BinaryData::ixi_logo_png, BinaryData::ixi_logo_pngSize);
+    addAndMakeVisible (logo);   // the logo is the link to the site (guide: no separate text link)
     playBtn.setTooltip ("Play / Stop (Space)");
     playBtn.setIcon (playIcon);
     playBtn.onClick = [this]
@@ -230,8 +228,6 @@ void TopBar::paint (Graphics& g)
     g.setColour (muted);
     g.setFont (sans (11.0f));
     g.drawText ("v" + String (SHELL_VERSION), 58, 0, 50, getHeight(), Justification::centredLeft);
-    if (ixiLogo.isValid() && ! logoArea.isEmpty())
-        g.drawImage (ixiLogo, logoArea.toFloat(), RectanglePlacement::centred);
     g.setColour (Colours::white); g.fillRoundedRectangle (masterBox.toFloat(), 4.0f);
     g.setColour (line); g.drawRoundedRectangle (masterBox.toFloat().reduced (0.5f), 4.0f, 1.0f);
     if (! hintsArea.isEmpty())
@@ -249,7 +245,7 @@ void TopBar::resized()
     for (const bool withFull : { true, false })
     {
         layout (withFull);
-        if (! withFull || r0Left >= logoArea.getRight()) break;   // Play at least 8 px from the logo
+        if (! withFull || r0Left >= logo.getRight()) break;   // Play at least 8 px from the logo
     }
 }
 
@@ -257,7 +253,6 @@ void TopBar::layout (bool withFull)
 {
     fullBtn.setVisible (withFull);
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
-    const int h = 26, y = (getHeight() - h) / 2;
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
     if (withFull) place (fullBtn, 84);
     place (panelBtn, 92);
@@ -278,9 +273,8 @@ void TopBar::layout (bool withFull)
     place (playBtn, 78);
     r0Left = r.getRight();   // Play's left edge - 8
     auto left = getLocalBounds().withTrimmedLeft (100);
-    site.setBounds (left.removeFromLeft (110).withSizeKeepingCentre (110, h).withY (y));
-    const int logoW = ixiLogo.isValid() ? roundToInt (20.0f * (float) ixiLogo.getWidth() / (float) ixiLogo.getHeight()) : 0;
-    logoArea = left.removeFromLeft (logoW).withSizeKeepingCentre (logoW, 20);
+    const int logoW = logo.idealWidth();
+    logo.setBounds (left.removeFromLeft (logoW).withSizeKeepingCentre (logoW, ixi::ui::LogoLink::kHeight));
     hintsArea = left.withRight (r.getRight()).withTrimmedLeft (12);
     if (hintsArea.getWidth() < 520) hintsArea = {};
 }

@@ -870,6 +870,8 @@ struct Runner : private Timer
                     editor->keyStateChanged (false);                // V let go
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
                     check (! editor->isFullView(), "V again comes back");
+                    editor->setSize (1180, 800);
+                    check (editor->getTopBar().fullScreenButtonShown(), "Full Screen button still there at 1180 px (no site text)");
                     editor->setSize (820, 560);
                     check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
                     editor->setSize (1280, 960);

@@ -1,4 +1,4 @@
-// Shell — top bar (template from Lauki): title, version, site, logo, hints, Play / Stop (as Slicer), master box
+// Shell — top bar (template from Lauki): title, version, logo (the link to the site), hints, Play / Stop (as Slicer), master box
 // (tempo / sampling badge, L/R meters, Vol), Rec WAV, Help, Hide Panel, Full Screen. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -45,7 +45,7 @@ private:
     int r0Left = 0;   // where the right-hand group starts (layout)
 
     ShellProcessor& proc;
-    juce::HyperlinkButton site { "www.ixi-audio.net", juce::URL ("https://www.ixi-audio.net") };
+    ixi::ui::LogoLink logo;
     ixi::ui::Badge stateBadge;
     VuMeter vu;
     ixi::ui::StyledButton playBtn { "Play", ixi::ui::StyledButton::play() };
@@ -63,8 +63,7 @@ private:
     juce::File lastRecFile;
     double lastTick = 0;
     bool recBlink = false, wasRecording = false;
-    juce::Rectangle<int> masterBox, hintsArea, logoArea;
-    juce::Image ixiLogo;
+    juce::Rectangle<int> masterBox, hintsArea;
     juce::String shownL, shownR;
 };
 

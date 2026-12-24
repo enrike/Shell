@@ -105,6 +105,9 @@ docs/DESIGN.md.
   (`ShellEditor::setFullView`; kiosk in the standalone, tried under Xvfb; the field fills a plugin's window);
   Esc leaves without stopping anything; "Exit Full Screen" near the top. Not tried with a real window manager,
   macOS or Windows yet. Guide's "Mute and Lock on one line" reviewed: Shell already has them in one row of buttons.
+- 2026-12-24, owner (via the "header spacing" session): the top bar's "www.ixi-audio.net" text is gone; the ixi
+  logo is the link (`ixi::ui::LogoLink`, copied from the guide's template), as in the other apps. Full Screen now
+  stays down to ~1163 px wide (was ~1273). Below ~1063 px the controls still cover the logo and title (not changed).
 - 2026-12-24, owner (Slicer's fixes, guide #38): the guide's `FullScreen.h` / `.cpp`, new `MaximiseButton.h` and
   `StandaloneApp.cpp` (Shell keeps the input unmuted), `scripts/full-screen-check.sh`; a held V does not toggle.
   Passes the check under openbox and KWin. Not tried on macOS, Windows or with several monitors.

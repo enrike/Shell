@@ -154,6 +154,43 @@ private:
 };
 
 //==============================================================================
+/** The ixi logo in the top bar, 20 px high: it is the link to the site (no separate text link).
+    Pointing-hand cursor, tooltip "www.ixi-audio.net", a click opens https://www.ixi-audio.net. */
+class LogoLink : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    static constexpr int kHeight = 20;
+
+    explicit LogoLink (juce::Image logo) : image (std::move (logo))
+    {
+        setTooltip ("www.ixi-audio.net");
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle ("ixi audio website");
+    }
+
+    /** Width for kHeight, keeping the image's proportions. */
+    int idealWidth() const
+    {
+        return image.isValid() ? juce::roundToInt ((float) kHeight * (float) image.getWidth() / (float) image.getHeight()) : 0;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (image.isValid())
+            g.drawImage (image, getLocalBounds().toFloat(), juce::RectanglePlacement::centred);
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()))
+            juce::URL ("https://www.ixi-audio.net").launchInDefaultBrowser();
+    }
+
+private:
+    juce::Image image;
+};
+
+//==============================================================================
 /** A button for actions that lose something: the first click turns it into "Sure?"
     for 3 seconds, a second click in that time runs onConfirm. */
 class ConfirmButton : public StyledButton, private juce::Timer
