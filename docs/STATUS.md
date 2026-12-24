@@ -132,9 +132,30 @@ docs/DESIGN.md.
 
 ## Next
 
+Where this stopped (2026-12-24, 15:50 UTC): `first-version` is clean and pushed (last commit: background image,
+pushed with `[skip ci]`). The last CI build is 633ca0e (full screen); everything after it was built and tested here
+(g++, g++-11, ASan/UBSan) but not on CI. Guide read up to its `main` at **3ed4656**.
+
+Guide notices waiting for the owner's OK (relayed, nothing applied yet; proposed order 1-3, then 4):
+1. Sliders closer together (guide 5fe149b, §3 "Side panel measures"): 1 px instead of 5 between two adjacent
+   horizontal slider rows (Volume / Rotation, Gain / Start at).
+2. "The common line comes first" (guide 9d35cc5, 3ed4656, `templates/CLAUDE.md`): copy that point into this
+   CLAUDE.md; note in this file the guide commit Shell is up to date with. Only the guide session
+   (session_01UHj6KcXnNyFk2eF1S7wsi9) edits ixi-juce-guide: proposals go to it with `send_message`.
+3. Shell's copy of `SessionRow.h` has a local `showReset` (against the rule): the guide's new `SessionRow.h` has no
+   reset at all, so copying it unchanged fixes this (with step 4).
+4. Presets (guide §5 "Presets", main 13a458d+): 1 Calm, 2 Rhythm, 3 Melody, 4 Extreme, on a branch
+   `session-presets` (from `first-version`); copy `templates/session/SessionStore.h` and `SessionRow.h` unchanged
+   (`setNewSessionTooltip`). A preset's shapes have no `buffer` key and must keep their sound (today
+   `applySessionJson` would publish an empty buffer), and a preset leaves the background image, its Amount and Fit.
+   The owner listens to the four before the merge.
+5. Guide branch `shell-porting-notes` (5e81b65, an earlier Shell session, 2026-12-17: Director movies without
+   script text, reading Pd patches) is not merged; the guide session asked whether it still holds. Proposed: yes,
+   pass its text to the guide session.
+
+Then, as before:
 1. The owner tries it: push `first-version` only when the owner says "sube" (the branch push builds the Linux
    Standalone; give the artifact link).
-2. Guide branch `shell-porting-notes` (ixi-juce-guide) pushed, waiting for "mergea".
 3. Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
    the demo sounds.
 
