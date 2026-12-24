@@ -288,6 +288,22 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sessionRow.showReset = false;   // "reset to default" is the last row of SETTINGS
     resetDefaultsBtn.setTooltip ("Back to the default settings (keeps the buffers and the session list). Click twice");
     resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
+    imgLbl.setText ("Image");
+    imgLbl.setTooltip ("A picture behind the field: a score, a graphic score, a map or a photo to play over. Only seen: it does not change the sound");
+    imgBtn.setTooltip ("Choose a PNG or JPG for the field's background (also: drop one on the window). Sessions keep a copy of it");
+    imgBtn.onClick = [this] { if (onLoadImage) onLoadImage(); };
+    imgClearBtn.setTooltip ("Remove the background image");
+    imgClearBtn.onClick = [this] { model.clearBackgroundImage(); };
+    imgAmountLbl.setText ("Amount");
+    imgAmount.setRange (0.0, 100.0, 1.0);
+    imgAmount.setDoubleClickReturnValue (true, Model::kDefaultImageAmount * 100.0);
+    imgAmount.setTooltip ("How much of the image shows over the background colour, so that the shapes and the guides read well. Double-click: 35 %");
+    imgAmount.onValueChange = [this] { if (! updating) model.setBackgroundImageAmount ((float) imgAmount.getValue() / 100.0f); };
+    imgFitLbl.setText ("Fit");
+    imgFitLbl.setTooltip ("Stretch: the whole image fills the field, each shape stays on the same point of it. "
+                       "Crop: it keeps its proportions and fills the field (the shapes move over it when the window changes shape)");
+    imgFit.onChange = [this] (bool crop) { if (! updating) model.setBackgroundImageCrop (crop); };
+    add ({ &imgLbl, &imgBtn, &imgClearBtn, &imgAmountLbl, &imgAmount, &imgAmountVal, &imgFitLbl, &imgFit });
     sessionRow.onSelect = [this] (int i) { model.notifyToast (model.selectSession (i)); };
     sessionRow.onRemove = [this] (int i) { model.notifyToast (model.store.remove (i)); rebuildSessions(); };
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
@@ -513,6 +529,20 @@ void InspectorContent::syncFromModel (bool repaintShapes)
 
     bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
     bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
+    {
+        const auto& im = model.bgImage;
+        String name = im.valid() ? im.name : String ("Load Image");
+        if (name.length() > 26) name = name.substring (0, 25) + String::fromUTF8 ("\xe2\x80\xa6");
+        imgBtn.setButtonText (name);
+        imgAmount.setValue (std::round (im.amount * 100.0f), dontSendNotification);
+        imgAmountVal.setText (String (roundToInt (im.amount * 100.0f)) + " %");
+        imgFit.setState (im.crop);
+        if (im.valid() != laidOutImage && getWidth() > 0)
+        {
+            resized();   // the Amount and Fit rows come or go
+            if (auto* ic = findParentComponentOfClass<InspectorComponent>()) ic->resized();
+        }
+    }
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
     seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
@@ -834,7 +864,9 @@ void InspectorContent::resized()
     for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
                           (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
                           (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
-                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &resetDefaultsBtn })
+                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &resetDefaultsBtn,
+                          (Component*) &imgLbl, (Component*) &imgBtn, (Component*) &imgClearBtn, (Component*) &imgAmountLbl, (Component*) &imgAmount,
+                          (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
         c->setVisible (model.settingsOpen);
     if (! model.settingsOpen)
     {
@@ -870,6 +902,31 @@ void InspectorContent::resized()
         bgBtn.setBounds (ix + 72, y + 2, 28, btnH - 4);
         guidesBtn.setBounds (ix + iw - half, y, half, btnH);
         y += btnH;
+    }
+    {
+        // Image (guide §3): Load Image / its name | x; with an image, Amount and Fit
+        const bool has = model.bgImage.valid();
+        laidOutImage = has;
+        y += 5;
+        imgLbl.setBounds (ix, y, 52, btnH);
+        imgClearBtn.setVisible (has);
+        if (has) imgClearBtn.setBounds (ix + iw - 22, y + 1, 22, btnH - 2);
+        imgBtn.setBounds (ix + 58, y, iw - 58 - (has ? 28 : 0), btnH);
+        y += btnH;
+        for (Component* c : { (Component*) &imgAmountLbl, (Component*) &imgAmount, (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
+            c->setVisible (has);
+        if (has)
+        {
+            y += 5;
+            imgAmountLbl.setBounds (ix, y, 52, 20);
+            imgAmountVal.setBounds (ix + iw - 44, y, 44, 20);
+            imgAmount.setBounds (ix + 58, y, iw - 58 - 50, 20);
+            y += 20 + 5;
+            imgFitLbl.setBounds (ix, y + 2, 52, 20);
+            const int fw = std::max (imgFit.getIdealWidth(), 110);
+            imgFit.setBounds (ix + iw - fw, y + 2, fw, 20);
+            y += rowH;
+        }
     }
     sep();
     y -= 2;

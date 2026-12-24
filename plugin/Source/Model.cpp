@@ -108,6 +108,98 @@ static double stateNum (const var& v, double lo, double hi, double fallback)
     return num (v, lo, hi, fallback);
 }
 
+// ---------------------------------------------------------------- background image (guide §3)
+/** The session's copy of a picture: up to 1600 px, JPEG 0.82 (PNG when transparent), smaller until it fits about
+    600 000 characters. */
+static String imageToDataUrl (const Image& source)
+{
+    if (! source.isValid()) return {};
+    bool transparent = false;
+    if (source.hasAlphaChannel())
+    {
+        const Image::BitmapData bd (source, Image::BitmapData::readOnly);
+        const int sy = std::max (1, bd.height / 256), sx = std::max (1, bd.width / 256);
+        for (int y = 0; y < bd.height && ! transparent; y += sy)
+            for (int x = 0; x < bd.width; x += sx)
+                if (bd.getPixelColour (x, y).getAlpha() < 255) { transparent = true; break; }
+    }
+    int maxSide = 1600;
+    for (int attempt = 0; attempt < 16; ++attempt)
+    {
+        Image img = source;
+        const int side = std::max (source.getWidth(), source.getHeight());
+        if (side > maxSide)
+        {
+            const double k = (double) maxSide / side;
+            img = source.rescaled (std::max (1, roundToInt (source.getWidth() * k)), std::max (1, roundToInt (source.getHeight() * k)),
+                                   Graphics::highResamplingQuality);
+        }
+        MemoryOutputStream mo;
+        if (transparent) PNGImageFormat().writeImageToStream (img, mo);
+        else
+        {
+            JPEGImageFormat jpeg;
+            jpeg.setQuality (0.82f);
+            jpeg.writeImageToStream (img.convertedToFormat (Image::RGB), mo);
+        }
+        String url = String (transparent ? "data:image/png;base64," : "data:image/jpeg;base64,") + Base64::toBase64 (mo.getData(), mo.getDataSize());
+        if (url.length() <= 600000 || maxSide <= 64) return url;
+        maxSide = (int) (std::min (maxSide, side) * 0.8);
+    }
+    return {};
+}
+
+static Image imageFromDataUrl (const String& url)
+{
+    const auto b64 = url.fromFirstOccurrenceOf (",", false, false);
+    if (b64.isEmpty()) return {};
+    MemoryOutputStream mo;
+    if (! Base64::convertFromBase64 (mo, b64)) return {};
+    return ImageFileFormat::loadFrom (mo.getData(), mo.getDataSize());
+}
+
+bool Model::loadBackgroundImage (const File& f)
+{
+    const Image img = ImageFileFormat::loadFrom (f);
+    const String url = img.isValid() ? imageToDataUrl (img) : String();
+    const Image seen = imageFromDataUrl (url);
+    if (! seen.isValid())
+    {
+        notifyToast ("Could not read \"" + f.getFileName() + "\" as an image (PNG or JPG)" + String (bgImage.valid() ? ": the background image stays." : "."));
+        return false;
+    }
+    bgImage.name = f.getFileName();
+    bgImage.dataUrl = url;
+    bgImage.id = String::toHexString ((int64) url.hashCode64());
+    bgImage.image = seen;
+    notifySettings();
+    notifyToast ("Background image: " + f.getFileName() + " (only seen: it does not change the sound).");
+    return true;
+}
+
+void Model::clearBackgroundImage()
+{
+    if (! bgImage.valid() && bgImage.dataUrl.isEmpty()) return;
+    const float amount = bgImage.amount;
+    const bool crop = bgImage.crop;
+    bgImage = {};
+    bgImage.amount = amount;   // Amount and Fit stay for the next image
+    bgImage.crop = crop;
+    notifySettings();
+}
+
+void Model::setBackgroundImageAmount (float a)
+{
+    bgImage.amount = jlimit (0.0f, 1.0f, a);
+    notifySettings();
+}
+
+void Model::setBackgroundImageCrop (bool c)
+{
+    bgImage.crop = c;
+    notifySettings();
+}
+
 static var pathToVar (const PathData& p)
 {
     if (! p.valid()) return {};
@@ -891,6 +983,16 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("effectsOn", flag ("effectsOn"));
     settings->setProperty ("backgroundColor", colourToHex (background));
+    if (bgImage.valid())
+    {
+        auto im = std::make_unique<DynamicObject>();   // a copy, not a path: the session opens whole anywhere
+        im->setProperty ("name", bgImage.name);
+        im->setProperty ("id", bgImage.id);
+        im->setProperty ("amount", bgImage.amount);
+        im->setProperty ("fit", bgImage.crop ? "crop" : "stretch");
+        im->setProperty ("data", bgImage.dataUrl);
+        settings->setProperty ("image", var (im.release()));
+    }
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("sequenceVisible", sequenceVisible);
     root->setProperty ("settings", var (settings.release()));
@@ -968,6 +1070,24 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
 void Model::applyLook (const var& g)
 {
     background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
+    {
+        const var im = g["image"];
+        const String data = im.isObject() ? im["data"].toString() : String();
+        if (data.isEmpty()) { bgImage.image = {}; bgImage.dataUrl = {}; bgImage.name = {}; bgImage.id = {}; }
+        else
+        {
+            const String id = im["id"].toString();
+            if (! (bgImage.valid() && id.isNotEmpty() && id == bgImage.id))
+            {
+                bgImage.image = imageFromDataUrl (data);
+                bgImage.dataUrl = bgImage.image.isValid() ? data : String();
+                bgImage.id = id.isNotEmpty() ? id : String::toHexString ((int64) data.hashCode64());
+            }
+            bgImage.name = im["name"].toString();
+            bgImage.amount = (float) num (im["amount"], 0, 1, kDefaultImageAmount);
+            bgImage.crop = im["fit"].toString() == "crop";
+        }
+    }
     guidesVisible = g.hasProperty ("guides") ? (bool) g["guides"] : true;
     sequenceVisible = g.hasProperty ("sequenceVisible") ? (bool) g["sequenceVisible"] : true;
 }
@@ -1168,6 +1288,7 @@ void Model::newSession()
     selected.clear();
     shown = 0;
     background = DEFAULT_BACKGROUND;
+    bgImage = {};   // as the background colour (guide)
     guidesVisible = true;
     sequenceVisible = true;
     {
@@ -1192,6 +1313,7 @@ void Model::resetToDefault()
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
     setParam ("sampling", wasSampling ? 1.0f : 0.0f);
     background = DEFAULT_BACKGROUND;
+    bgImage = {};
     guidesVisible = true;
     sequenceVisible = true;
     notifySettings();
@@ -1207,14 +1329,39 @@ ValueTree Model::toValueTree()
     const File dir = (stateDir != File() ? stateDir
                                          : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state"))
                          .getChildFile (instanceId);
-    v.setProperty ("session", JSON::toString (toSessionJson (dir, {}, true), true), nullptr);
+    // background images once, by id (guide §3): the sessions in the state carry only their id
+    auto images = std::make_unique<DynamicObject>();
+    auto strip = [&images] (const var& session) -> var
+    {
+        const var im = session["settings"]["image"];
+        if (! im.isObject() || im["data"].toString().isEmpty()) return session;
+        images->setProperty (im["id"].toString(), im["data"]);
+        var copy = session.clone();   // deep: the strings themselves are shared, not copied
+        if (auto* o = copy["settings"]["image"].getDynamicObject()) o->removeProperty ("data");
+        return copy;
+    };
+    v.setProperty ("session", JSON::toString (strip (toSessionJson (dir, {}, true)), true), nullptr);
     // the SAMPLING card's settings are plugin state, not session data (guide)
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("startAtDb", recThresholdDb(), nullptr);
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
-    store.toState (v);
+    {
+        // as SessionStore::toState, with the images taken out
+        const ScopedLock sl (store.lock);
+        Array<var> list;
+        for (auto& [key, e] : store.sessions)
+        {
+            auto* o = new DynamicObject();
+            o->setProperty ("key", key);
+            o->setProperty ("file", e.file.getFullPathName());
+            o->setProperty ("data", strip (e.data));
+            list.add (var (o));
+        }
+        v.setProperty ("sessions", JSON::toString (var (list), true), nullptr);
+    }
+    v.setProperty ("images", JSON::toString (var (images.release()), true), nullptr);
     return v;
 }
 
@@ -1228,10 +1375,23 @@ void Model::fromValueTree (const ValueTree& v)
         setRecGainDb ((RecSource) i, (float) stateNum (v.getProperty (String ("recGainDb_") + kRecSourceIds[i], kRecGainDefaultDb[i]),
                                                   kRecGainMinDb, kRecGainMaxDb, kRecGainDefaultDb[i]));
     sessionsOpen = stateNum (v.getProperty ("sessionsOpen", 0), 0, 1, 0) >= 0.5;
-    settingsOpen = stateNum (v.getProperty ("settingsOpen", 1), 0, 1, 1) >= 0.5;
+    settingsOpen = stateNum (v.getProperty ("settingsOpen", 0), 0, 1, 0) >= 0.5;
     store.fromState (v);
+    const var images = JSON::parse (v.getProperty ("images").toString());
+    auto attach = [&images] (const var& session)   // the image data back into each session that names it
+    {
+        const var im = session["settings"]["image"];
+        if (auto* o = im.getDynamicObject(); o != nullptr && im["data"].toString().isEmpty())
+            if (const var d = images[Identifier (im["id"].toString().isNotEmpty() ? im["id"].toString() : String ("_"))]; d.isString())
+                o->setProperty ("data", d);
+    };
+    {
+        const ScopedLock sl (store.lock);
+        for (auto& [key, e] : store.sessions) attach (e.data);
+    }
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());
+    attach (data);
     if (data.isObject() && data["shapes"].isArray())
     {
         restoringState = true;

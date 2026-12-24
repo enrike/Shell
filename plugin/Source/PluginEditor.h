@@ -60,6 +60,7 @@ private:
     void chooseSound (std::set<int> targets);
     void saveSession();
     void importSession();
+    void chooseImage();   // the field's background image (guide §3)
 
     ShellProcessor& proc;
     shell::ShellLookAndFeel lnf;

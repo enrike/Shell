@@ -704,15 +704,15 @@ struct Runner : private Timer
                 m.setRecGainDb (RecSource::Output, 7.5f);
                 m.setRecGainDb (RecSource::Input1, -3.24f);
                 m.setRecThresholdDb (-30.0f);
-                m.sessionsOpen = true;   // the folding cards are plugin state
-                m.settingsOpen = false;
+                m.sessionsOpen = true;    // the folding cards are plugin state (the opposite of their defaults)
+                m.settingsOpen = true;
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
                 proc->getStateInformation (state);
                 m.setRecThresholdDb (kRecThresholdOff);   // SAMPLING back to its defaults for what follows
                 m.sessionsOpen = false;
-                m.settingsOpen = true;
+                m.settingsOpen = false;
                 m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
                 m.setRecGainDb (RecSource::Input1, 0.0f);
                 ++step; return;
@@ -733,7 +733,7 @@ struct Runner : private Timer
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
                 check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
-                check (m2.sessionsOpen && ! m2.settingsOpen, "state: the folding cards as they were left");
+                check (m2.sessionsOpen && m2.settingsOpen, "state: the folding cards as they were left");
                 check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.2f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
                        "state: SAMPLING's Gain, one per source (0.1 dB steps): " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
@@ -884,17 +884,19 @@ struct Runner : private Timer
                 {
                     // guide §3: SESSIONS and SETTINGS fold (a click on the title line); SAMPLING stays open
                     auto& c = editor->getInspector().content;
-                    check (! m.sessionsOpen && m.settingsOpen && ! c.sessionRow.isVisible() && c.foldBadge (0).isVisible()
-                               && ! c.foldBadge (1).isVisible() && c.resetDefaultsButton().isVisible(),
-                           "fold: SESSIONS closed with its badge (" + c.foldBadge (0).getText() + "), SETTINGS open, reset to default in it");
+                    check (! m.sessionsOpen && ! m.settingsOpen && ! c.sessionRow.isVisible() && c.foldBadge (0).isVisible()
+                               && ! c.resetDefaultsButton().isVisible(),
+                           "fold: SESSIONS (badge " + c.foldBadge (0).getText() + ") and SETTINGS closed at first (Shell)");
                     const int h0 = c.idealHeight();
                     c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
                     check (m.sessionsOpen && c.sessionRow.isVisible() && ! c.foldBadge (0).isVisible() && c.idealHeight() > h0,
                            "fold: a click on its title line opens SESSIONS");
                     c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
                     c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
-                    check (! m.sessionsOpen && ! m.settingsOpen && ! c.resetDefaultsButton().isVisible() && ! c.sessionRow.isVisible(),
-                           "fold: both closed");
+                    check (! m.sessionsOpen && m.settingsOpen && c.resetDefaultsButton().isVisible() && c.idealHeight() > h0,
+                           "fold: SETTINGS open, reset to default its last row");
+                    c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
+                    check (! m.settingsOpen && ! c.resetDefaultsButton().isVisible() && c.idealHeight() == h0, "fold: both closed again");
                     const float gridWas = m.param ("pitchGrid");
                     m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
                     c.syncParams();
@@ -904,8 +906,7 @@ struct Runner : private Timer
                     check (! c.foldBadge (1).isVisible(), "fold: and nothing when the grid is Off");
                     m.setParam ("pitchGrid", gridWas);
                     c.syncParams();
-                    c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
-                    check (m.settingsOpen && c.idealHeight() == h0, "fold: SETTINGS open again, the panel as before");
+                    check (c.idealHeight() == h0, "fold: the panel as before");
                     // the colours of the selected shapes before SHAPE: one to three, none for more or all
                     const auto selWas = m.selected;
                     m.selectOnly (2);
@@ -921,6 +922,150 @@ struct Runner : private Timer
                     m.setSelection (selWas);
                 }
                 {
+                    // guide §3: the background image (a score, a map, a photo...), only seen
+                    auto& c = editor->getInspector().content;
+                    auto writeImage = [this] (const String& name, int w, int h, bool alpha, bool noise) -> File
+                    {
+                        Image img (alpha ? Image::ARGB : Image::RGB, w, h, true);
+                        Random r (7);
+                        {
+                            Graphics g (img);
+                            g.setGradientFill (ColourGradient (Colours::red, 0, 0, Colours::blue, (float) w, (float) h, false));
+                            if (! alpha) g.fillAll(); else g.fillRect (0, 0, w / 2, h);
+                        }
+                        if (noise)
+                            for (int y = 0; y < h; ++y)
+                                for (int x = 0; x < w; ++x) img.setPixelAt (x, y, Colour ((uint32) r.nextInt() | 0xff000000u));
+                        const File f = dir.getChildFile (name);
+                        f.deleteFile();
+                        FileOutputStream os (f);
+                        PNGImageFormat().writeImageToStream (img, os);
+                        return f;
+                    };
+                    const File png = writeImage ("score.png", 400, 200, false, false);
+                    c.setCardOpen (1, true);
+                    check (c.imgBtn.isVisible() && c.imgBtn.getButtonText() == "Load Image" && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(),
+                           "image: SETTINGS has Load Image, no x and no Amount / Fit without an image");
+                    const int hNo = c.idealHeight();
+                    check (m.loadBackgroundImage (png) && m.bgImage.valid() && m.bgImage.name == "score.png"
+                               && std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop && m.bgImage.dataUrl.startsWith ("data:image/jpeg;base64,"),
+                           "image: a PNG becomes the background (JPEG copy, 35 %, Stretch)");
+                    check (c.imgBtn.getButtonText() == "score.png" && c.imgClearBtn.isVisible() && c.imgAmount.isVisible() && c.imgFit.isVisible()
+                               && c.imgAmountVal.getText() == "35 %" && c.idealHeight() > hNo,
+                           "image: its name on the button, x, Amount and Fit rows");
+                    // the field: colour and image mixed by Amount, under the guides
+                    const bool guidesWas = m.guidesVisible;
+                    const Colour bgWas = m.background;
+                    m.guidesVisible = false;
+                    m.background = Colour (0xff000000);
+                    m.setBackgroundImageAmount (1.0f);
+                    auto& fld = editor->getField();
+                    auto shotA = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
+                    m.setBackgroundImageAmount (0.5f);
+                    auto shotB = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
+                    const auto pa = shotA.getPixelAt (1, 1), pb = shotB.getPixelAt (1, 1);
+                    check (pa.getRed() > 230 && std::abs ((int) pb.getRed() - pa.getRed() / 2) <= 8,
+                           "image: the field shows it, Amount mixes it with the colour (" + pa.toDisplayString (false) + " / " + pb.toDisplayString (false) + ")");
+                    m.setBackgroundImageCrop (true);
+                    check (c.imgFit.getState(), "image: Fit Crop");
+                    // sessions keep a copy, not a path
+                    const var js = m.toSessionJson ({}, {}, false);
+                    const var im = js["settings"]["image"];
+                    check (im["name"].toString() == "score.png" && im["fit"].toString() == "crop" && std::abs ((double) im["amount"] - 0.5) < 1e-6
+                               && im["data"].toString() == m.bgImage.dataUrl && im["id"].toString() == m.bgImage.id,
+                           "image: the session carries {name, id, amount, fit, data}");
+                    m.clearBackgroundImage();
+                    check (! m.bgImage.valid() && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(), "image: x removes it");
+                    {
+                        ShellProcessor pS;   // (not into m: applying a session loads its buffers in the background)
+                        pS.prepareToPlay (44100, 256);
+                        pS.model.applySessionJson (js, {});
+                        const auto& bi = pS.model.bgImage;
+                        check (bi.valid() && bi.crop && std::abs (bi.amount - 0.5f) < 1e-6f && bi.image.getWidth() == 400 && bi.name == "score.png",
+                               "image: a session brings it back");
+                    }
+                    // a big picture is reduced to 1600 px and about 600 000 characters; a transparent one stays PNG
+                    const File big = writeImage ("big.png", 3000, 1500, false, true);
+                    const bool bigOk = m.loadBackgroundImage (big);
+                    check (bigOk && m.bgImage.image.getWidth() <= 1600 && m.bgImage.dataUrl.length() <= 600000,
+                           "image: a big one reduced (" + String (m.bgImage.image.getWidth()) + " px, " + String (m.bgImage.dataUrl.length()) + " chars)");
+                    const File clear = writeImage ("clear.png", 300, 300, true, false);
+                    check (m.loadBackgroundImage (clear) && m.bgImage.dataUrl.startsWith ("data:image/png;base64,"), "image: a transparent one kept as PNG");
+                    const File bad = dir.getChildFile ("broken.png");
+                    bad.replaceWithText ("not an image");
+                    const String idWas = m.bgImage.id;
+                    check (! m.loadBackgroundImage (bad) && m.bgImage.id == idWas && toasts.last.contains ("Could not read"),
+                           "image: one that cannot be read: a toast, the image there was stays");
+                    // dropped on the window, also over a shape
+                    const auto sc = editor->getLocalPoint (&fld, fld.toPx (m.positionOf (0)).toInt());
+                    editor->filesDropped ({ png.getFullPathName() }, sc.x, sc.y);
+                    check (m.bgImage.name == "score.png" && m.info[0].name != "score", "image: dropped on the window (over a shape) it is the background");
+                    // plugin state: each image once, by id, however many sessions name it
+                    const File sf = dir.getChildFile ("sess").getChildFile ("with-image.json");
+                    m.saveSessionTo (sf);
+                    MemoryBlock st;
+                    proc->getStateInformation (st);
+                    int copies = 0;
+                    {
+                        const auto x = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                        const String xml = x != nullptr ? x->toString() : String();
+                        for (int at = xml.indexOf ("data:image/"); at >= 0; at = xml.indexOf (at + 1, "data:image/")) ++copies;
+                    }
+                    ShellProcessor p3;
+                    p3.prepareToPlay (44100, 256);
+                    p3.setStateInformation (st.getData(), (int) st.getSize());
+                    check (copies == 1 && p3.model.bgImage.valid() && p3.model.bgImage.id == m.bgImage.id && p3.model.bgImage.name == "score.png",
+                           "image: the plugin state holds it once (" + String (copies) + ") and brings it back");
+                    bool inStoredSession = false;
+                    {
+                        const ScopedLock sl (p3.model.store.lock);
+                        for (auto& [key, e] : p3.model.store.sessions)
+                            inStoredSession = inStoredSession || e.data["settings"]["image"]["data"].toString() == m.bgImage.dataUrl;
+                    }
+                    check (inStoredSession, "image: the saved session in the list gets its image back from the state");
+                    {
+                        // for the screenshot: something like a graphic score, at the default Amount, with the guides
+                        Image score (Image::RGB, 1200, 800, true);
+                        Graphics g (score);
+                        g.fillAll (Colour (0xfff4efe2));
+                        g.setColour (Colour (0xff222222));
+                        for (int staff = 0; staff < 4; ++staff)
+                            for (int l = 0; l < 5; ++l) g.fillRect (60.0f, 120.0f + staff * 170 + l * 14, 1080.0f, 2.0f);
+                        Random r (3);
+                        for (int n = 0; n < 60; ++n)
+                        {
+                            const float x = 90.0f + r.nextFloat() * 1020, y = 110.0f + (float) (r.nextInt (4) * 170 + r.nextInt (9) * 7);
+                            g.fillEllipse (x, y, 16, 12);
+                            g.fillRect (x + 14, y - 40, 2.0f, 46.0f);
+                        }
+                        g.setColour (Colour (0xffb91c1c));
+                        for (int k = 0; k < 6; ++k) g.drawLine (100.0f + k * 180, 760, 180.0f + k * 180, 700, 6.0f);
+                        const File sf2 = dir.getChildFile ("graphic-score.png");
+                        sf2.deleteFile();
+                        FileOutputStream os (sf2);
+                        PNGImageFormat().writeImageToStream (score, os);
+                        os.flush();
+                        m.loadBackgroundImage (sf2);
+                        m.setBackgroundImageAmount (Model::kDefaultImageAmount);
+                        m.setBackgroundImageCrop (false);
+                        m.background = bgWas;
+                        m.guidesVisible = true;
+                        m.notifySettings();
+                        snapshot ("background_image@2x.png", 2.0f);
+                    }
+                    p3.model.resetToDefault();
+                    check (! p3.model.bgImage.valid() && p3.model.background == DEFAULT_BACKGROUND, "image: reset to default removes it");
+                    p3.model.loadBackgroundImage (png);
+                    p3.model.newSession();
+                    check (! p3.model.bgImage.valid(), "image: new session removes it");
+                    m.clearBackgroundImage();
+                    m.setBackgroundImageAmount (Model::kDefaultImageAmount);
+                    m.setBackgroundImageCrop (false);
+                    m.background = bgWas;
+                    m.guidesVisible = guidesWas;
+                    c.setCardOpen (1, false);
+                }
+                {
                     // guide §3: none selected, the card acts on ALL SHAPES (amber badge; square and region disabled)
                     const auto selWas = m.selected;
                     m.clearSelection();
@@ -929,7 +1074,7 @@ struct Runner : private Timer
                 }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
-                check (need <= 960 - 44, "the panel fits without scrolling at 1280x960 (" + String (need) + " px)");
+                check (need <= 960 - 44, "the panel fits without scrolling at 1280x960, SETTINGS closed (" + String (need) + " px)");
                 // ---- a dark background
                 m.background = Colour (0xff202020);
                 m.notifySettings();
@@ -968,7 +1113,7 @@ struct Runner : private Timer
             case 11:
             {
                 if (! waitFor (m.bufferSeconds (2) > 0 && m.bufferSeconds (4) > 0, "dropped sound")) return;
-                check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && m.bufferSeconds (0) <= 0, "dropped wav: into the selected shapes only");
+                check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && m.bufferSeconds (0) <= 0, "dropped wav: into the selected shapes only (" + String (m.bufferSeconds (2)) + ", " + String (m.bufferSeconds (0)) + ")");
                 // audio files dropped on a shape (guide §3): it alone, or its selection; the selection does not change
                 {
                     const StringArray one { data.getChildFile ("newset0_1.wav").getFullPathName() };

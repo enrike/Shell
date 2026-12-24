@@ -148,13 +148,21 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
   3. **SESSIONS** — the Session rows (`reset to default` hidden there). Folds (guide §3): closed at first, its
      badge then names the session ("None selected", "No sessions").
-  4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); Effects on / off, Pitch on / off, Sync to host
-     on / off; `reset to default` as the last row. Folds: open at first; closed, a badge with the grid or scale.
+  4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
+     with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host
+     on / off; `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
+     panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
+  **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
+  key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
+  image. A PNG / JPG dropped on the window (also over a shape) is the background. Sessions carry
+  `settings.image = { name, id, amount, fit, data }`, `data` a data URL (JPEG 0.82, PNG when transparent; up to
+  1600 px and about 600 000 characters, smaller until it fits). The plugin state keeps each image once
+  (`images`, by id) and the sessions in it only the id. `reset to default` and `new session` remove it.
   A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
   (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
   The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
-  The whole panel fits at the default 1280 × 960 without a scroll bar (915 of 916 px, SETTINGS open; a plugin test
-  checks it).
+  The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
+  it; 915 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd

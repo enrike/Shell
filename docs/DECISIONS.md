@@ -168,6 +168,11 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   sampling is Shell's centre (the guide allows it). `reset to default` moved to the last row of SETTINGS: Shell's
   copy of `SessionRow.h` gets `showReset` (false here), not in the guide's template yet. To keep the panel within
   1280 × 960 the quad editor is 124 px (was 132) and no separator goes before `reset to default`.
+- **Background image** (2026-12-24, owner's OK, guide §3 d110f38): Image / Amount / Fit in SETTINGS, PNG / JPG
+  dropped on the window, a reduced copy in sessions, once by id in the plugin state. **SETTINGS starts closed in
+  Shell** (the guide opens it at first): with the image rows the panel would not fit at 1280 × 960 (owner's choice
+  among closing it, a scroll bar or a smaller SHAPE card). Not yet in the guide's templates: Shell's `Model`
+  (`BackgroundImage`, `imageToDataUrl`) and `FieldComponent::paintGuides` hold the code.
 - **The colour of the item** (2026-12-24, owner's OK, guide §3 4aad1b2): before SHAPE, the colour of the selected
   shape (14 × 14, corners 3), or of two or three (9 wide, 2 apart); none for more or ALL SHAPES. A faint darker
   edge so that the near-white shape 5 shows on the white card. The badge is not coloured.

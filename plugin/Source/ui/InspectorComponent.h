@@ -89,7 +89,7 @@ public:
     void syncFromModel (bool repaintShapes = true);   // the periodic tick does not repaint the shape thumbnails
     void syncParams();
     int idealHeight() const { return contentHeight; }
-    std::function<void()> onToggleGuides, onToggleSequence, onSaveSession, onImportSession;
+    std::function<void()> onToggleGuides, onToggleSequence, onSaveSession, onImportSession, onLoadImage;
     std::function<void (std::set<int>)> onImport;
     std::function<void (int)> onShapeMenu;
 
@@ -131,6 +131,12 @@ public:
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Lock", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f };
+    // the background image (guide §3): Image row, then Amount and Fit only with an image (public for the tests)
+    ixi::ui::TextItem imgLbl, imgAmountLbl, imgFitLbl, imgAmountVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    ixi::ui::StyledButton imgBtn { "Load Image", ixi::ui::StyledButton::normal(), 11.0f },
+        imgClearBtn { ixi::ui::u8 (IXI_TIMES), ixi::ui::StyledButton::danger(), 12.0f };
+    juce::Slider imgAmount { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    ixi::ui::SegmentedToggle imgFit { "Stretch", "Crop", juce::Colour (0xff2563eb) };
     void openFillPicker();
 
 private:
@@ -186,7 +192,7 @@ private:
     ixi::ui::Badge sessionsBadge, settingsBadge;       // closed: the session's name; the scale or the grid
     ixi::ui::ConfirmButton resetDefaultsBtn { "reset to default", Btn::danger(), 10.0f };   // the last row of SETTINGS
     juce::Rectangle<int> sessionsFold, settingsFold;   // the title lines
-    std::array<bool, 2> laidOutOpen { { false, true } };
+    std::array<bool, 2> laidOutOpen { { false, false } };
     void syncFoldBadges();
     // SHAPE: the colours of the selected shapes before its title (one: 14 x 14; two or three: 9 wide each)
     juce::Rectangle<int> shapeHeadRow;
@@ -198,6 +204,7 @@ private:
     juce::ComboBox gridBox, scaleBox;
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
+    bool laidOutImage = false;
     ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) };
 
     std::vector<juce::Rectangle<int>> cards;

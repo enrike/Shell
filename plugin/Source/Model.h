@@ -120,10 +120,27 @@ public:
     std::set<int> selected;
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
+    /** The background image (guide §3, SETTINGS): a score, a graphic score, a map or a photo to play over. Only seen,
+        never heard. Sessions carry `dataUrl`, a reduced copy (up to 1600 px, about 600 000 characters), not a path. */
+    struct BackgroundImage
+    {
+        juce::String name, id, dataUrl;
+        juce::Image image;          // decoded from dataUrl: what is seen is what a session keeps
+        float amount = 0.35f;       // mixed with the background colour, 0..1
+        bool crop = false;          // Fit: Stretch (false) | Crop
+        bool valid() const { return image.isValid(); }
+    } bgImage;
+    static constexpr float kDefaultImageAmount = 0.35f;
+    static bool isImageFile (const juce::File& f) { return f.hasFileExtension ("png;jpg;jpeg"); }
+    bool loadBackgroundImage (const juce::File&);   // a toast when it cannot be read (the image there was stays)
+    void clearBackgroundImage();
+    void setBackgroundImageAmount (float);
+    void setBackgroundImageCrop (bool);
     bool guidesVisible = true;
-    bool sequenceVisible = true;
-    /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds. */
-    bool sessionsOpen = false, settingsOpen = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
+    bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
+    /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
+        SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
+    bool sessionsOpen = false, settingsOpen = false;
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
 

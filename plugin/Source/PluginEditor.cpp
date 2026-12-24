@@ -31,6 +31,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     field.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
+    c.onLoadImage = [this] { chooseImage(); };
     proc.model.addListener (this);
 
     setWantsKeyboardFocus (true);
@@ -61,7 +62,8 @@ void ShellEditor::paintOverChildren (Graphics& g)
     g.fillAll (Colour (0xe6e5e7eb));
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText ("Drop an audio file on a shape (elsewhere: into the selected shapes) or .json sessions", getLocalBounds(), Justification::centred);
+    g.drawText ("Drop an audio file on a shape (elsewhere: into the selected shapes), .json sessions or a PNG / JPG background image",
+                getLocalBounds(), Justification::centred);
 }
 
 void ShellEditor::resized()
@@ -224,14 +226,15 @@ bool ShellEditor::keyPressed (const KeyPress& k)
 bool ShellEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm") || File (f).isDirectory()) return true;
+        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
     return false;
 }
 
 std::set<int> ShellEditor::dropTargetsAt (const StringArray& files, int x, int y)
 {
     bool audio = false;
-    for (auto& f : files) audio = audio || (! File (f).isDirectory() && ! File (f).hasFileExtension ("json") && isInterestedInFileDrag ({ f }));
+    for (auto& f : files)
+        audio = audio || (! File (f).isDirectory() && ! File (f).hasFileExtension ("json") && ! Model::isImageFile (File (f)) && isInterestedInFileDrag ({ f }));
     if (! audio || ! field.isVisible()) return {};
     const auto p = field.getLocalPoint (this, Point<int> (x, y)).toFloat();
     if (! field.getLocalBounds().toFloat().contains (p) || field.slotAt (p) >= 0) return {};
@@ -278,6 +281,7 @@ void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTarget
     int count = 0;
     for (auto& f : files)
     {
+        if (Model::isImageFile (f)) { model.loadBackgroundImage (f); continue; }   // the field's background image (guide §3)
         if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
         const auto parsed = JSON::parse (f.loadFileAsString());
         if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
@@ -317,6 +321,18 @@ void ShellEditor::chooseSound (std::set<int> targets)
                           [safe, targets] (const FileChooser& fc)
                           {
                               if (safe != nullptr && fc.getResult() != File()) safe->proc.model.importInto (targets, fc.getResult());
+                          });
+}
+
+void ShellEditor::chooseImage()
+{
+    chooser = std::make_unique<FileChooser> ("Background image (a score, a map, a photo...)", File::getSpecialLocation (File::userPicturesDirectory),
+                                             "*.png;*.jpg;*.jpeg;*.PNG;*.JPG;*.JPEG");
+    SafePointer<ShellEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.loadBackgroundImage (fc.getResult());
                           });
 }
 

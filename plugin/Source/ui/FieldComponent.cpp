@@ -195,7 +195,9 @@ void FieldComponent::updateCursor()
 void FieldComponent::paintGuides (Graphics& g)
 {
     const auto p = model.engineParams();
+    const auto& im = model.bgImage;
     const String key = String (getWidth()) + "x" + String (getHeight()) + "|" + model.background.toString() + "|"
+                     + (im.valid() ? im.id + ":" + String (im.amount, 3) + ":" + String ((int) im.crop) : String ("-")) + "|"
                      + String ((int) model.guidesVisible) + String ((int) p.pitchOn) + "|"
                      + String (p.pitchMin) + ":" + String (p.pitchMax) + ":" + String ((int) p.pitchGrid) + ":" + String (p.scale);
     if (guides.isValid() && key == guidesKey) { g.drawImageAt (guides, 0, 0); return; }
@@ -203,6 +205,16 @@ void FieldComponent::paintGuides (Graphics& g)
     guides = Image (Image::RGB, std::max (1, getWidth()), std::max (1, getHeight()), false);
     Graphics gg (guides);
     gg.fillAll (model.background);
+    if (im.valid())
+    {
+        // the background image under the guides and the shapes, mixed with the colour by Amount, in this one cached
+        // layer (never scaled on every frame). Stretch keeps each shape on the same point of the image.
+        gg.setOpacity (im.amount);
+        gg.drawImage (im.image, getLocalBounds().toFloat(),
+                      im.crop ? RectanglePlacement (RectanglePlacement::fillDestination | RectanglePlacement::xMid | RectanglePlacement::yMid)
+                              : RectanglePlacement (RectanglePlacement::stretchToFit));
+        gg.setOpacity (1.0f);
+    }
     if (! model.guidesVisible) { g.drawImageAt (guides, 0, 0); return; }
 
     // the same guides as Lauki (pitch on the vertical): a dashed line on every semitone, the cent ruler on the
