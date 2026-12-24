@@ -9,6 +9,7 @@
 #include "ui/HelpOverlay.h"
 #include "ixi/ui/Toast.h"
 #include "ixi/standalone/MaximiseButton.h"
+#include "ixi/standalone/FullScreen.h"
 
 class ShellEditor : public juce::AudioProcessorEditor,
                          public juce::FileDragAndDropTarget,
@@ -74,8 +75,7 @@ private:
 
     bool inspectorVisible = true, dragging = false, focusedOnce = false, fullView = false;
     ixi::ui::StyledButton exitFullBtn { "Exit Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
-    juce::Component::SafePointer<juce::Component> kioskWindow;
-    bool spaceDown = false;
+    bool spaceDown = false, vDown = false;   // held keys: auto-repeat does not toggle again
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ShellEditor)
 };

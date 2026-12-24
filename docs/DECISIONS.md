@@ -149,10 +149,14 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   test). The hint line "Slot lengths and BPM…" moved into the Sample button's tooltip so the panel still fits at
   1280 × 960.
 - **Full screen** (2026-12-24, owner's OK to the guide's rule, ixi-juce-guide §3 / §12, #35): V, F11 or the top
-  bar's Full Screen (84 px, after Hide Panel, hidden when the bar has no room; at 1280 it fits). The standalone uses
-  JUCE's kiosk mode (tried under Xvfb: the window fills the display without its title bar and comes back to its
-  bounds); the maximise button's bounds are not stored meanwhile. Esc order: Help, sound drag, full screen, then
-  stop the movements. Neither V nor F11 was used in Shell.
+  bar's Full Screen (84 px, after Hide Panel, hidden when the bar has no room; at 1280 it fits). The standalone's
+  window uses the guide's `FullScreen.h` / `.cpp` (from Slicer, #38): on Linux `_NET_WM_STATE_FULLSCREEN` is asked
+  of the window manager before JUCE's kiosk mode resizes it (kiosk alone left the desktop's panel on top); the
+  window leaves full screen before it is destroyed (else JUCE saves 0,0); `MaximiseButton` stores no bounds in full
+  screen and gives the keyboard focus back after maximising. A held V does not toggle again. Esc order: Help, sound
+  drag, full screen, then stop the movements. Neither V nor F11 was used in Shell. Checked with the guide's
+  `scripts/full-screen-check.sh` under openbox and KWin (a fake 44 px panel): full = 1920 × 1080 with no panel,
+  back = the bounds before, and closing in full screen saves the normal position.
 - **What the item cards act on** (2026-12-24, owner's OK, guide §3 #36 / #37): the SHAPE card acts on the
   selected shapes, or on all eight when none is selected; only the badge turns solid amber (ALL SHAPES). Before,
   the card acted on the last shape shown (alone when it was not selected). Owner: with none selected the square is

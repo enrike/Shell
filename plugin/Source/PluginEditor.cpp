@@ -49,8 +49,6 @@ ShellEditor::ShellEditor (ShellProcessor& p)
 
 ShellEditor::~ShellEditor()
 {
-    if (kioskWindow != nullptr && Desktop::getInstance().getKioskModeComponent() == kioskWindow.getComponent())
-        Desktop::getInstance().setKioskModeComponent (nullptr);
     proc.model.removeListener (this);
     setLookAndFeel (nullptr);
 }
@@ -104,25 +102,11 @@ void ShellEditor::setFullView (bool on)
     topBar.setVisible (! on);
     inspector.setVisible (! on && inspectorVisible);
     exitFullBtn.setVisible (false);
-    if (proc.wrapperType == AudioProcessor::wrapperType_Standalone)
-    {
-        // the real full screen for the standalone's window; a plugin's window belongs to the host
-        auto& desktop = Desktop::getInstance();
-        if (on)
-        {
-            if (auto* win = findParentComponentOfClass<DocumentWindow>(); win != nullptr && win->isOnDesktop())
-            {
-                kioskWindow = win;
-                desktop.setKioskModeComponent (win, false);
-            }
-        }
-        else if (kioskWindow != nullptr && desktop.getKioskModeComponent() == kioskWindow.getComponent())
-        {
-            desktop.setKioskModeComponent (nullptr);
-            kioskWindow = nullptr;
-        }
-    }
+    field.cancelSoundDrag();
     resized();
+    // the real full screen for the standalone's window (on Linux also _NET_WM_STATE_FULLSCREEN, guide template);
+    // a plugin's window belongs to the host
+    ixi::setWindowFullScreen (*this, proc.wrapperType, on);
     repaint();
     if (on) proc.model.notifyToast (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back"));
     grabKeyboardFocus();
@@ -174,6 +158,7 @@ void ShellEditor::timerCallback()
 bool ShellEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    if (vDown && ! isKeyReallyDown ('v') && ! isKeyReallyDown ('V')) vDown = false;
     return false;
 }
 
@@ -224,7 +209,9 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     {
         case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
         case 'g': toggleGuides(); return true;
-        case 'v': setFullView (! fullView); return true;
+        case 'v':
+            if (! vDown) { vDown = true; setFullView (! fullView); }   // held: the auto-repeat does not toggle again
+            return true;
         case 's': toggleSequence(); return true;
         case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
         case 'r': model.toggleSampling(); return true;

@@ -854,6 +854,7 @@ struct Runner : private Timer
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
                     check (editor->isFullView() && ! editor->getHelp().isVisible(), "Esc closes the help first");
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    editor->keyStateChanged (false);
                     check (! editor->isFullView() && editor->getTopBar().isVisible() && editor->getInspector().isVisible()
                                && fld.getY() == 44 && fld.getRight() < editor->getInspector().getX(),
                            "Esc leaves full screen: top bar and panel back");
@@ -862,7 +863,11 @@ struct Runner : private Timer
                     check (editor->isFullView(), "F11: full screen");
                     editor->getExitFullButton().onClick();
                     check (! editor->isFullView(), "Exit Full Screen comes back");
+                    editor->keyStateChanged (false);
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));   // the auto-repeat of a held V
+                    check (editor->isFullView(), "V held: its auto-repeat does not toggle again");
+                    editor->keyStateChanged (false);                // V let go
                     editor->keyPressed (KeyPress ('v', {}, 'v'));
                     check (! editor->isFullView(), "V again comes back");
                     editor->setSize (820, 560);

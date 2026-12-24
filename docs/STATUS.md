@@ -105,6 +105,9 @@ docs/DESIGN.md.
   (`ShellEditor::setFullView`; kiosk in the standalone, tried under Xvfb; the field fills a plugin's window);
   Esc leaves without stopping anything; "Exit Full Screen" near the top. Not tried with a real window manager,
   macOS or Windows yet. Guide's "Mute and Lock on one line" reviewed: Shell already has them in one row of buttons.
+- 2026-12-24, owner (Slicer's fixes, guide #38): the guide's `FullScreen.h` / `.cpp`, new `MaximiseButton.h` and
+  `StandaloneApp.cpp` (Shell keeps the input unmuted), `scripts/full-screen-check.sh`; a held V does not toggle.
+  Passes the check under openbox and KWin. Not tried on macOS, Windows or with several monitors.
 - 2026-12-24, owner (guide §3 #36 / #37, from Circles): the SHAPE card acts on the selection, or on ALL SHAPES
   (amber badge) when none is selected; relative Volume of several, mixed toggles unlit, mixed Effect empty; square,
   region and buffer line disabled with none selected; Import / drops off the shapes with none selected go to all

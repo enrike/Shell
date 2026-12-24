@@ -121,6 +121,7 @@ ctest --test-dir build -C Release
 scripts/run-gui-tests.sh ctest --test-dir build   # on a headless Linux box (needs xvfb and openbox)
 scripts/asan-build.sh                             # the tests with AddressSanitizer + UndefinedBehaviorSanitizer
 scripts/tsan-build.sh . build-tsan shell_plugin_tests   # the plugin test with ThreadSanitizer
+scripts/full-screen-check.sh openbox <Standalone/Shell> Shell out/   # full screen with a window manager (or kwin)
 ```
 
 ## Building on GitHub (Windows / macOS / Linux)

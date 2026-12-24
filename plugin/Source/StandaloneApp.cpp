@@ -17,6 +17,7 @@
 #if JucePlugin_Build_Standalone && JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP
 
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+#include "ixi/standalone/FullScreen.h"
 
 namespace
 {
@@ -24,6 +25,7 @@ class IxiStandaloneWindow final : public juce::StandaloneFilterWindow
 {
 public:
     using StandaloneFilterWindow::StandaloneFilterWindow;
+    ~IxiStandaloneWindow() override { ixi::leaveFullScreen (*this); }   // closed in full screen: normal bounds first
 
 private:
     // Replaces JUCE's menu (Audio/MIDI settings, save / load / reset state).

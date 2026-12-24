@@ -44,6 +44,7 @@ public:
                 button->onClick = [this, safe]
                 {
                     if (safe == nullptr) return;
+                    safe->grabKeyboardFocus();   // the click left it on the title bar: the shortcuts would not work
                     auto* win = safe->findParentComponentOfClass<juce::DocumentWindow>();
                     if (win == nullptr) return;
                     if (! maximised) { maximised = true; return; }
@@ -54,10 +55,10 @@ public:
         });
     }
 
-    /** Call regularly: records the window size while it is not maximised. */
+    /** Call regularly: records the window size while it is not maximised nor in full screen (FullScreen.h). */
     void remember (juce::Component& editor)
     {
-        if (! requested || maximised) return;
+        if (! requested || maximised || juce::Desktop::getInstance().getKioskModeComponent() != nullptr) return;
         if (auto* window = editor.findParentComponentOfClass<juce::DocumentWindow>())
             if (! window->isFullScreen())
                 restoreBounds = window->getBounds();
