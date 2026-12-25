@@ -1,0 +1,186 @@
+# Shell — CI on demand (same rule in every ixi app, see the ixi-juce-guide):
+#   - push to a work branch (only when the owner wants to try a build): Linux Standalone only,
+#     no plugins, no tests, no pluginval (the full tests run in the Claude session);
+#   - push to main and pull requests: nothing;
+#   - v* tag or manual run (Actions -> Build -> Run workflow): full build — Standalone, VST3 and LV2 on
+#     Linux, Windows and macOS (universal arm64 + x86_64), tests, pluginval, packages. A v* tag also
+#     creates the Release with the packages (only if every build passes).
+# macOS signing and notarization: see docs/macos-signing.md (only done when the secrets exist).
+name: Build
+
+on:
+  push:
+    branches-ignore: ['main']   # merging builds nothing; no pull_request trigger either
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**.md', 'web/**']   # docs-only pushes don't build (ignored for tags)
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Work branches: Linux Standalone only (what the owner tests). Tags and manual runs: full build.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      full: ${{ steps.m.outputs.full }}
+    steps:
+      - id: m
+        shell: bash
+        run: |
+          linux='{"name":"Linux","os":"ubuntu-22.04","generator":"Ninja"}'   # glibc 2.35: distros from 2022 onwards
+          windows='{"name":"Windows","os":"windows-2022","generator":"Visual Studio 17 2022"}'
+          macos='{"name":"macOS","os":"macos-latest","generator":"Ninja"}'
+          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "matrix={\"include\":[$linux,$windows,$macos]}" >> "$GITHUB_OUTPUT"
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      ARTEFACTS: build/Shell_artefacts/Release
+      FULL: ${{ needs.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev libjack-jackd2-dev lv2-dev \
+            libgl1-mesa-dev xvfb openbox
+
+      - name: Dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+
+      - name: Configure
+        shell: bash
+        run: |
+          args=(-B build -G "${{ matrix.generator }}" -DCMAKE_BUILD_TYPE=Release)
+          if [ "$RUNNER_OS" = macOS ]; then args+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"); fi
+          cmake "${args[@]}"
+
+      - name: Build
+        shell: bash
+        run: |
+          if [ "$FULL" = true ]; then
+            cmake --build build --config Release --parallel 4
+          else
+            cmake --build build --config Release --parallel 4 --target Shell_Standalone
+          fi
+
+      - name: Tests
+        if: env.FULL == 'true'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            scripts/run-gui-tests.sh ctest --test-dir build -C Release --output-on-failure   # JUCE windows need a WM
+          else
+            ctest --test-dir build -C Release --output-on-failure
+          fi
+
+      - name: Check universal binary (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          lipo -info "$ARTEFACTS/Standalone/Shell.app/Contents/MacOS/Shell"
+          lipo -info "$ARTEFACTS/VST3/Shell.vst3/Contents/MacOS/Shell"
+          lipo "$ARTEFACTS/VST3/Shell.vst3/Contents/MacOS/Shell" -verify_arch arm64 x86_64
+
+      - name: pluginval (VST3)
+        if: env.FULL == 'true'
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   zipname=pluginval_Linux.zip;   exe=./pluginval ;;
+            Windows) zipname=pluginval_Windows.zip; exe=./pluginval.exe ;;
+            macOS)   zipname=pluginval_macOS.zip;   exe=./pluginval.app/Contents/MacOS/pluginval ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/pluginval" && cd "$RUNNER_TEMP/pluginval"
+          curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/$zipname"
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y pv.zip > /dev/null; else unzip -q -o pv.zip; fi   # no unzip on Windows runners
+          plugin="$GITHUB_WORKSPACE/$ARTEFACTS/VST3/Shell.vst3"
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "$exe"); else run=("$exe"); fi
+          "${run[@]}" --strictness-level 5 --timeout-ms 300000 --validate "$plugin"
+
+      - name: Sign and notarize (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PWD: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash packaging/macos-sign.sh "$ARTEFACTS"
+
+      # Same packages as the other ixi apps: Shell-<branch or tag>-<platform>/ with JUCE's artefact folders, LICENSE and README
+      - name: Package
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME//\//-}"          # branch or tag, / -> -
+          PKG="Shell-${VERSION}-${{ matrix.name }}"   # e.g. Shell-v0.1.0-Linux, Shell-first-version-Linux
+          mkdir -p "dist/$PKG"
+          # Branch builds: Standalone only (JUCE creates empty VST3/LV2 folders at configure time)
+          if [ "$FULL" = true ]; then formats="Standalone VST3 AU LV2"; else formats="Standalone"; fi
+          for d in $formats; do
+            if [ -d "$ARTEFACTS/$d" ]; then cp -R "$ARTEFACTS/$d" "dist/$PKG/"; fi
+          done
+          cp LICENSE README.md "dist/$PKG/"
+          cd dist
+          case "$RUNNER_OS" in
+            macOS)   ditto -c -k --keepParent "$PKG" "$PKG.zip" ;;   # keeps the bundles' symlinks and signatures
+            Windows) 7z a -tzip "$PKG.zip" "$PKG" > /dev/null ;;
+            *)       zip -qry "$PKG.zip" "$PKG" ;;                  # -y keeps symlinks; zip keeps the execute bit
+          esac
+          echo "PKG=$PKG" >> "$GITHUB_ENV"
+
+      - name: Upload artifact              # Actions: the loose folder, so GitHub zips it only once
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.PKG }}
+          path: dist/${{ env.PKG }}
+          if-no-files-found: error
+
+      - name: Upload release zip           # tags only: the ready-made zip, for the release job
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ matrix.name }}
+          path: dist/${{ env.PKG }}.zip
+
+  release:
+    name: Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Create the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The tag can come from `git push` (no Release yet) or from GitHub's "Draft a new release" (Release exists)
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Shell $GITHUB_REF_NAME" --generate-notes
+          fi

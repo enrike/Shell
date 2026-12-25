@@ -1,0 +1,1608 @@
+// Shell — plugin integration tests (processor + model + editor) without an audio device.
+// A JUCE app with a real message loop: the steps advance on a Timer (as in the other ixi apps).
+// Usage: shell_plugin_tests [screenshot_folder]
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "BinaryData.h"
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+using namespace shell;
+
+static int failures = 0;
+static void check (bool ok, const String& what)
+{
+    std::cout << (ok ? "  [ok]   " : "  [FAIL] ") << what.toStdString() << std::endl;
+    if (! ok) ++failures;
+}
+
+static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {}, int clicks = 1)
+{
+    auto src = Desktop::getInstance().getMainMouseSource();
+    if (! mods.isAnyMouseButtonDown()) mods = mods.withFlags (ModifierKeys::leftButtonModifier);
+    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), p, Time::getCurrentTime(), clicks, false);
+}
+
+/** A drag event: the button held since `down`. */
+static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, ModifierKeys mods = {})
+{
+    auto src = Desktop::getInstance().getMainMouseSource();
+    mods = mods.withFlags (ModifierKeys::leftButtonModifier);
+    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), down, Time::getCurrentTime(), 1, true);
+}
+
+struct Runner : private Timer
+{
+    File dir, shots, data, sessFile;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2;
+    File imgPng, imgBig, imgDark, imgBad;
+    int imgRowsH = 0;
+    Colour imgBgWas;
+    File hugeWav;
+    double cancelMs = 0;
+    std::unique_ptr<ShellEditor> editor;
+    AudioBuffer<float> buf { 2, 512 };
+    MidiBuffer midi;
+    int step = 0, waited = 0;
+    MemoryBlock state;
+    double locked2 = 0;
+    double phase = 0;
+    std::array<int, NUM_SHAPES> lens {};
+    std::function<void()> onDone;
+    struct ToastCatcher : Model::Listener
+    {
+        String last;
+        bool lastIsError = false;
+        void toast (const String& t, bool isError) override { last = t; lastIsError = isError; }
+    } toasts;
+
+    /** Renders blocks with a 330 Hz sine on the input; returns the output rms. */
+    float render (int blocks, ShellProcessor& p, float inputLevel = 0.3f)
+    {
+        double sum = 0;
+        int n = 0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (int i = 0; i < buf.getNumSamples(); ++i)
+            {
+                const float v = inputLevel * (float) std::sin (phase);
+                phase += 2.0 * MathConstants<double>::pi * 330.0 / 48000.0;
+                buf.setSample (0, i, v);
+                buf.setSample (1, i, v);
+            }
+            p.processBlock (buf, midi);
+            for (int i = 0; i < buf.getNumSamples(); ++i)
+            {
+                sum += buf.getSample (0, i) * buf.getSample (0, i) + buf.getSample (1, i) * buf.getSample (1, i);
+                ++n;
+            }
+        }
+        return (float) std::sqrt (sum / std::max (1, n));
+    }
+
+    void start()
+    {
+        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("shell_plugin_tests");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        data = File (SHELL_TEST_DATA);
+        check (data.getChildFile ("newset0_0.wav").existsAsFile(), "the original's demo sounds are there");
+        proc = std::make_unique<ShellProcessor>();
+        proc->prepareToPlay (48000, 512);
+        proc->recordDir = dir.getChildFile ("rec");
+        proc->model.stateDir = dir.getChildFile ("state");
+        proc->model.addListener (&toasts);
+        editor.reset (static_cast<ShellEditor*> (proc->createEditor()));
+        editor->setSize (1280, 960);
+        for (int i = 0; i < NUM_SHAPES; ++i) proc->model.importInto ({ i }, data.getChildFile ("newset0_" + String (i) + ".wav"));
+        startTimer (20);
+    }
+
+    bool waitFor (bool cond, const String& what)
+    {
+        if (cond) { waited = 0; return true; }
+        if (++waited > 300) { check (false, "timeout: " + what); waited = 0; return true; }
+        return false;
+    }
+
+    bool allLoaded (Model& m) const
+    {
+        if (m.isLoading()) return false;
+        for (int i = 0; i < NUM_SHAPES; ++i) if (m.bufferSeconds (i) <= 0) return false;
+        return true;
+    }
+
+    void snapshot (const String& name, float scale = 1.0f)
+    {
+        if (shots == File()) return;
+        auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
+        auto f = shots.getChildFile (name);
+        f.deleteFile();
+        FileOutputStream os (f);
+        PNGImageFormat().writeImageToStream (img, os);
+    }
+
+    void finish()
+    {
+        if (proc != nullptr) proc->model.removeListener (&toasts);
+        if (monoProc != nullptr) monoProc->model.removeListener (&toasts);
+        editor.reset();
+        monoProc.reset();
+        proc2.reset();
+        proc.reset();
+        dir.deleteRecursively();
+        stopTimer();
+        if (onDone) onDone();
+    }
+
+    void timerCallback() override
+    {
+        auto& m = proc->model;
+        auto& field = editor->getField();
+        switch (step)
+        {
+            case 0:
+            {
+                if (! waitFor (allLoaded (m), "demo sounds load")) return;
+                check (std::abs (m.bufferSeconds (0) - 2.5) < 0.01 && std::abs (m.bufferSeconds (3) - 5.0) < 0.01,
+                       "the eight demo sounds in the eight buffers (2.5 s, 5 s...)");
+                check (m.info[0].name == "newset0_0.wav", "buffer named after its file");
+                check (! m.isPlaying(), "starts stopped");
+                check (render (20, *proc) < 1.0e-9f, "stopped: silence (the input is never heard)");
+                m.setPlaying (true);
+                const float rms = render (60, *proc);
+                check (rms > 0.001f, "Play: the eight loops sound (rms " + String (rms, 4) + ")");
+                m.setPlaying (false);
+                const float fade = render (10, *proc);
+                render (700, *proc);   // the flanger's feedback rings on for a few seconds (getTailLengthSeconds)
+                const float after = render (20, *proc);
+                check (fade < rms && after < 1.0e-6f, "Stop: silence after the fade and the effects' tail (rms " + String (after, 8) + ")");
+                ++step; return;
+            }
+            case 1:
+            {
+                // ---- the screenshot: the original's demo set, a few quads pulled in, one selected, sampling on
+                const float places[8][2] = { { 0.18f, 0.32f }, { 0.36f, 0.55f }, { 0.52f, 0.40f }, { 0.63f, 0.62f },
+                                             { 0.75f, 0.30f }, { 0.86f, 0.48f }, { 0.28f, 0.18f }, { 0.45f, 0.70f } };
+                std::vector<std::pair<int, Point<float>>> pos;
+                for (int i = 0; i < 8; ++i) pos.push_back ({ i, { places[i][0], places[i][1] } });
+                m.moveShapes (pos);
+                m.setQuad (1, { 40, 30, 199, 0, 160, 150, 0, 199 });
+                m.setQuad (2, { 60, 90, 150, 20, 199, 199, 30, 170 });
+                m.setQuad (3, { 0, 0, 120, 70, 199, 199, 80, 120 });
+                m.setQuad (5, { 90, 20, 199, 60, 140, 199, 0, 150 });
+                m.setQuad (7, { 30, 60, 170, 40, 150, 160, 60, 199 });
+                const int beats[8] = { 1, 1, 4, 6, 3, 3, 1, 1 };   // the original's saved sequence
+                for (int i = 0; i < 8; ++i) m.setBeats (i, beats[i]);
+                m.setSlotOn (6, false);
+                m.setMute (4, true);
+                m.setLock (6, true);
+                m.setRegion (2, 0.1f, 0.8f);
+                // the second round: fills, effect modes, rotations
+                m.setFill (1, Colour (0x55ffb4b4));
+                m.setFill (2, Colour (0x7022a0e0));
+                m.setFill (5, Colour (0x40303030));
+                m.setEffect (2, 1);
+                m.setEffect (7, 2);
+                m.setRotation (3, 30.0f);
+                m.setRotation (7, -20.0f);
+                m.setSelection ({ 2 });
+                m.setRecSource (RecSource::Output);
+                m.setSampling (true);
+                render (40, *proc);
+                step = 100; return;
+            }
+            case 100:
+            {
+                // let the editor's timers catch up (top bar, panel) before the screenshot
+                render (2, *proc);
+                if (++waited < 25) return;
+                waited = 0;
+                field.repaint();
+                snapshot ("editor.png");
+                snapshot ("editor@2x.png", 2.0f);
+                check (m.recSlot() >= 0, "sampling the output: a slot records (" + String (m.recSlot() + 1) + ")");
+                check (m.shapes[4].mute && m.levelOf (4) < 1.0e-6f, "a muted shape is silent");
+                m.setSampling (false);
+                m.setPlaying (false);
+                render (200, *proc);
+                step = 2; return;
+            }
+            case 2:
+            {
+                // ---- keys
+                editor->keyPressed (KeyPress (KeyPress::spaceKey, {}, ' '));
+                check (m.isPlaying(), "Space plays");
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                check (m.isSampling(), "R: sampling on");
+                editor->keyPressed (KeyPress ('r', {}, 'r'));
+                check (! m.isSampling(), "R: sampling off");
+                editor->keyPressed (KeyPress ('5', {}, '5'));
+                check (m.shown == 4 && m.selected == std::set<int> { 4 }, "5: shape 5 shown and selected");
+                const auto p0 = m.positionOf (4);
+                editor->keyPressed (KeyPress (KeyPress::rightKey));
+                editor->keyPressed (KeyPress (KeyPress::upKey, ModifierKeys::shiftModifier, 0));
+                check (m.positionOf (4).x > p0.x && m.positionOf (4).y > p0.y, "arrows move the selection");
+                editor->keyPressed (KeyPress ('a', ModifierKeys::ctrlModifier, 'a'));
+                check ((int) m.selected.size() == NUM_SHAPES, "Ctrl+A selects all");
+                editor->keyPressed (KeyPress ('a', ModifierKeys::ctrlModifier, 'a'));
+                check ((int) m.selected.size() == NUM_SHAPES, "Ctrl+A again keeps all selected (sets, not toggles)");
+                const bool g0 = m.guidesVisible;
+                editor->keyPressed (KeyPress ('g', {}, 'g'));
+                check (m.guidesVisible != g0, "G: guides");
+                editor->keyPressed (KeyPress ('h', {}, 'h'));
+                check (editor->getHelp().isVisible(), "H: help");
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                check (! editor->getHelp().isVisible(), "Esc closes the help");
+                ++step; return;
+            }
+            case 3:
+            {
+                // ---- the field: drag a shape, Shift + drag keeps the main direction, the slots, the bpm
+                m.selectOnly (0);
+                const auto from = field.toPx (m.positionOf (0));
+                field.mouseDown (mouseAt (field, from));
+                field.mouseDrag (dragAt (field, from, from + Point<float> (30, -5)));
+                field.mouseDrag (dragAt (field, from, from + Point<float> (60, -10)));
+                field.mouseUp (dragAt (field, from, from + Point<float> (60, -10)));
+                const auto moved = field.toPx (m.positionOf (0));
+                check (std::abs (moved.x - from.x - 60) < 1.5f && std::abs (moved.y - from.y + 10) < 1.5f, "drag moves the shape");
+                field.mouseDown (mouseAt (field, moved, ModifierKeys::shiftModifier));
+                field.mouseDrag (dragAt (field, moved, moved + Point<float> (20, 6), ModifierKeys::shiftModifier));
+                field.mouseDrag (dragAt (field, moved, moved + Point<float> (40, 12), ModifierKeys::shiftModifier));
+                field.mouseUp (dragAt (field, moved, moved + Point<float> (40, 12), ModifierKeys::shiftModifier));
+                const auto locked = field.toPx (m.positionOf (0));
+                check (std::abs (locked.y - moved.y) < 0.5f && locked.x > moved.x + 30, "Shift + drag: only across");
+                check (m.selected == std::set<int> { 0 }, "Shift + drag on a selected shape keeps the selection");
+                field.mouseDown (mouseAt (field, field.toPx (m.positionOf (3)), ModifierKeys::shiftModifier));
+                field.mouseUp (mouseAt (field, field.toPx (m.positionOf (3)), ModifierKeys::shiftModifier));
+                check (m.selected == std::set<int> { 0, 3 }, "Shift + click adds");
+
+                // slots: drag down = longer, right-click = off
+                const auto s1 = field.slotArea (1).getCentre();
+                const float u = field.unitPx();
+                field.mouseDown (mouseAt (field, s1));
+                field.mouseDrag (dragAt (field, s1, s1 + Point<float> (0, 52 * u)));
+                field.mouseUp (dragAt (field, s1, s1 + Point<float> (0, 52 * u)));
+                check (m.beats[1] == 1 + 5, "slot drag: 52 units down = 5 beats more (" + String (m.beats[1]) + ")");
+                check (FieldComponent::beatsForY (35) == 1 && FieldComponent::beatsForY (140) == 11 && FieldComponent::beatsForY (150) == 11
+                           && FieldComponent::beatsForY (144.9f) == 11,
+                       "the original's formula: integer ((y - 35) x 0.1 + 1)");
+                field.mouseDown (mouseAt (field, field.slotArea (1).getCentre(), ModifierKeys::rightButtonModifier));
+                check (! m.slotOn[1], "right-click: slot off");
+                field.mouseDown (mouseAt (field, field.slotArea (1).getCentre(), ModifierKeys::rightButtonModifier));
+                check (m.slotOn[1], "right-click: slot on again");
+                const auto b = field.bpmArea().getCentre();
+                field.mouseDown (mouseAt (field, b));
+                field.mouseDrag (dragAt (field, b, b + Point<float> (0, -20 * u)));
+                field.mouseUp (dragAt (field, b, b + Point<float> (0, -20 * u)));
+                check (std::abs (m.param ("bpm") - 140.0f) < 0.5f, "bpm drag: up = faster (" + String (m.param ("bpm")) + ")");
+                m.setParam ("bpm", 120.0f);
+                field.mouseDown (mouseAt (field, field.sampleLabelArea().getCentre()));
+                check (m.isSampling(), "sample -> starts sampling");
+                field.mouseDown (mouseAt (field, field.sampleLabelArea().getCentre()));
+                check (! m.isSampling(), "and stops it");
+                // double-click a shape: the square
+                m.setQuad (0, { 50, 50, 150, 50, 150, 150, 50, 150 });
+                field.mouseDoubleClick (mouseAt (field, field.toPx (m.positionOf (0)), {}, 2));
+                check (std::abs (m.shapes[0].quad[0]) < 0.01f && std::abs (m.shapes[0].quad[4] - (float) EDIT_SIZE) < 0.01f, "double-click: back to the square");
+                // the mouse wheel: volume and size; over a selected shape, every selected one
+                {
+                    m.setSelection ({});
+                    m.setVolume (0, 0.5f);
+                    m.setVolume (3, 0.5f);
+                    const float size0 = field.shapePx (0);
+                    MouseWheelDetails wd {};
+                    wd.deltaY = 0.4f;
+                    field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (0))), wd);
+                    check (std::abs (m.volumeOf (0) - 0.6f) < 1e-4f && field.shapePx (0) > size0 && std::abs (m.volumeOf (3) - 0.5f) < 1e-6f,
+                           "mouse wheel over a shape: louder and bigger (" + String (m.volumeOf (0), 2) + ")");
+                    m.setSelection ({ 0, 3 });
+                    wd.deltaY = -0.8f;
+                    field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (0))), wd);
+                    check (std::abs (m.volumeOf (0) - 0.4f) < 1e-4f && std::abs (m.volumeOf (3) - 0.3f) < 1e-4f, "over a selected shape: every selected shape");
+                    m.selectOnly (3);
+                    auto& vs = editor->getInspector().content.volSlider;
+                    vs.setValue (0.9, sendNotificationSync);
+                    check (std::abs (m.volumeOf (3) - 0.9f) < 1e-4f, "the SHAPE card's Volume slider");
+                    m.setVolume (0, DEFAULT_VOLUME);
+                    m.setVolume (3, DEFAULT_VOLUME);
+                    m.selectOnly (0);
+                }
+                (void) field.getTooltip();
+                ++step; return;
+            }
+            case 4:
+            {
+                // ---- a recorded movement replays on the audio thread
+                PathData p;
+                p.t = { 0.0f, 1.0f };
+                p.x = { 0.2f, 0.8f };
+                p.y = { 0.5f, 0.5f };
+                p.duration = 2.0;
+                m.setMovePath (5, p);
+                render (47, *proc);   // ~0.5 s
+                const auto at = m.positionOf (5);
+                check (std::abs (at.x - 0.5f) < 0.03f, "movement path: replayed in real time (x " + String (at.x, 3) + ")");
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                check (! m.shapes[5].moving() && std::abs (m.positionOf (5).x - at.x) < 0.05f, "Esc stops it where it is");
+                // M + drag records a movement; Alt + drag does not (Linux window managers take it)
+                {
+                    const auto anyMoving = [&m] { for (auto& sh : m.shapes) if (sh.moving()) return true; return false; };
+                    const auto recordDrag = [&field, &m] (int shape, ModifierKeys mods)
+                    {
+                        const auto a = field.toPx (m.positionOf (shape));
+                        field.mouseDown (mouseAt (field, a, mods));
+                        Thread::sleep (20);
+                        field.mouseDrag (dragAt (field, a, a + Point<float> (25, 0), mods));
+                        Thread::sleep (20);
+                        field.mouseDrag (dragAt (field, a, a + Point<float> (50, 0), mods));
+                        field.mouseUp (dragAt (field, a, a + Point<float> (50, 0), mods));
+                    };
+                    m.stopAllPaths();
+                    field.recordKeyDown = [] { return false; };
+                    recordDrag (4, ModifierKeys::altModifier);
+                    check (! anyMoving(), "Alt + drag no longer records a movement");
+                    field.recordKeyDown = [] { return true; };
+                    recordDrag (4, {});
+                    field.recordKeyDown = recordMovementKeyDown;
+                    check (anyMoving(), "M + drag records the movement");
+                    m.stopAllPaths();
+                    check (editor->keyPressed (KeyPress ('m', ModifierKeys(), 'm')), "the editor keeps M from the host");
+                }
+                // the quad editor
+                auto& q = editor->getInspector().content.quad;
+                m.selectOnly (1);
+                m.resetQuad (1);
+                const auto v3 = q.toPx (EDIT_SIZE, EDIT_SIZE);
+                q.mouseDown (mouseAt (q, v3));
+                q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20)));
+                q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20)));
+                const auto v = ShellEngine::quadValues (m.shapes[1].quad.data());
+                check (std::abs (v[4] - 30.0f / q.scale()) < 1.0f && std::abs (v[5] - 20.0f / q.scale()) < 1.0f,
+                       "quad editor: drag vertex 3 in (3H " + String (v[4], 1) + ", 3V " + String (v[5], 1) + ")");
+                {
+                    const auto recordVertex = [&q, v3] (ModifierKeys mods)
+                    {
+                        q.mouseDown (mouseAt (q, v3, mods));
+                        Thread::sleep (20);
+                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-15, -10), mods));
+                        Thread::sleep (20);
+                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20), mods));
+                        q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20), mods));
+                    };
+                    m.resetQuad (1);
+                    q.recordKeyDown = [] { return false; };
+                    recordVertex (ModifierKeys::altModifier);
+                    check (! m.shapes[1].vertexMoving(), "quad editor: Alt + drag no longer records");
+                    m.resetQuad (1);
+                    q.recordKeyDown = [] { return true; };
+                    recordVertex ({});
+                    q.recordKeyDown = recordMovementKeyDown;
+                    check (m.shapes[1].vertexPaths[2].valid(), "quad editor: M + drag records vertex 3");
+                    m.resetQuad (1);
+                }
+                // several selected shapes edit together (the SHAPE card, the quad editor, the field's double-click)
+                {
+                    auto& c = editor->getInspector().content;
+                    const auto square = [&m] (int i) { for (float x : ShellEngine::quadValues (m.shapes[(size_t) i].quad.data())) if (x > 0.01f) return false; return true; };
+                    std::array<Shape, NUM_SHAPES> before;
+                    for (size_t k = 0; k < before.size(); ++k) before[k] = m.shapes[k];
+                    for (int k : { 1, 2, 3 }) { m.setReverse (k, false); m.setLock (k, false); }
+                    m.setSelection ({ 1, 2 });
+                    m.show (1);
+                    m.setMute (1, false);
+                    m.setMute (2, true);
+                    c.muteBtn.onClick();
+                    check (m.shapes[1].mute && m.shapes[2].mute && ! m.shapes[3].mute, "selection: Mute takes the shown shape's new value in each selected shape");
+                    c.muteBtn.onClick();
+                    c.reverseBtn.onClick();
+                    c.lockBtn.onClick();
+                    check (! m.shapes[1].mute && ! m.shapes[2].mute && m.shapes[1].reverse && m.shapes[2].reverse && m.shapes[1].lock && m.shapes[2].lock
+                               && ! m.shapes[3].reverse && ! m.shapes[3].lock, "selection: Reverse and Lock too, not the others");
+                    c.reverseBtn.onClick();
+                    c.lockBtn.onClick();
+                    c.randomBtn.onClick();
+                    check (! square (1) && ! square (2) && square (3), "selection: Random gives each selected shape a random quad");
+                    c.resetBtn.onClick();
+                    check (square (1) && square (2), "selection: Reset");
+                    q.mouseDown (mouseAt (q, v3));
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20)));
+                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20)));
+                    const auto v1 = ShellEngine::quadValues (m.shapes[1].quad.data()), v2 = ShellEngine::quadValues (m.shapes[2].quad.data());
+                    check (std::abs (v1[4] - v2[4]) < 0.01f && std::abs (v1[5] - v2[5]) < 0.01f && v2[4] > 1.0f && square (3),
+                           "selection: a drag in the quad editor moves the same vertex in each (3H " + String (v2[4], 1) + ")");
+                    q.recordKeyDown = [] { return true; };
+                    q.mouseDown (mouseAt (q, v3));
+                    Thread::sleep (20);
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-10, -5)));
+                    Thread::sleep (20);
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-20, -10)));
+                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (-20, -10)));
+                    q.recordKeyDown = recordMovementKeyDown;
+                    check (m.shapes[1].vertexPaths[2].valid() && m.shapes[2].vertexPaths[2].valid() && ! m.shapes[3].vertexMoving(),
+                           "selection: M + drag in the quad editor records the vertex in each");
+                    c.region.editor.onChange (0.25f, 0.75f);
+                    check (std::abs (m.shapes[2].regionStart - 0.25f) < 1e-6f && std::abs (m.shapes[2].regionEnd - 0.75f) < 1e-6f
+                               && std::abs (m.shapes[3].regionStart) < 1e-6f, "selection: the same Region in each");
+                    c.region.editor.onChange (0.0f, 1.0f);
+                    field.mouseDoubleClick (mouseAt (field, field.toPx (m.positionOf (2)), {}, 2));
+                    check (square (1) && square (2) && ! m.shapes[1].vertexMoving() && ! m.shapes[2].vertexMoving(),
+                           "selection: double-click on a selected shape resets each");
+                    // guide §3: the card acts on the selected shapes, or on all of them when none is selected
+                    m.setSelection ({ 2, 3 });
+                    check (c.shapeBadge.getText() == "2 SHAPES" && m.selected.count (m.shown) == 1 && c.quad.isEnabled(),
+                           "card: the badge says 2 SHAPES, and the square shows one of them (" + c.shapeBadge.getText() + ")");
+                    m.setMute (2, true);
+                    m.setMute (3, false);
+                    check (! c.togglesLit[0], "card: Mute with mixed states is not lit");
+                    c.muteBtn.onClick();
+                    check (m.shapes[2].mute && m.shapes[3].mute && ! m.shapes[1].mute, "card: a click on a mixed Mute mutes them all");
+                    c.muteBtn.onClick();
+                    check (! m.shapes[2].mute && ! m.shapes[3].mute, "card: and again unmutes them all");
+                    m.setEffect (2, 1);
+                    m.setEffect (3, 2);
+                    check (c.effectBox.getSelectedId() == 0, "card: Effect shows nothing when the shapes differ");
+                    m.setEffect (2, before[2].effect);
+                    m.setEffect (3, before[3].effect);
+                    {
+                        // Volume of several: relative, keeps the mix; back from silence; double-click: all to the default
+                        m.setVolume (2, 0.8f);
+                        m.setVolume (3, 0.4f);
+                        c.syncFromModel (false);
+                        const bool showsLoudest = std::abs (c.volSlider.getValue() - 0.8) < 1e-6;
+                        c.volSlider.setValue (0.4, sendNotificationSync);
+                        const bool halved = std::abs (m.volumeOf (2) - 0.4f) < 1e-5f && std::abs (m.volumeOf (3) - 0.2f) < 1e-5f;
+                        c.volSlider.setValue (0.0, sendNotificationSync);
+                        c.volSlider.setValue (0.8, sendNotificationSync);
+                        check (showsLoudest && halved && std::abs (m.volumeOf (2) - 0.8f) < 1e-5f && std::abs (m.volumeOf (3) - 0.4f) < 1e-5f,
+                               "card: Volume of several keeps their differences in dB, also back from silence");
+                        c.volSlider.onDoubleClick();
+                        check (std::abs (m.volumeOf (2) - DEFAULT_VOLUME) < 1e-6f && std::abs (m.volumeOf (3) - DEFAULT_VOLUME) < 1e-6f,
+                               "card: Volume double-click: every one to the default");
+                    }
+                    m.clearSelection();
+                    check (c.shapeBadge.getText() == "ALL SHAPES" && ! c.quad.isEnabled() && ! c.region.isEnabled(),
+                           "card: none selected = ALL SHAPES; the square and the region are disabled");
+                    std::array<bool, NUM_SHAPES> muteWas {};
+                    for (int k = 0; k < NUM_SHAPES; ++k) muteWas[(size_t) k] = m.shapes[(size_t) k].mute;
+                    c.muteBtn.onClick();
+                    bool allMuted = true;
+                    for (int k = 0; k < NUM_SHAPES; ++k) allMuted = allMuted && m.shapes[(size_t) k].mute;
+                    check (allMuted, "card: with none selected, Mute acts on all eight");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setMute (k, muteWas[(size_t) k]);
+                    m.selectAll();
+                    check (c.shapeBadge.getText() == "ALL SHAPES" && c.quad.isEnabled(), "card: all eight selected = ALL SHAPES too (the square works)");
+                    m.selectOnly (2);
+                    check (c.shapeBadge.getText().startsWith ("SHAPE 3"), "card: one shape: its number and colour");
+                    c.shapeButtons[5]->mouseDown (mouseAt (*c.shapeButtons[5], Point<float> (4.0f, 4.0f), ModifierKeys::rightButtonModifier));
+                    PopupMenu::dismissAllActiveMenus();
+                    check (m.selected == std::set<int> { 5 } && m.shown == 5, "card: right-click on a shape button outside the selection selects it");
+                    for (int k : { 1, 2, 3 })
+                    {
+                        const auto& b = before[(size_t) k];
+                        m.setMute (k, b.mute);
+                        m.setReverse (k, b.reverse);
+                        m.setLock (k, b.lock);
+                        m.setRegion (k, b.regionStart, b.regionEnd);
+                        m.setQuad (k, b.quad);
+                        m.setVolume (k, b.volume);
+                    }
+                    m.selectOnly (1);
+                }
+                // the right button (guide §3): a drag copies the sound (buffer, region, reverse) onto another shape
+                {
+                    const auto right = ModifierKeys::rightButtonModifier;
+                    std::vector<std::pair<int, Point<float>>> before, places;
+                    for (int k = 0; k < NUM_SHAPES; ++k) before.push_back ({ k, m.positionOf (k) });
+                    const float px[NUM_SHAPES][2] = { { 0.1f, 0.15f }, { 0.3f, 0.15f }, { 0.5f, 0.15f }, { 0.2f, 0.5f }, { 0.5f, 0.5f }, { 0.8f, 0.5f }, { 0.8f, 0.2f }, { 0.8f, 0.85f } };
+                    for (int k = 0; k < NUM_SHAPES; ++k) places.push_back ({ k, { px[k][0], px[k][1] } });
+                    m.stopAllPaths();
+                    m.moveShapes (places);
+                    const auto centre = [&] (int k) { return field.toPx (m.positionOf (k)); };
+                    check (field.shapeAt (centre (3)) == 3 && field.shapeAt (centre (5)) == 5 && field.shapeAt (centre (7)) == 7, "sound drag: the shapes can be hit");
+                    m.setRegion (3, 0.1f, 0.6f);
+                    m.setReverse (3, true);
+                    m.setSelection ({ 5, 6 });
+                    const float vol5 = m.volumeOf (5);
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    check (m.selected == std::set<int> { 5, 6 }, "sound drag: the right-button press selects nothing");
+                    field.mouseDrag (dragAt (field, centre (3), centre (3) + Point<float> (2, 1), right));
+                    check (! field.soundDragging(), "sound drag: less than 4 px is still a click");
+                    field.mouseDrag (dragAt (field, centre (3), centre (5), right));
+                    check (field.soundDragging() && field.soundDragTargets() == std::set<int> { 5, 6 }, "sound drag: over a selected shape, the selection is the target");
+                    snapshot ("sound_drag.png");
+                    field.mouseDrag (dragAt (field, centre (3), centre (7), right));
+                    check (field.soundDragTargets() == std::set<int> { 7 }, "sound drag: over a shape that is not selected, it alone");
+                    field.mouseDrag (dragAt (field, centre (3), centre (5), right));
+                    field.mouseUp (dragAt (field, centre (3), centre (5), right));
+                    const auto& s3 = m.shapes[3];
+                    bool same = true;
+                    for (int k : { 5, 6 })
+                    {
+                        const auto& sk = m.shapes[(size_t) k];
+                        same = same && std::abs (m.bufferSeconds (k) - m.bufferSeconds (3)) < 1e-6 && m.info[(size_t) k].name == m.info[3].name
+                            && std::abs (sk.regionStart - s3.regionStart) < 1e-6f && std::abs (sk.regionEnd - s3.regionEnd) < 1e-6f && sk.reverse;
+                    }
+                    check (same && ! field.soundDragging() && m.selected == std::set<int> { 5, 6 } && std::abs (m.volumeOf (5) - vol5) < 1e-6f
+                               && std::abs (m.positionOf (5).x - 0.5f) > 0.1f,
+                           "sound drag onto the selection: each gets buffer, region and reverse; not place or volume");
+                    // Esc, the source itself, empty space: nothing
+                    const double len7 = m.bufferSeconds (7);
+                    const auto name7 = m.info[7].name;
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    field.mouseDrag (dragAt (field, centre (3), centre (7), right));
+                    check (editor->keyPressed (KeyPress (KeyPress::escapeKey)) && ! field.soundDragging(), "sound drag: Esc cancels it");
+                    field.mouseUp (dragAt (field, centre (3), centre (7), right));
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    field.mouseDrag (dragAt (field, centre (3), centre (3) + Point<float> (8, 8), right));
+                    field.mouseUp (dragAt (field, centre (3), centre (3) + Point<float> (8, 8), right));
+                    field.mouseDown (mouseAt (field, centre (3), right));
+                    field.mouseDrag (dragAt (field, centre (3), Point<float> (field.getWidth() * 0.5f, field.getHeight() * 0.95f), right));
+                    field.mouseUp (dragAt (field, centre (3), Point<float> (field.getWidth() * 0.5f, field.getHeight() * 0.95f), right));
+                    check (std::abs (m.bufferSeconds (7) - len7) < 1e-9 && m.info[7].name == name7 && m.shapes[3].reverse,
+                           "sound drag: cancelled, dropped on itself or on empty space, nothing is copied");
+                    // a right click (no drag): the menu, on the selection if the shape is in it, else that shape alone
+                    field.mouseDown (mouseAt (field, centre (7), right));
+                    field.mouseUp (mouseAt (field, centre (7), right));
+                    check (m.selected == std::set<int> { 7 } && m.shown == 7 && PopupMenu::dismissAllActiveMenus(), "right click on a shape outside the selection: selects it, opens its menu at mouse up");
+                    m.setSelection ({ 5, 6 });
+                    field.mouseDown (mouseAt (field, centre (5), right));
+                    field.mouseUp (mouseAt (field, centre (5), right));
+                    check (m.selected == std::set<int> { 5, 6 } && PopupMenu::dismissAllActiveMenus(), "right click on a selected shape: the selection stays (the menu says 2 shapes)");
+                    // the menu's copy sound to: the same sound (region and reverse too)
+                    m.setReverse (3, false);
+                    m.copySound (3, 7);
+                    check (! m.shapes[7].reverse && std::abs (m.shapes[7].regionStart - 0.1f) < 1e-6f, "copy sound to: region and reverse too");
+                    for (int k : { 3, 5, 6, 7 }) { m.setRegion (k, 0.0f, 1.0f); m.setReverse (k, false); }
+                    m.moveShapes (before);
+                    m.selectOnly (1);
+                }
+                {
+                    PathData vp;
+                    vp.t = { 0.0f, 1.0f };
+                    vp.x = { 20.0f, 80.0f };
+                    vp.y = { 20.0f, 20.0f };
+                    vp.duration = 1.0;
+                    m.setVertexPath (1, 0, vp);
+                    m.stopVertexPath (1, 0);
+                    check (! m.shapes[1].vertexPaths[0].valid() && m.shapes[1].stoppedVertexPaths[0].valid(), "vertex menu: Stop keeps the path for Start");
+                    m.startVertexPath (1, 0);
+                    check (m.shapes[1].vertexPaths[0].valid(), "vertex menu: Start replays it again");
+                    m.resetVertex (1, 0);
+                    check (! m.shapes[1].vertexPaths[0].valid() && ! m.shapes[1].stoppedVertexPaths[0].valid(), "Reset forgets it");
+                }
+                step = 40; return;
+            }
+            case 40:
+            {
+                // ---- the second round of the review: effect mode, fill, rotation, Hide Sequence (S)
+                auto& c = editor->getInspector().content;
+                auto& t = proc->engine.shapes;
+                for (int i = 0; i < NUM_SHAPES; ++i) { m.setEffect (i, 0); m.setFill (i, Colour (0x00000000)); m.setRotation (i, 0); }
+                m.selectOnly (2);
+                c.effectBox.setSelectedItemIndex (1, sendNotificationSync);
+                check (m.shapes[2].effect == 1 && t.effect[2].load() == 1 && m.shapes[5].effect == 0, "Effect menu: Filter + Delay for the shown shape (and the engine)");
+                m.setSelection ({ 2, 5 });
+                m.show (2);
+                c.effectBox.setSelectedItemIndex (2, sendNotificationSync);
+                check (m.shapes[2].effect == 2 && m.shapes[5].effect == 2 && m.shapes[0].effect == 0, "Effect menu: every selected shape");
+                check (c.quad.getTooltip().contains ("grain size") && c.quad.getTooltip().contains ("Granular"), "the square's tooltip names the mode's values");
+
+                // fill: lightness -> tone, saturation -> drive, both scaled by the alpha
+                auto near = [] (float a, float b) { return std::abs (a - b) < 0.01f; };
+                m.setFill (2, Colours::white);
+                check (near (t.tone[2].load(), 1.0f) && near (t.drive[2].load(), 0.0f), "white fill: high-pass tone, no drive");
+                m.setFill (2, Colour (0x80000000));
+                check (near (t.tone[2].load(), -128.0f / 255.0f) && near (t.drive[2].load(), 0.0f), "black fill at half alpha: half the low-pass tone");
+                m.setFill (2, Colour (0xffff0000));
+                check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f) && near (t.stereo[2].load(), 0.0f),
+                       "pure red fill: no tone, full drive, stereo phase 0");
+                m.setFill (2, Colour (0xff00ffff));
+                check (near (std::abs (t.stereo[2].load()), 1.0f) && near (t.drive[2].load(), 1.0f), "cyan fill: stereo phase +-180 degrees");
+                m.setFill (2, Colour (0x8080ff00));   // chartreuse (hue 0.25) at half alpha
+                check (near (t.stereo[2].load(), 0.25f), "chartreuse at half alpha: stereo phase +45 degrees");
+                field.mouseMove (mouseAt (field, field.toPx (m.positionOf (2))));
+                check (field.getTooltip().contains (String ("stereo phase 45") + String::fromUTF8 ("\xc2\xb0")), "the shape's tooltip shows the stereo phase");
+                m.setFill (2, Colour (0xff808080));
+                check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f) && near (t.stereo[2].load(), 0.0f), "mid grey: neutral");
+                m.setFill (5, Colour (0xffff0000));
+                c.fillSwatch.mouseDown (mouseAt (c.fillSwatch, c.fillSwatch.getLocalBounds().getCentre().toFloat(), ModifierKeys::rightButtonModifier));
+                check (m.shapes[2].fill.getAlpha() == 0 && m.shapes[5].fill.getAlpha() == 0 && near (t.drive[5].load(), 0.0f),
+                       "right-click the Fill swatch: no fill (every selected shape)");
+
+                // rotation: Ctrl / Cmd + wheel, the slider, double-click = 0, clamped
+                m.selectOnly (2);
+                const float vol = m.volumeOf (2);
+                MouseWheelDetails wd {};
+                wd.deltaY = 0.2f;
+                field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys::ctrlModifier), wd);
+                check (near (m.rotationOf (2), 18.0f) && near (t.rotation[2].load(), 18.0f) && std::abs (m.volumeOf (2) - vol) < 1e-6f,
+                       "Ctrl + wheel turns the shape (" + String (m.rotationOf (2), 1) + " deg), the volume stays");
+                m.setSelection ({ 2, 6 });
+                field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys (ModifierKeys::ctrlModifier | ModifierKeys::shiftModifier)), wd);
+                check (near (m.rotationOf (2), 21.6f) && near (m.rotationOf (6), 3.6f), "over a selected shape: every selected one (Shift: finer)");
+                m.selectOnly (2);
+                c.rotSlider.setValue (-90.0, sendNotificationSync);
+                check (near (m.rotationOf (2), -90.0f) && c.rotSlider.isDoubleClickReturnEnabled() && std::abs (c.rotSlider.getDoubleClickReturnValue()) < 1e-9,
+                       "the Rotation slider (double-click: 0)");
+                m.setRotation (2, 500.0f);
+                check (near (m.rotationOf (2), MAX_ROTATION), "rotation stays within -180..180");
+                m.setRotation (2, 45.0f);
+                {
+                    // a turned shape is hit in the corners its square reaches
+                    const auto ctr = field.toPx (m.positionOf (2));
+                    const float reach = field.shapePx (2) * 0.5f * 1.3f;
+                    check (field.shapeAt (ctr + Point<float> (reach, 0)) == 2, "a turned shape is hit where it is drawn");
+                }
+                m.setRotation (2, 0.0f);
+                m.setRotation (6, 0.0f);
+
+                // Hide Sequence (S): neither drawn nor clickable; sampling goes on
+                const auto slot0 = field.slotArea (0).getCentre();
+                editor->keyPressed (KeyPress ('s', {}, 's'));
+                check (! m.sequenceVisible && field.slotAt (slot0) < 0, "S hides the sequence bar: its slots take no clicks");
+                check (c.seqBtn.getButtonText() == "Show Sequence (S)", "and the SAMPLING card's button says Show Sequence");
+                const bool wasSampling = m.isSampling();
+                field.mouseDown (mouseAt (field, field.sampleLabelArea().getCentre()));
+                field.mouseUp (mouseAt (field, field.sampleLabelArea().getCentre()));
+                check (m.isSampling() == wasSampling, "nor does sample ->");
+                editor->keyPressed (KeyPress ('s', {}, 's'));
+                check (m.sequenceVisible && field.slotAt (slot0) == 0 && c.seqBtn.getButtonText() == "Hide Sequence (S)", "S shows it again");
+                {
+                    // SAMPLING's Gain: one value per source, the slider shows the chosen source's, double-click = its default
+                    const auto srcWas = m.recSource();
+                    m.setRecSource (RecSource::Output);
+                    check (std::abs (c.recGain.getValue() - kRecGainOutputDb) < 1e-4 && std::abs (c.recGain.getDoubleClickReturnValue() - kRecGainOutputDb) < 1e-4,
+                           "Gain: Shell output starts at +11.8 dB (its double-click value)");
+                    c.recGain.setValue (3.0, sendNotificationSync);
+                    check (std::abs (m.recGainDb (RecSource::Output) - 3.0f) < 1e-4f && std::abs (m.engineParams().recGainDb - 3.0f) < 1e-4f,
+                           "Gain: the slider sets the source's gain (and the engine's)");
+                    m.setRecSource (RecSource::Input12);
+                    check (std::abs (c.recGain.getValue()) < 1e-4 && std::abs (c.recGain.getDoubleClickReturnValue()) < 1e-4
+                               && std::abs (m.recGainDb (RecSource::Output) - 3.0f) < 1e-4f,
+                           "Gain: another source shows its own (inputs: 0 dB), the output keeps its own");
+                    m.setRecGainDb (RecSource::Output, 40.0f);
+                    check (std::abs (m.recGainDb (RecSource::Output) - kRecGainMaxDb) < 1e-4f, "Gain: clamped to +24 dB");
+                    m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
+                    m.setRecSource (srcWas);
+                }
+                m.selectOnly (0);
+                (void) field.getTooltip();
+                step = 5; return;
+            }
+            case 5:
+            {
+                // ---- the sampler records the input round the buffers
+                m.selectOnly (0);
+                m.setRecSource (RecSource::Input12);
+                for (int i = 0; i < NUM_SHAPES; ++i) { m.setBeats (i, 1); m.setLock (i, false); m.setSlotOn (i, true); }
+                m.setLock (1, true);
+                locked2 = m.bufferSeconds (1);
+                m.setPlaying (true);
+                render (2, *proc);
+                if (! waitFor (proc->engine.buffers.spare[0].load() != nullptr || m.bufferSeconds (0) >= 0.5, "spare buffers")) return;
+                m.setSampling (true);
+                // it starts on the next beat; then slot 1 (0.5 s at 120 bpm), slot 2 is locked, slot 3 records
+                for (int k = 0; k < 200 && m.recSlot() != 0; ++k) render (1, *proc);
+                for (int k = 0; k < 200 && m.recSlot() == 0; ++k) render (1, *proc);
+                render (2, *proc);
+                check (m.lastRecorded() == 0 && m.recSlot() == 2, "slot 1 recorded, slot 2 skipped (locked), slot 3 records (last "
+                                                                       + String (m.lastRecorded()) + ", now " + String (m.recSlot()) + ")");
+                check (std::abs (m.bufferSeconds (0) - 0.5) < 0.001, "buffer 1: one beat at 120 bpm (" + String (m.bufferSeconds (0), 3) + " s)");
+                check (std::abs (m.bufferSeconds (1) - locked2) < 0.001, "buffer 2 (locked) kept its sound");
+                m.setSampling (false);
+                render (60, *proc);
+                check (m.recSlot() == -1, "sampling off: the slot being recorded finishes");
+                ++step; return;
+            }
+            case 6:
+            {
+                if (! waitFor (m.info[0].name == "recorded" && m.info[2].name == "recorded", "recorded names (" + m.info[0].name + ", " + m.info[2].name + ")")) return;
+                // ---- plugin state: buffers that only exist in memory go to the state folder (in the background)
+                m.setQuad (7, { 10, 20, 180, 30, 170, 160, 20, 190 });
+                m.setMute (6, true);
+                m.setVolume (6, 0.33f);
+                m.setEffect (4, 1);
+                m.setFill (4, Colour (0x80ffeedd));
+                m.setRotation (4, -45.5f);
+                m.sequenceVisible = false;
+                m.copySound (3, 5);
+                m.setRecGainDb (RecSource::Output, 7.5f);
+                m.setRecGainDb (RecSource::Input1, -3.24f);
+                m.setRecThresholdDb (-30.0f);
+                m.sessionsOpen = true;    // the folding cards are plugin state (the opposite of their defaults)
+                m.settingsOpen = true;
+                m.setParam ("masterVolume", -6.0f);
+                m.background = Colour (0xff334455);
+                for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
+                proc->getStateInformation (state);
+                m.setRecThresholdDb (kRecThresholdOff);   // SAMPLING back to its defaults for what follows
+                m.sessionsOpen = false;
+                m.settingsOpen = false;
+                m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
+                m.setRecGainDb (RecSource::Input1, 0.0f);
+                ++step; return;
+            }
+            case 7:
+            {
+                if (! waitFor (dir.getChildFile ("state").findChildFiles (File::findFiles, true, "*.wav").size() >= 2, "state buffers written")) return;
+                proc2 = std::make_unique<ShellProcessor>();
+                proc2->prepareToPlay (44100, 256);
+                proc2->setStateInformation (state.getData(), (int) state.getSize());
+                ++step; return;
+            }
+            case 8:
+            {
+                auto& m2 = proc2->model;
+                if (! waitFor (allLoaded (m2), "state buffers load")) return;
+                check (std::abs (m2.param ("masterVolume") + 6.0f) < 0.01f, "state: master volume");
+                check (m2.background == Colour (0xff334455), "state: background");
+                check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
+                check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
+                check (m2.sessionsOpen && m2.settingsOpen, "state: the folding cards as they were left");
+                check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.24f) < 1e-4f
+                           && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
+                       "state: SAMPLING's Gain, one per source, not rounded: " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
+                bool same = true;
+                for (int i = 0; i < NUM_SHAPES; ++i)
+                    same = same && lens[(size_t) i] == (int) std::lround (m2.bufferSeconds (i) * 1000)
+                           && m.positionOf (i).getDistanceFrom (m2.positionOf (i)) < 1e-3f;
+                check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
+                check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
+                       "state: quads, mute, lock, volume");
+                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f
+                           && proc2->engine.shapes.effect[4].load() == 1 && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
+                       "state: effect, fill, rotation (and pushed to the engine)");
+                check (! m2.sequenceVisible, "state: the sequence bar hidden");
+                AudioBuffer<float> b2 (2, 256);
+                double sum = 0;
+                m2.setPlaying (true);
+                for (int k = 0; k < 200; ++k) { b2.clear(); proc2->processBlock (b2, midi); for (int i = 0; i < 256; ++i) sum += std::abs (b2.getSample (0, i)); }
+                check (sum > 1.0, "state: the restored shapes play");
+                proc2.reset();
+
+                // ---- sessions: buffers in memory are written next to the session; imported ones by path
+                sessFile = dir.getChildFile ("sess").getChildFile ("shell-test.json");
+                sessFile.getParentDirectory().createDirectory();
+                std::array<bool, NUM_SHAPES> imported {};
+                for (int i = 0; i < NUM_SHAPES; ++i) imported[(size_t) i] = m.info[(size_t) i].name.endsWithIgnoreCase (".wav");
+                const auto msg = m.saveSessionTo (sessFile);
+                check (sessFile.existsAsFile(), "session saved: " + msg);
+                {
+                    const auto txt = sessFile.loadFileAsString();
+                    check (txt.contains ("\"backgroundColor\": \"#334455\"") && ! txt.contains ("\"source\"") && ! txt.contains ("startAt"),
+                           "session: backgroundColor; the SAMPLING settings stay out (plugin state)");
+                    check (txt.contains ("\"effect\": \"filterdelay\"") && txt.contains ("\"fill\": \"#80ffeedd\"") && txt.contains ("\"rotation\": -45.5")
+                               && txt.contains ("\"sequenceVisible\": false"),
+                           "session keys: effect (id), fill (#aarrggbb), rotation, sequenceVisible");
+                }
+                bool written = true, byPath = true;
+                for (int i = 0; i < NUM_SHAPES; ++i)
+                {
+                    const bool wav = sessFile.getSiblingFile ("shell-test-buffer" + String (i + 1) + ".wav").existsAsFile();
+                    if (imported[(size_t) i]) byPath = byPath && ! wav;
+                    else written = written && wav;
+                }
+                check (written && ! imported[0] && ! imported[2], "recorded buffers written as WAV next to it");
+                check (byPath && imported[3], "imported buffers referenced by path, not copied");
+                check (m.store.sessions.count ("shell-test.json") == 1, "and in the session menu");
+                m.newSession();
+                bool empty = true;
+                for (int i = 0; i < NUM_SHAPES; ++i) empty = empty && m.bufferSeconds (i) <= 0;
+                check (empty, "new session: empty buffers");
+                check (m.sequenceVisible && m.shapes[4].effect == 0 && m.shapes[4].fill.getAlpha() == 0 && std::abs (m.rotationOf (4)) < 1e-6f,
+                       "new session: no fill, no rotation, the first effect, the bar shown");
+                check (m.selectSession (m.store.displayNames().indexOf ("shell-test")).contains ("loaded"), "pick the session again");
+                ++step; return;
+            }
+            case 9:
+            {
+                render (1, *proc);
+                if (! waitFor (allLoaded (m), "session buffers load")) return;
+                bool same = true;
+                for (int i = 0; i < NUM_SHAPES; ++i) same = same && lens[(size_t) i] == (int) std::lround (m.bufferSeconds (i) * 1000);
+                check (same, "session: the eight buffers back, same lengths");
+                check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
+                       "session: quads, mute, slots, lock");
+                check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
+                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && ! m.sequenceVisible,
+                       "session: effect, fill, rotation, the sequence bar hidden");
+                m.sequenceVisible = true;
+                m.notifySettings();
+                // the session menu is part of the plugin state
+                MemoryBlock st;
+                proc->getStateInformation (st);
+                ShellProcessor p3;
+                p3.setStateInformation (st.getData(), (int) st.getSize());
+                check (p3.model.store.sessions.count ("shell-test.json") == 1, "state: the session menu");
+                ++step; return;
+            }
+            case 10:
+            {
+                // ---- Rec WAV
+                File out;
+                String err;
+                check (proc->startRecording (out, err), "Rec WAV starts " + err);
+                render (40, *proc);
+                const auto frames = proc->stopRecording();
+                check (out.getSize() > 40 * 512 * 6, "Rec WAV wrote " + String (out.getSize()) + " bytes");
+                {
+                    std::unique_ptr<AudioFormatReader> rd (m.formats.createReaderFor (out));
+                    check (rd != nullptr && rd->bitsPerSample == 24 && rd->numChannels == 2 && frames == 40 * 512 && (int64) rd->lengthInSamples == frames,
+                           "Robustness: Rec WAV is 24-bit stereo with every frame counted (" + String (frames) + ")");
+                }
+                {
+                    File none;
+                    proc->startRecording (none, err);
+                    check (proc->stopRecording() == 0 && ! none.existsAsFile(), "Robustness: Rec WAV with nothing rendered leaves no file");
+                }
+                // host bypass: silence, the input is not passed through
+                {
+                    for (int i = 0; i < buf.getNumSamples(); ++i) { buf.setSample (0, i, 0.3f); buf.setSample (1, i, -0.3f); }
+                    proc->processBlockBypassed (buf, midi);
+                    check (buf.getMagnitude (0, buf.getNumSamples()) <= 0.0f, "Robustness: host bypass = silence");
+                }
+                {
+                    // ---- full screen (guide §3): V / F11 / the top bar's button; Esc leaves without stopping anything
+                    auto& fld = editor->getField();
+                    const bool playWas = m.isPlaying();
+                    check (editor->getTopBar().fullScreenButtonShown(), "Full Screen button in the top bar at 1280 px (" + String (editor->getTopBar().getWidth()) + ")");
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (editor->isFullView() && ! editor->getTopBar().isVisible() && ! editor->getInspector().isVisible()
+                               && fld.getBounds() == editor->getLocalBounds(),
+                           "V: only the field, filling the window");
+                    check (toasts.last.startsWith (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back")), "a toast says how to come back (" + toasts.last + ")");
+                    editor->updateExitFullButton ({ editor->getWidth() / 2, 30 }, false);
+                    const bool nearTop = editor->getExitFullButton().isVisible();
+                    editor->updateExitFullButton ({ editor->getWidth() / 2, 30 }, true);
+                    const bool dragged = editor->getExitFullButton().isVisible();
+                    editor->updateExitFullButton ({ editor->getWidth() / 2, 300 }, false);
+                    check (nearTop && ! dragged && ! editor->getExitFullButton().isVisible()
+                               && editor->getExitFullButton().getRight() <= editor->getWidth() && editor->getExitFullButton().getY() < 20,
+                           "Exit Full Screen at the top right, only near the top and not while dragging");
+                    snapshot ("full_screen.png");
+                    editor->keyPressed (KeyPress ('h', {}, 'h'));
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    check (editor->isFullView() && ! editor->getHelp().isVisible(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                    editor->keyStateChanged (false);
+                    check (! editor->isFullView() && editor->getTopBar().isVisible() && editor->getInspector().isVisible()
+                               && fld.getY() == 44 && fld.getRight() < editor->getInspector().getX(),
+                           "Esc leaves full screen: top bar and panel back");
+                    check (m.isPlaying() == playWas && ! toasts.last.startsWith ("Every movement"), "leaving with Esc stops nothing");
+                    editor->keyPressed (KeyPress (KeyPress::F11Key));
+                    check (editor->isFullView(), "F11: full screen");
+                    editor->getExitFullButton().onClick();
+                    check (! editor->isFullView(), "Exit Full Screen comes back");
+                    editor->keyStateChanged (false);
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));   // the auto-repeat of a held V
+                    check (editor->isFullView(), "V held: its auto-repeat does not toggle again");
+                    editor->keyStateChanged (false);                // V let go
+                    editor->keyPressed (KeyPress ('v', {}, 'v'));
+                    check (! editor->isFullView(), "V again comes back");
+                    editor->setSize (1180, 800);
+                    check (editor->getTopBar().fullScreenButtonShown(), "Full Screen button still there at 1180 px (no site text)");
+                    editor->setSize (820, 560);
+                    check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
+                    editor->setSize (1280, 960);
+                }
+                {
+                    // guide §3: SESSIONS and SETTINGS fold (a click on the title line); SAMPLING stays open
+                    auto& c = editor->getInspector().content;
+                    check (! m.sessionsOpen && ! m.settingsOpen && ! c.sessionRow.isVisible() && c.foldBadge (0).isVisible()
+                               && ! c.resetDefaultsButton().isVisible(),
+                           "fold: SESSIONS (badge " + c.foldBadge (0).getText() + ") and SETTINGS closed at first (Shell)");
+                    const int h0 = c.idealHeight();
+                    c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
+                    check (m.sessionsOpen && c.sessionRow.isVisible() && ! c.foldBadge (0).isVisible() && c.idealHeight() > h0,
+                           "fold: a click on its title line opens SESSIONS");
+                    c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
+                    c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
+                    check (! m.sessionsOpen && m.settingsOpen && c.resetDefaultsButton().isVisible() && c.idealHeight() > h0,
+                           "fold: SETTINGS open, reset to default its last row");
+                    c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
+                    check (! m.settingsOpen && ! c.resetDefaultsButton().isVisible() && c.idealHeight() == h0, "fold: both closed again");
+                    const float gridWas = m.param ("pitchGrid");
+                    m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
+                    c.syncParams();
+                    check (c.foldBadge (1).isVisible() && c.foldBadge (1).getText() == "Cents", "fold: closed SETTINGS shows the grid (" + c.foldBadge (1).getText() + ")");
+                    m.setParam ("pitchGrid", (float) (int) PitchGrid::Off);
+                    c.syncParams();
+                    check (! c.foldBadge (1).isVisible(), "fold: and nothing when the grid is Off");
+                    m.setParam ("pitchGrid", gridWas);
+                    c.syncParams();
+                    check (c.idealHeight() == h0, "fold: the panel as before");
+                    // the colours of the selected shapes before SHAPE: one to three, none for more or all
+                    const auto selWas = m.selected;
+                    m.selectOnly (2);
+                    const bool one = c.shapeColourChips().size() == 1 && c.shapeColourChips()[0] == SHAPE_COLOURS[2];
+                    m.setSelection ({ 1, 2, 5 });
+                    const bool three = c.shapeColourChips().size() == 3;
+                    m.setSelection ({ 1, 2, 5, 6 });
+                    const bool four = c.shapeColourChips().empty();
+                    m.clearSelection();
+                    check (one && three && four && c.shapeColourChips().empty(), "SHAPE: the colours of one to three selected shapes, none for more or all");
+                    m.setSelection ({ 2, 3 });
+                    snapshot ("colour_chips@2x.png", 2.0f);
+                    m.setSelection (selWas);
+                }
+                {
+                    // guide §3: sliders move pixel by pixel (no step), but Pitch Range (whole semitones)
+                    auto& ins = editor->getInspector().content;
+                    check (ins.volSlider.getInterval() == 0 && ins.rotSlider.getInterval() == 0 && ins.recGain.getInterval() == 0
+                               && ins.recThresholdSlider().getInterval() == 0 && ins.imgAmount.getInterval() == 0,
+                           "sliders: Volume, Rotation, Gain, Start at and Amount move pixel by pixel");
+                }
+                {
+                    // the guide's scales (§3, 16 now): the old ones keep their index and id; Pelog's notes lie between
+                    // semitones, and its grid line, a drag and the sound agree
+                    check (kNumScales == 16 && String (kScales[6].id) == "minpenta" && String (kScales[12].id) == "pelog"
+                               && String (kScales[0].id) == "chromatic" && String (kScales[8].id) == "whole",
+                           "scales: sixteen, the old ones where they were");
+                    const float gridWas = m.param ("pitchGrid"), scaleWas = m.param ("scale"), loWas = m.param ("pitchMin"), hiWas = m.param ("pitchMax");
+                    const bool guidesWas = m.guidesVisible;
+                    const Colour bgWas = m.background;
+                    m.setParam ("pitchGrid", (float) (int) PitchGrid::Scale);
+                    m.setParam ("scale", 12.0f);
+                    m.setParam ("pitchMin", -12.0f);
+                    m.setParam ("pitchMax", 12.0f);
+                    m.background = Colours::white;
+                    m.guidesVisible = true;
+                    m.notifySettings();
+                    auto yFor = [] (double st) { return (float) ((st + 12.0) / 24.0); };
+                    const float dragged = m.snapY (yFor (1.4));
+                    const double heard = m.pitchOf (yFor (1.4));
+                    check (std::abs (m.pitchOf (dragged) - 1.2) < 1e-4 && std::abs (heard - 1.2) < 1e-4,
+                           "scales: Pelog, a drag to +1.4 st sticks to +1.2 st, and +1.4 sounds at +1.2 (" + String (m.pitchOf (dragged), 3) + ", " + String (heard, 3) + ")");
+                    auto& fld = editor->getField();
+                    const auto img = fld.createComponentSnapshot (fld.getLocalBounds(), true, 1.0f);
+                    auto rowInk = [&img] (int y)
+                    {
+                        int n = 0;
+                        for (int x = img.getWidth() / 4; x < img.getWidth() * 3 / 4; ++x)
+                            if (img.getPixelAt (x, y).getBrightness() < 0.9f) ++n;
+                        return (float) n / (img.getWidth() / 2);
+                    };
+                    const int yLine = (int) std::round ((1.0 - yFor (1.2)) * fld.getHeight());
+                    const int yNot = (int) std::round ((1.0 - yFor (1.6)) * fld.getHeight());
+                    check (rowInk (yLine) > 0.6f && rowInk (yNot) < 0.3f,
+                           "scales: Pelog's line at +1.2 st, between semitones (" + String (rowInk (yLine), 2) + " / " + String (rowInk (yNot), 2) + ")");
+                    m.setParam ("pitchGrid", gridWas);
+                    m.setParam ("scale", scaleWas);
+                    m.setParam ("pitchMin", loWas);
+                    m.setParam ("pitchMax", hiWas);
+                    m.background = bgWas;
+                    m.guidesVisible = guidesWas;
+                    m.notifySettings();
+                }
+                {
+                    // guide §3: none selected, the card acts on ALL SHAPES (amber badge; square and region disabled)
+                    const auto selWas = m.selected;
+                    m.clearSelection();
+                    snapshot ("all_shapes@2x.png", 2.0f);
+                    m.setSelection (selWas);
+                }
+                // ---- layout: the whole panel fits at the default size
+                const int need = editor->getInspector().content.idealHeight();
+                check (need <= 960 - 44, "the panel fits without scrolling at 1280x960, SETTINGS closed (" + String (need) + " px)");
+                // ---- a dark background
+                m.background = Colour (0xff202020);
+                m.notifySettings();
+                snapshot ("editor_dark.png");
+                {
+                    // a 1-semitone pitch range: the numbered references go down to 10 cents (guide §3)
+                    const float pMin = m.param ("pitchMin"), pMax = m.param ("pitchMax"), pGrid = m.param ("pitchGrid"), pOn = m.param ("pitchOn");
+                    const bool guidesWere = m.guidesVisible;
+                    m.guidesVisible = true;
+                    m.setParam ("pitchOn", 1.0f);
+                    m.background = DEFAULT_BACKGROUND;
+                    m.setParam ("pitchMin", 4.0f);
+                    m.setParam ("pitchMax", 5.0f);
+                    m.setParam ("pitchGrid", 1.0f);
+                    field.repaint();
+                    snapshot ("pitch_narrow_cents.png");
+                    m.setParam ("pitchGrid", 2.0f);
+                    field.repaint();
+                    snapshot ("pitch_narrow_scale.png");
+                    m.setParam ("pitchMin", pMin);
+                    m.setParam ("pitchMax", pMax);
+                    m.setParam ("pitchGrid", pGrid);
+                    m.setParam ("pitchOn", pOn);
+                    m.guidesVisible = guidesWere;
+                    m.background = Colour (0xff202020);
+                }
+                m.background = DEFAULT_BACKGROUND;
+                m.notifySettings();
+                // ---- clear everything while it plays; then drop a wav onto two selected shapes
+                m.clearAllBuffers();
+                render (10, *proc);
+                m.setSelection ({ 2, 4 });
+                editor->filesDropped ({ data.getChildFile ("newset0_3.wav").getFullPathName() }, 300, 300);
+                ++step; return;
+            }
+            case 11:
+            {
+                if (! waitFor (m.bufferSeconds (2) > 0 && m.bufferSeconds (4) > 0, "dropped sound")) return;
+                check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && m.bufferSeconds (0) <= 0, "dropped wav: into the selected shapes only (" + String (m.bufferSeconds (2)) + ", " + String (m.bufferSeconds (0)) + ")");
+                // audio files dropped on a shape (guide §3): it alone, or its selection; the selection does not change
+                {
+                    const StringArray one { data.getChildFile ("newset0_1.wav").getFullPathName() };
+                    const auto overShape = [&] (int k) { return editor->getLocalPoint (&field, field.toPx (m.positionOf (k)).toInt()); };
+                    check (field.shapeAt (field.toPx (m.positionOf (6))) == 6 && field.shapeAt (field.toPx (m.positionOf (2))) == 2, "file drop: the shapes can be hit");
+                    const auto p6 = overShape (6), p2 = overShape (2);
+                    editor->fileDragEnter (one, p2.x, p2.y);
+                    check (field.fileDropTargets() == std::set<int> { 2, 4 } && field.fileDropLabel() == "Drop here: the 2 selected shapes get this sound",
+                           "file drag over a selected shape: the selection ringed, the label says it");
+                    snapshot ("file_drop.png");
+                    editor->fileDragMove (one, p6.x, p6.y);
+                    check (field.fileDropTargets() == std::set<int> { 6 } && field.fileDropLabel().startsWith ("Drop here: shape 7 ("),
+                           "file drag over another shape: it alone (" + field.fileDropLabel() + ")");
+                    editor->fileDragMove ({ data.getFullPathName() + "/notes.json" }, p6.x, p6.y);
+                    check (field.fileDropTargets().empty(), "a .json session dragged over a shape: no ring");
+                    editor->filesDropped (one, p6.x, p6.y);
+                    check (field.fileDropTargets().empty() && m.selected == std::set<int> { 2, 4 }, "dropped: the rings go, the selection stays");
+                }
+                render (30, *proc);
+                (void) field.getTooltip();
+                field.repaint();
+                ++step; return;
+            }
+            case 12:
+            {
+                if (! waitFor (m.bufferSeconds (6) > 0, "sound dropped on shape 7")) return;
+                check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && std::abs (m.bufferSeconds (4) - 5.0) < 0.01 && m.bufferSeconds (6) > 0
+                           && m.info[6].name == "newset0_1.wav", "file dropped on a shape that is not selected: it alone gets it");
+                render (4, *proc);
+                // ---- robustness: a mono output with a stereo input; a WAV whose header claims hours
+                monoProc = std::make_unique<ShellProcessor>();
+                AudioProcessor::BusesLayout lay;
+                lay.inputBuses.add (AudioChannelSet::stereo());
+                lay.outputBuses.add (AudioChannelSet::mono());
+                check (monoProc->setBusesLayout (lay) && monoProc->getTotalNumOutputChannels() == 1, "Robustness: a mono output with a stereo input is accepted");
+                monoProc->prepareToPlay (48000, 512);
+                monoProc->model.stateDir = dir.getChildFile ("state-mono");
+                monoProc->model.addListener (&toasts);
+                monoProc->model.importInto ({ 0 }, data.getChildFile ("newset0_0.wav"));
+                // a short FLAC whose STREAMINFO claims five hours (JUCE 9 already refuses a WAV chunk longer than the file)
+                hugeWav = dir.getChildFile ("huge.flac");
+                {
+                    std::unique_ptr<OutputStream> os = std::make_unique<FileOutputStream> (hugeWav);
+                    auto w = FlacAudioFormat().createWriterFor (os, AudioFormatWriterOptions {}.withSampleRate (44100).withNumChannels (2).withBitsPerSample (16));
+                    AudioBuffer<float> b (2, 4410);
+                    for (int i = 0; i < b.getNumSamples(); ++i) { b.setSample (0, i, 0.2f); b.setSample (1, i, 0.2f); }
+                    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                {
+                    // "fLaC", the block header, then STREAMINFO: bytes 18..25 hold rate (20 bits), channels (3), bits (5),
+                    // total samples (36), big-endian
+                    MemoryBlock mb;
+                    hugeWav.loadFileAsData (mb);
+                    auto* bytes = static_cast<uint8*> (mb.getData());
+                    uint64 v = 0;
+                    for (int k = 18; k < 26; ++k) v = (v << 8) | bytes[k];
+                    v = (v & ~((((uint64) 1) << 36) - 1)) | (uint64) (44100.0 * 3600.0 * 5.0);
+                    for (int k = 25; k >= 18; --k) { bytes[k] = (uint8) (v & 0xff); v >>= 8; }
+                    hugeWav.replaceWithData (mb.getData(), mb.getSize());
+                }
+                {
+                    std::unique_ptr<AudioFormatReader> rd (proc->model.formats.createReaderFor (hugeWav));
+                    check (rd != nullptr && rd->lengthInSamples > (int64) (44100.0 * 3600.0), "the damaged FLAC claims hours ("
+                           + String (rd != nullptr ? (double) rd->lengthInSamples / 44100.0 / 3600.0 : 0.0, 1) + " h)");
+                }
+                monoProc->model.importInto ({ 1 }, hugeWav);
+                // the loader stops between chunks when the processor goes away
+                {
+                    auto p2 = std::make_unique<ShellProcessor>();
+                    p2->model.stateDir = dir.getChildFile ("state-cancel");
+                    p2->model.importInto ({ 0 }, hugeWav);
+                    Thread::sleep (20);
+                    const double t0 = Time::getMillisecondCounterHiRes();
+                    p2.reset();
+                    cancelMs = Time::getMillisecondCounterHiRes() - t0;
+                }
+                check (cancelMs < 3000.0, "Robustness: a processor destroyed while loading stops the loader (" + String (cancelMs, 0) + " ms)");
+                ++step; return;
+            }
+            case 13:
+            {
+                auto& mm = monoProc->model;
+                if (! waitFor (! mm.isLoading(), "mono processor loads")) return;
+                check (std::abs (mm.bufferSeconds (1) - MAX_IMPORT_S) < 0.01 && toasts.last.contains ("cut to 120 s"),
+                       "Robustness: a FLAC claiming hours is cut to " + String ((int) MAX_IMPORT_S) + " s (" + String (mm.bufferSeconds (1), 1) + " s)");
+                mm.moveShapes ({ { 0, { 1.0f, 0.5f } } });   // right only: the downmix is half of it
+                mm.setPlaying (true);
+                float ch0 = 0, ch1 = 0;
+                for (int b = 0; b < 40; ++b)
+                {
+                    for (int i = 0; i < buf.getNumSamples(); ++i) { buf.setSample (0, i, 0.3f); buf.setSample (1, i, 0.3f); }
+                    monoProc->processBlock (buf, midi);
+                    ch0 = std::max (ch0, buf.getMagnitude (0, 0, buf.getNumSamples()));
+                    ch1 = std::max (ch1, buf.getMagnitude (1, 0, buf.getNumSamples()));
+                }
+                check (ch0 > 0.001f && ch1 <= 0.0f, "Robustness: mono output: the downmix on channel 0 (" + String (ch0, 3) + "), the input not passed on channel 1");
+                ++step; return;
+            }
+            case 14:
+            {
+                // ---- the four presets (guide §5 "Presets")
+                presetProc = std::make_unique<ShellProcessor>();
+                presetProc->prepareToPlay (48000, 512);
+                auto& pm = presetProc->model;
+                const StringArray names { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" };
+                const std::pair<const char*, int> files[] = { { BinaryData::_1_Calm_json, BinaryData::_1_Calm_jsonSize },
+                                                              { BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize },
+                                                              { BinaryData::_3_Melody_json, BinaryData::_3_Melody_jsonSize },
+                                                              { BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize } };
+                bool allThere = true;
+                for (auto& n : names) allThere = allThere && pm.store.displayNames().contains (n);
+                check (allThere && pm.store.selectedIndex() < 0, "presets: the four in the Session menu from the first start, none picked");
+                const String first = pm.selectSession (pm.store.displayNames().indexOf ("1 Calm"));
+                check (first == "Preset \"1 Calm\" loaded. Load a sample to hear it.", "presets: with nothing loaded the toast says so (" + first + ")");
+                bool clean = true, sameBack = true;
+                String notBack;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const String text = String::fromUTF8 (files[k].first, files[k].second);
+                    const var preset = JSON::parse (text);
+                    // no buffer, image, samples or anybody's paths
+                    bool paths = false;
+                    for (auto& tok : StringArray::fromTokens (text, "\"", {}))
+                        paths = paths || tok.containsChar ('/') || tok.containsChar ('\\');
+                    clean = clean && ! text.contains ("\"buffer\"") && ! text.contains ("\"image\"") && ! text.contains ("\"samples\"") && ! paths
+                            && preset["app"].toString() == "Shell";
+                    // a session of the app: Shell writes it back unchanged (but for the buffers and the date)
+                    pm.selectSession (pm.store.displayNames().indexOf (names[k]));
+                    var back = pm.toSessionJson ({}, {}, false);
+                    auto strip = [] (var v)
+                    {
+                        if (auto* o = v.getDynamicObject()) o->removeProperty ("savedAt");
+                        if (const auto* arr = v["shapes"].getArray())
+                            for (auto& sh : *arr) if (auto* so = sh.getDynamicObject()) so->removeProperty ("buffer");
+                        return JSON::toString (v, true);
+                    };
+                    var copy = JSON::parse (text);
+                    if (strip (back) != strip (copy))
+                    {
+                        sameBack = false;
+                        notBack << names[k] << " ";
+                        if (shots != File())
+                        {
+                            shots.getChildFile ("preset-" + String (k + 1) + "-file.json").replaceWithText (strip (copy));
+                            shots.getChildFile ("preset-" + String (k + 1) + "-app.json").replaceWithText (strip (back));
+                        }
+                    }
+                }
+                check (clean, "presets: none has a buffer, an image, samples or a path");
+                check (sameBack, "presets: Shell writes each back unchanged " + notBack);
+                // a removed one stays removed; a state from before the presets shows them
+                pm.notifyToast (pm.store.remove (pm.store.displayNames().indexOf ("2 Rhythm")));
+                MemoryBlock st;
+                presetProc->getStateInformation (st);
+                {
+                    ShellProcessor again;
+                    again.prepareToPlay (48000, 512);
+                    again.setStateInformation (st.getData(), (int) st.getSize());
+                    const auto shown = again.model.store.displayNames();
+                    check (! shown.contains ("2 Rhythm") && shown.contains ("1 Calm") && shown.contains ("4 Extreme"),
+                           "presets: one removed with x stays removed after save / restore");
+                }
+                {
+                    auto xml = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                    std::function<void (XmlElement&)> forget = [&forget] (XmlElement& e)
+                    {
+                        e.removeAttribute ("removedPresets");
+                        for (auto* c : e.getChildIterator()) forget (*c);
+                    };
+                    if (xml != nullptr) forget (*xml);
+                    MemoryBlock old;
+                    if (xml != nullptr) AudioProcessor::copyXmlToBinary (*xml, old);
+                    ShellProcessor older;
+                    older.prepareToPlay (48000, 512);
+                    older.setStateInformation (old.getData(), (int) old.getSize());
+                    bool four = true;
+                    for (auto& n : names) four = four && older.model.store.displayNames().contains (n);
+                    check (xml != nullptr && four, "presets: a state saved before them shows the four");
+                }
+                // the demo sounds in the eight buffers, for what follows
+                for (int i = 0; i < NUM_SHAPES; ++i) pm.importInto ({ i }, data.getChildFile ("newset0_" + String (i) + ".wav"));
+                {
+                    Image img (Image::RGB, 64, 32, true);
+                    Graphics (img).fillAll (Colours::orange);
+                    const File png = dir.getChildFile ("preset-bg.png");
+                    png.deleteFile();
+                    FileOutputStream os (png);
+                    PNGImageFormat().writeImageToStream (img, os);
+                    os.flush();
+                    pm.loadBackgroundImage (png);
+                }
+                ++step; return;
+            }
+            case 15:
+            {
+                auto& pm = presetProc->model;
+                if (! waitFor (! pm.isLoading() && pm.bufferSeconds (7) > 0 && ! pm.isLoadingImage(), "preset sounds and image load")) return;
+                // the user's background image stays too (loaded in the step before)
+                pm.setBackgroundImageAmount (0.6f);
+                pm.setBackgroundImageCrop (true);
+                const String imgId = pm.bgImage.id;
+                std::array<double, NUM_SHAPES> soundLens {};
+                for (int i = 0; i < NUM_SHAPES; ++i) soundLens[(size_t) i] = pm.bufferSeconds (i);
+                pm.store.addPreset ("2 Rhythm.json", BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize);   // back, as after importing it
+                bool keeps = true, playKept = true, imageKept = true;
+                String peaks;
+                float worst = 0;
+                int k = 0;
+                for (auto& n : StringArray { "1 Calm", "2 Rhythm", "3 Melody", "4 Extreme" })
+                {
+                    const bool playing = (k++ % 2) == 0;
+                    pm.setPlaying (playing);
+                    const String msg = pm.selectSession (pm.store.displayNames().indexOf (n));
+                    playKept = playKept && pm.flag ("play") == playing && msg == "Preset \"" + n + "\" loaded.";
+                    for (int i = 0; i < NUM_SHAPES; ++i) keeps = keeps && std::abs (pm.bufferSeconds (i) - soundLens[(size_t) i]) < 1e-9;
+                    imageKept = imageKept && pm.bgImage.valid() && pm.bgImage.id == imgId && std::abs (pm.bgImage.amount - 0.6f) < 1e-6f && pm.bgImage.crop;
+                    // the output of each with eight sounds, 10 s
+                    pm.setPlaying (true);
+                    float peak = 0;
+                    std::unique_ptr<AudioFormatWriter> wav;   // to listen to or measure, next to the snapshots
+                    if (shots != File())
+                    {
+                        const File f = shots.getChildFile ("preset " + n + ".wav");
+                        f.deleteFile();
+                        std::unique_ptr<OutputStream> os = f.createOutputStream();
+                        if (os != nullptr)
+                            wav = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (2).withBitsPerSample (24));
+                    }
+                    for (int b = 0; b < 48000 * 10 / 512; ++b)
+                    {
+                        buf.clear();
+                        presetProc->processBlock (buf, midi);
+                        if (wav != nullptr) wav->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+                        peak = std::max ({ peak, buf.getMagnitude (0, 0, buf.getNumSamples()), buf.getMagnitude (1, 0, buf.getNumSamples()) });
+                    }
+                    worst = std::max (worst, peak);
+                    peaks << n << " " << String (Decibels::gainToDecibels (peak), 1) << " dBFS  ";
+                }
+                check (keeps, "presets: every shape keeps its sound");
+                bool allMove = true;   // 4 Extreme is the one still loaded
+                for (auto& sh : pm.shapes)
+                {
+                    allMove = allMove && sh.movePath.valid();
+                    for (auto& vp : sh.vertexPaths) allMove = allMove && vp.valid();
+                }
+                check (allMove, "presets: in 4 Extreme every shape and every vertex moves");
+                {
+                    // ---- Clear movement: the selected shapes, or all when none is selected; they stay where they are
+                    std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (presetProc->createEditor()));
+                    ed->setSize (1280, 960);
+                    auto& card = ed->getInspector().content;
+                    auto still = [&] (int i) { return ! pm.shapes[(size_t) i].moving() && ! pm.shapes[(size_t) i].vertexMoving(); };
+                    pm.selectOnly (2);
+                    card.syncFromModel();
+                    check (card.clearMoveBtn.isEnabled() && card.clearMoveBtn.getX() >= card.quad.getX(), "Clear movement: enabled while the shape moves");
+                    const auto at = pm.positionOf (2);
+                    card.clearMoveBtn.onClick();
+                    int others = 0;
+                    for (int i = 0; i < NUM_SHAPES; ++i) others += i != 2 && ! still (i) ? 1 : 0;
+                    check (still (2) && others == NUM_SHAPES - 1, "Clear movement: only the selected shape, on the field and its vertices");
+                    check (std::abs (pm.shapes[2].x - at.x) < 1e-4f && std::abs (pm.shapes[2].y - at.y) < 1e-4f, "Clear movement: the shape stays where it is");
+                    check (! card.clearMoveBtn.isEnabled(), "Clear movement: disabled when nothing moves");
+                    if (shots != File())
+                    {
+                        const File f = shots.getChildFile ("clear_movement@2x.png");
+                        f.deleteFile();
+                        FileOutputStream os (f);
+                        pm.selectOnly (3);
+                        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), os);
+                    }
+                    pm.clearSelection();
+                    card.clearMoveBtn.onClick();
+                    bool all = true;
+                    for (int i = 0; i < NUM_SHAPES; ++i) all = all && still (i);
+                    check (all, "Clear movement: every shape when none is selected");
+                }
+                check (playKept, "presets: they do not start or stop playback; the toast names the preset");
+                check (imageKept, "presets: the background image stays, with its Amount and Fit");
+                check (worst < 1.0f && worst > 0.001f, "presets: each stays under 0 dBFS with eight sounds (" + peaks.trim() + ")");
+                pm.setPlaying (false);
+                ++step; return;
+            }
+            case 16:
+            {
+                // ---- the background image (guide §3): a score, a map, a photo, only seen; linked in sessions
+                auto& c = editor->getInspector().content;
+                auto writePng = [this] (const String& name, int w, int h, Colour from, Colour to) -> File
+                {
+                    Image img (Image::RGB, w, h, true);
+                    {
+                        Graphics g (img);
+                        g.setGradientFill (ColourGradient (from, 0, 0, to, (float) w, (float) h, false));
+                        g.fillAll();
+                    }
+                    const File f = dir.getChildFile (name);
+                    f.deleteFile();
+                    FileOutputStream os (f);
+                    PNGImageFormat().writeImageToStream (img, os);
+                    os.flush();
+                    return f;
+                };
+                imgPng = writePng ("score.png", 400, 200, Colours::red, Colours::blue);
+                imgBig = writePng ("big.png", 4400, 60, Colours::white, Colours::grey);
+                imgDark = writePng ("dark.png", 64, 64, Colours::black, Colours::black);
+                imgBad = dir.getChildFile ("broken.png");
+                imgBad.replaceWithText ("not an image");
+                c.setCardOpen (1, true);
+                check (c.imgBtn.isVisible() && c.imgBtn.getButtonText() == "Load Image" && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(),
+                       "image: SETTINGS has Load Image, no x and no Amount / Fit without an image");
+                imgRowsH = c.idealHeight();
+                m.loadBackgroundImage (imgPng);
+                ++step; return;
+            }
+            case 17:
+            {
+                auto& c = editor->getInspector().content;
+                if (! waitFor (! m.isLoadingImage(), "image loads")) return;
+                check (m.bgImage.valid() && m.bgImage.name == "score.png" && m.bgImage.path == imgPng.getFullPathName() && m.bgImage.data.isEmpty()
+                           && std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop && toasts.last.startsWith ("Background image: \"score.png\""),
+                       "image: a PNG becomes the background, linked (35 %, Stretch)");
+                check (c.imgBtn.getButtonText() == "score.png" && c.imgClearBtn.isVisible() && c.imgAmount.isVisible() && c.imgFit.isVisible()
+                           && c.imgAmountVal.getText() == "35 %" && c.idealHeight() > imgRowsH,
+                       "image: its name on the button, x, Amount and Fit rows");
+                // the field: colour and image mixed by Amount, under the guides
+                const bool guidesWas = m.guidesVisible;
+                imgBgWas = m.background;
+                m.guidesVisible = false;
+                m.background = Colour (0xff000000);
+                m.setBackgroundImageAmount (1.0f);
+                auto& fld = editor->getField();
+                auto shotA = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
+                m.setBackgroundImageAmount (0.5f);
+                auto shotB = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
+                const auto pa = shotA.getPixelAt (1, 1), pb = shotB.getPixelAt (1, 1);
+                check (pa.getRed() > 230 && std::abs ((int) pb.getRed() - pa.getRed() / 2) <= 8,
+                       "image: the field shows it, Amount mixes it with the colour (" + pa.toDisplayString (false) + " / " + pb.toDisplayString (false) + ")");
+                m.guidesVisible = guidesWas;
+                m.setBackgroundImageCrop (true);
+                check (c.imgFit.getState(), "image: Fit Crop");
+                // sessions link it: { path, name, amount, fit }, no image data
+                const var js = m.toSessionJson ({}, {}, false);
+                const var im = js["settings"]["image"];
+                check (im["path"].toString() == imgPng.getFullPathName() && im["name"].toString() == "score.png" && im["fit"].toString() == "crop"
+                           && std::abs ((double) im["amount"] - 0.5) < 1e-6 && ! im.hasProperty ("data") && ! JSON::toString (js).contains ("data:image"),
+                       "image: the session links it {path, name, amount, fit}, without image data");
+                m.clearBackgroundImage();
+                check (! m.bgImage.has() && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(), "image: x removes it");
+                // into other processors: the linked one, a session saved with the copy inside, one that is not there
+                imgProc = std::make_unique<ShellProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                imgProc->model.applySessionJson (js, {});
+                MemoryBlock bytes;
+                imgPng.loadFileAsData (bytes);
+                var old = JSON::parse (JSON::toString (js));
+                if (auto* o = old["settings"]["image"].getDynamicObject())
+                {
+                    o->removeProperty ("path");
+                    o->setProperty ("data", "data:image/png;base64," + Base64::toBase64 (bytes.getData(), bytes.getSize()));
+                }
+                imgProc2 = std::make_unique<ShellProcessor>();
+                imgProc2->prepareToPlay (48000, 512);
+                imgProc2->model.applySessionJson (old, {});
+                m.loadBackgroundImage (imgBig);
+                ++step; return;
+            }
+            case 18:
+            {
+                auto& a = imgProc->model;
+                auto& b = imgProc2->model;
+                if (! waitFor (! m.isLoadingImage() && ! a.isLoadingImage() && ! b.isLoadingImage(), "images load")) return;
+                check (a.bgImage.valid() && a.bgImage.crop && std::abs (a.bgImage.amount - 0.5f) < 1e-6f && a.bgImage.image.getWidth() == 400
+                           && a.bgImage.name == "score.png", "image: a session brings it back from its file");
+                const var again = b.toSessionJson ({}, {}, false)["settings"]["image"];
+                check (b.bgImage.valid() && b.bgImage.image.getWidth() == 400 && again["data"].toString().startsWith ("data:image/png;base64,")
+                           && ! again.hasProperty ("path"),
+                       "image: a session saved with the copy inside still opens, and keeps it when saved again");
+                check (m.bgImage.valid() && std::max (m.bgImage.image.getWidth(), m.bgImage.image.getHeight()) <= ixi::BackImage::kMaxSide,
+                       "image: a big one is made no larger than a screen needs (" + String (m.bgImage.image.getWidth()) + " px)");
+                // a session whose image is not there: the plain colour, a red toast with its name, the link kept
+                var missing = a.toSessionJson ({}, {}, false);
+                if (auto* o = missing["settings"]["image"].getDynamicObject())
+                {
+                    o->setProperty ("path", dir.getChildFile ("gone.png").getFullPathName());
+                    o->setProperty ("name", "gone.png");
+                }
+                {
+                    const ScopedLock sl (a.store.lock);
+                    a.store.sessions["with-gone.json"] = { File(), missing };
+                }
+                const String msg = a.selectSession (a.store.displayNames().indexOf ("with-gone"));
+                const var kept = a.toSessionJson ({}, {}, false)["settings"]["image"];
+                check (msg.contains ("background image not found: gone.png") && a.store.messageIsError && a.bgImage.has() && ! a.bgImage.valid()
+                           && kept["name"].toString() == "gone.png" && kept["path"].toString().endsWith ("gone.png"),
+                       "image: not found, the plain colour, a red toast and the link stays (" + msg + ")");
+                m.loadBackgroundImage (imgBad);
+                ++step; return;
+            }
+            case 19:
+            {
+                if (! waitFor (! m.isLoadingImage(), "broken image read")) return;
+                check (m.bgImage.name == "big.png" && m.bgImage.valid() && toasts.last.contains ("Could not read") && toasts.lastIsError,
+                       "image: one that cannot be read: a red toast, the image there was stays");
+                // dropped on the window, also over a shape; a folder's pictures are not taken
+                auto& fld = editor->getField();
+                const auto sc = editor->getLocalPoint (&fld, fld.toPx (m.positionOf (0)).toInt());
+                const String nameWas = m.info[0].name;
+                editor->filesDropped ({ imgPng.getFullPathName() }, sc.x, sc.y);
+                const File folder = dir.getChildFile ("cover-folder");
+                folder.createDirectory();
+                imgDark.copyFileTo (folder.getChildFile ("cover.png"));
+                editor->filesDropped ({ folder.getFullPathName() }, 300, 300);
+                check (m.info[0].name == nameWas, "image: dropped over a shape it does not touch the shape's sound");
+                ++step; return;
+            }
+            case 20:
+            {
+                if (! waitFor (! m.isLoadingImage() && m.bgImage.name == "score.png", "dropped image loads")) return;
+                check (m.bgImage.name == "score.png", "image: dropped on the window it is the background; a folder's cover is not");
+                // the plugin state links it too, and brings it back
+                MemoryBlock st;
+                proc->getStateInformation (st);
+                const auto xml = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                const String text = xml != nullptr ? xml->toString() : String();
+                check (text.contains ("score.png") && ! text.contains ("data:image"), "image: the plugin state links it, without image data");
+                imgProc = std::make_unique<ShellProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                imgProc->setStateInformation (st.getData(), (int) st.getSize());
+                imgProc2->model.loadBackgroundImage (imgDark);
+                // for the screenshot: something like a graphic score, at the default Amount, with the guides
+                Image score (Image::RGB, 1200, 800, true);
+                {
+                    Graphics g (score);
+                    g.fillAll (Colour (0xfff4efe2));
+                    g.setColour (Colour (0xff222222));
+                    for (int staff = 0; staff < 4; ++staff)
+                        for (int l = 0; l < 5; ++l) g.fillRect (60.0f, 120.0f + staff * 170 + l * 14, 1080.0f, 2.0f);
+                    Random r (3);
+                    for (int n = 0; n < 60; ++n)
+                    {
+                        const float x = 90.0f + r.nextFloat() * 1020, y = 110.0f + (float) (r.nextInt (4) * 170 + r.nextInt (9) * 7);
+                        g.fillEllipse (x, y, 16, 12);
+                        g.fillRect (x + 14, y - 40, 2.0f, 46.0f);
+                    }
+                    g.setColour (Colour (0xffb91c1c));
+                    for (int k = 0; k < 6; ++k) g.drawLine (100.0f + k * 180, 760, 180.0f + k * 180, 700, 6.0f);
+                }
+                const File sf2 = dir.getChildFile ("graphic-score.png");
+                sf2.deleteFile();
+                {
+                    FileOutputStream os (sf2);
+                    PNGImageFormat().writeImageToStream (score, os);
+                }
+                m.loadBackgroundImage (sf2);
+                ++step; return;
+            }
+            case 21:
+            {
+                auto& a = imgProc->model;
+                auto& b = imgProc2->model;
+                if (! waitFor (! m.isLoadingImage() && ! a.isLoadingImage() && ! b.isLoadingImage(), "state image and dark image load")) return;
+                check (a.bgImage.valid() && a.bgImage.name == "score.png", "image: the plugin state brings it back");
+                // ink: guides and texts go light by the colour and the image together
+                b.background = Colours::white;
+                b.setBackgroundImageAmount (1.0f);
+                const bool darkWith = b.isFieldDark();
+                b.setBackgroundImageAmount (0.0f);
+                check (darkWith && ! b.isFieldDark(), "image: a dark image on a white colour makes the ink light");
+                b.resetToDefault();
+                check (! b.bgImage.has() && b.background == DEFAULT_BACKGROUND, "image: reset to default removes it");
+                a.newSession();
+                check (! a.bgImage.has(), "image: new session removes it");
+                m.setBackgroundImageAmount (Model::kDefaultImageAmount);
+                m.setBackgroundImageCrop (false);
+                m.background = imgBgWas;
+                m.guidesVisible = true;
+                m.notifySettings();
+                snapshot ("background_image@2x.png", 2.0f);
+                m.clearBackgroundImage();
+                editor->getInspector().content.setCardOpen (1, false);
+                imgProc.reset();
+                imgProc2.reset();
+                ++step; return;
+            }
+            case 22:
+            {
+                // ---- a click on an empty part of the panel gives the keyboard to no menu (guide §10)
+                auto& insp = editor->getInspector();
+                check (! insp.getMouseClickGrabsKeyboardFocus() && ! insp.content.getMouseClickGrabsKeyboardFocus()
+                           && ! insp.content.getParentComponent()->getParentComponent()->getMouseClickGrabsKeyboardFocus(),
+                       "panel, viewport and content: a click does not give the keyboard away");
+               #if JUCE_LINUX   // real clicks need a window with the focus: sure under Xvfb only
+                editor->setVisible (true);
+                editor->addToDesktop (ComponentPeer::windowHasTitleBar);
+                editor->toFront (true);
+                ++step; return;
+               #else
+                finish();
+                return;
+               #endif
+            }
+            case 23:
+            {
+                auto* peer = editor->getPeer();
+                if (! waitFor (peer != nullptr && peer->isFocused() && editor->hasKeyboardFocus (false), "the editor's window has the keyboard")) return;
+                auto& c = editor->getInspector().content;
+                auto click = [&] (Component& on, Point<int> p)
+                {
+                    const auto at = editor->getLocalPoint (&on, p).toFloat();
+                    for (int down : { 0, 1, 0 })
+                        peer->handleMouseEvent (MouseInputSource::mouse, at, ModifierKeys (down != 0 ? ModifierKeys::leftButtonModifier : 0),
+                                                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, Time::currentTimeMillis());
+                };
+                m.selectOnly (2);
+                // the arrows reach the shapes, not a menu
+                auto arrowsMove = [&]
+                {
+                    const float x = m.shapes[2].x;
+                    const int effect = c.effectBox.getSelectedItemIndex();
+                    peer->handleKeyPress (KeyPress (KeyPress::rightKey));
+                    const bool moved = m.shapes[2].x > x;
+                    peer->handleKeyPress (KeyPress (KeyPress::downKey));
+                    return moved && c.effectBox.getSelectedItemIndex() == effect && editor->hasKeyboardFocus (false);
+                };
+                m.shapes[2].x = 0.5f;
+                Point<int> empty (-1, -1);
+                for (int y = 2; y < c.getHeight() && empty.x < 0; y += 2)
+                    for (int x = 2; x < c.getWidth() && empty.x < 0; x += 2)
+                        if (c.getComponentAt (x, y) == &c && ! c.foldLine (0).contains (x, y) && ! c.foldLine (1).contains (x, y)) empty = { x, y };
+                check (empty.x >= 0, "panel: an empty part to click");
+                click (c, empty);
+                check (arrowsMove(), "panel: after a click on an empty part the arrows still move the shape");
+                click (c, c.shapeBadge.getBounds().getCentre());
+                check (arrowsMove(), "panel: the same after a click on a text");
+                const bool seqWas = m.sequenceVisible;
+                click (c.seqBtn, c.seqBtn.getLocalBounds().getCentre());
+                const bool seqClicked = m.sequenceVisible != seqWas;
+                click (c.seqBtn, c.seqBtn.getLocalBounds().getCentre());
+                check (seqClicked && m.sequenceVisible == seqWas && arrowsMove(), "panel: the same after a click on a button");
+                click (c, c.foldLine (0).getCentre());
+                check (arrowsMove(), "panel: the same after folding a card");
+                c.effectBox.grabKeyboardFocus();
+                click (c, empty);
+                check (c.effectBox.hasKeyboardFocus (true), "panel: a menu in use keeps the keyboard after a click on an empty part");
+                click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
+                check (editor->hasKeyboardFocus (false), "a click on the field takes the keyboard back");
+                editor->removeFromDesktop();
+                finish();
+                return;
+            }
+            default: return;
+        }
+    }
+};
+
+class TestApp : public JUCEApplication
+{
+public:
+    const String getApplicationName() override { return "shell_plugin_tests"; }
+    const String getApplicationVersion() override { return "1"; }
+    void initialise (const String& cmd) override
+    {
+        runner.shots = cmd.trim().isNotEmpty() ? File (cmd.trim().unquoted()) : File();
+        if (runner.shots != File()) runner.shots.createDirectory();
+        runner.onDone = [this]
+        {
+            std::cout << (failures == 0 ? String ("ALL OK") : String (failures) + " FAILURES").toStdString() << std::endl;
+            setApplicationReturnValue (failures == 0 ? 0 : 1);
+            quit();
+        };
+        std::cout << "Shell plugin tests" << std::endl;
+        runner.start();
+    }
+    void shutdown() override {}
+private:
+    Runner runner;
+};
+
+START_JUCE_APPLICATION (TestApp)

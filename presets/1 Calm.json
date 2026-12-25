@@ -1,0 +1,314 @@
+{
+  "app": "Shell",
+  "version": 1,
+  "savedAt": "2026-12-24T00:00:00.000Z",
+  "settings": {
+    "masterVolumeDb": 0.0,
+    "bpm": 66.0,
+    "syncToHost": true,
+    "pitchMin": -12,
+    "pitchMax": 12,
+    "pitchGrid": "scale",
+    "scale": "minpenta",
+    "pitchOn": true,
+    "effectsOn": true,
+    "backgroundColor": "#ffffff",
+    "guides": true,
+    "sequenceVisible": true
+  },
+  "shapes": [
+    {
+      "x": 0.3,
+      "y": 0.2917,
+      "quad": [
+        8.0,
+        70.0,
+        179.0,
+        50.0,
+        169.0,
+        193.0,
+        90.0,
+        199.0
+      ],
+      "volume": 0.78,
+      "effect": "flanger",
+      "fill": "#5a203a5a",
+      "rotation": -120.0,
+      "mute": false,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.12,
+      "y": 0.0,
+      "quad": [
+        0.0,
+        0.0,
+        199.0,
+        0.0,
+        199.0,
+        199.0,
+        0.0,
+        199.0
+      ],
+      "volume": 0.6,
+      "effect": "flanger",
+      "fill": "#00000000",
+      "rotation": 0.0,
+      "mute": true,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.45,
+      "y": 0.625,
+      "quad": [
+        0.0,
+        0.0,
+        199.0,
+        0.0,
+        199.0,
+        199.0,
+        0.0,
+        199.0
+      ],
+      "volume": 0.6,
+      "effect": "flanger",
+      "fill": "#00000000",
+      "rotation": 0.0,
+      "mute": true,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.62,
+      "y": 0.5,
+      "quad": [
+        150.0,
+        40.0,
+        199.0,
+        0.0,
+        199.0,
+        29.0,
+        70.0,
+        109.0
+      ],
+      "volume": 0.74,
+      "effect": "filterdelay",
+      "fill": "#00000000",
+      "rotation": -90.0,
+      "mute": false,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.85,
+      "y": 0.125,
+      "quad": [
+        0.0,
+        0.0,
+        199.0,
+        0.0,
+        199.0,
+        199.0,
+        0.0,
+        199.0
+      ],
+      "volume": 0.6,
+      "effect": "flanger",
+      "fill": "#00000000",
+      "rotation": 0.0,
+      "mute": true,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.2,
+      "y": 0.9167,
+      "quad": [
+        0.0,
+        0.0,
+        199.0,
+        0.0,
+        199.0,
+        199.0,
+        0.0,
+        199.0
+      ],
+      "volume": 0.6,
+      "effect": "flanger",
+      "fill": "#00000000",
+      "rotation": 0.0,
+      "mute": true,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.8,
+      "y": 0.7917,
+      "quad": [
+        5.0,
+        40.0,
+        159.0,
+        30.0,
+        159.0,
+        195.0,
+        60.0,
+        199.0
+      ],
+      "volume": 0.62,
+      "effect": "flanger",
+      "fill": "#00000000",
+      "rotation": -150.0,
+      "mute": false,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": {
+        "t": [
+          0.0,
+          11.0,
+          22.0
+        ],
+        "x": [
+          0.8,
+          0.45,
+          0.8
+        ],
+        "y": [
+          0.7917,
+          0.7917,
+          0.7917
+        ],
+        "duration": 24.0
+      },
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "x": 0.55,
+      "y": 0.375,
+      "quad": [
+        0.0,
+        0.0,
+        199.0,
+        0.0,
+        199.0,
+        199.0,
+        0.0,
+        199.0
+      ],
+      "volume": 0.6,
+      "effect": "flanger",
+      "fill": "#00000000",
+      "rotation": 0.0,
+      "mute": true,
+      "reverse": false,
+      "lock": false,
+      "regionStart": 0.0,
+      "regionEnd": 1.0,
+      "path": null,
+      "vertexPaths": [
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ],
+  "sequence": [
+    {
+      "beats": 8,
+      "on": true
+    },
+    {
+      "beats": 8,
+      "on": true
+    },
+    {
+      "beats": 6,
+      "on": true
+    },
+    {
+      "beats": 8,
+      "on": true
+    },
+    {
+      "beats": 8,
+      "on": true
+    },
+    {
+      "beats": 6,
+      "on": true
+    },
+    {
+      "beats": 8,
+      "on": true
+    },
+    {
+      "beats": 8,
+      "on": true
+    }
+  ],
+  "selected": [],
+  "shown": 0
+}

@@ -1,0 +1,198 @@
+# Decisions
+
+Decisions taken with the owner while building Shell. Shared ones go to
+[ixi-juce-guide](https://github.com/enrike/ixi-juce-guide). Numbers refer to the questions in `docs/ORIGINAL.md` §7.
+
+## Analysis of the original (2026-12-17)
+
+- **Port scope** (owner): the objects of the 2D space (shapes, their quads, the sequence slots), how they move and
+  what the user does with them, and the sound process are ported; the Director GUI is not. The UI follows
+  ixi-juce-guide (top bar, side panel in cards, toasts, sessions…).
+- **Reading the original**: the Director movies (`app`, `ge_m`, `pr_m`) keep no Lingo source text, so they were
+  decompiled with ProjectorRays; the Pd patches were read as text (a small script lists objects and connections,
+  inlets ordered by x as Pd does). The original files are not in the repository.
+
+## Owner's answers (2026-12-17)
+
+- **(1) Material**: nothing else; the Windows package alpha 0.1 is all there is.
+- **(2) Number of shapes**: **8 fixed** shapes, buffers and slots for now; making the number configurable is an
+  idea for later.
+- **(3) Sequence bar**: **identical to the original**, on the field (a strip at the top: `sample →`, `120 bpm`,
+  eight squares dragged vertically), not a panel card, **centred horizontally** at the top of the field; slot
+  lengths in **beats** (1–12), as the original.
+- **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
+- **(5) Sampling**: as proposed — R (and the SAMPLING card) starts and stops it (see 11), round the eight buffers, locked buffers skipped,
+  slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in
+  memory and are written as WAV files when a session is saved (a deliberate difference from the guide's SAMPLING
+  card, which writes one file per recording). **Buffers are stereo.**
+- **(6) Pitch**: as the guide: semitones, linear across the field (x), between Pitch Range min / max (default
+  ±12 st), with the Grid (Off / Cents / Scale / Harmonic). Tape-style (pitch and speed together), as the guide's
+  apps and the original.
+- **(7) Volume from y**: left to Claude: bottom = silent, top = 0 dB, a cubic curve (`gain = t³`, close to the
+  original: −18 dB at half height, −60 dB at 10 %), smoothed.
+- **(8) Effects**: as the original: the same seven mappings and ranges (1H tremolo rate 0–20 Hz, 1V tremolo depth,
+  2H flanger delay 0–30 ms, 2V feedback 0–100 %, 3H LFO depth 0–30 ms, 3V LFO rate 0–30 Hz, 4H flanger level);
+  4V stays unused; the global Effects on / off stays; no new effects. Depth and level become linear (0…1 over the
+  vertex's travel) as part of fixing the bugs (§6.11, answer 16).
+- **(9) Output**: stereo (stereo buffers, stereo output).
+- **(10) Look**: the original's polygons with the "tail" and its eight colours, drawn larger.
+- **(11) Keys**: Claude changes what is needed to follow the guide (see `docs/DESIGN.md` §5: Space = Play / Stop, R = sampling, M + drag records a movement).
+  2026-12-21, owner: **M + drag** (hold M) instead of Alt + drag, because on Linux the window managers take Alt +
+  drag to move the window. Alt does nothing in Shell now; the editor keeps M from the host (M mutes a track in many
+  DAWs).
+- **(12)** Constrain a drag with **Shift**; copy a sound with the **context menu**.
+- **(13) Context menus**: kept; the vertex menu's **Start** resumes a stopped path.
+- **(14)** Buffers loop all the time, also while they are recorded.
+- **(15) Presets**: dropped; the guide's sessions instead.
+- **(16) Bugs** of the original (`ORIGINAL.md` §6): all fixed.
+- **(17) Plugin type**: left to Claude: an **audio effect** (it processes its input), see `docs/DESIGN.md` §1.
+- **(18) Demo sounds**: the eight `newset0_*.wav` of the original go into the repository (tests, screenshots,
+  example session).
+- **(19) Repository**: Claude creates `main` (initial commit: README + LICENSE). The owner renamed the repository
+  to `enrike/Shell`.
+
+## Building v0.1.0 (2026-12-17)
+
+- **Guide checklist (§12)**: what applies and how is in `docs/DESIGN.md` §8. In short: everything applies except
+  the sample library row (each shape has its own buffer); the SAMPLING card is adapted (it is the app's core:
+  round the eight buffers on the beat, recordings in memory, no time limit); MIDI is declared and unused.
+- **Session keys** (guide): the field colour is `backgroundColor`; the SAMPLING card's Source and Start at are plugin
+  state (`recSource`, `startAtDb`, `recGainDb_<source>` on the model's ValueTree), not session data.
+- **SHAPE card, compact**: the five shape buttons (Mute, Reverse, Lock, Reset, Random) in one row and the quad
+  editor at 186 px, so the whole panel fits at the default 1280 × 960 without a scroll bar.
+- **Vertex menu Start** (decision 13): Stop keeps the vertex's path, Start replays it; Reset (vertex or shape)
+  forgets it. Kept in memory only (sessions store the paths that are playing).
+- **Effects tail**: the flanger's feedback (up to 0.9 on a 60 ms delay) rings for seconds after Stop, as in the
+  original; `getTailLengthSeconds` = 4 s (about −60 dB).
+- **LV2 beats**: JUCE's LV2 wrapper gives no beat position; the processor counts beats from the song position in
+  samples as the guide says (§6: add them up block by block while the song plays on, samples × tempo after a
+  start, seek or loop).
+
+## Owner's review of the first build (2026-12-18)
+
+- **Pitch on the vertical**, guides as in Lauki and the other apps (replaces decision 7 and the horizontal pitch
+  axis of the first build). **x = pan** (owner's choice): a balance that keeps the stereo image.
+- **Volume = the shape's size** (owner's choice "size + slider"): mouse wheel over a shape (over a selected one, every
+  selected shape; Shift finer) and a Volume slider in the SHAPE card; saved in sessions (`volume`, 0–1).
+- **Playhead** under each shape: a grey line, red up to the play position in its region.
+- **Sequence bar text**: the panel's fonts at fixed small sizes (labels sans 12 px, slot values mono 10 px), no
+  longer scaled with the window.
+- **Guides on by default** (as Lauki: Hide Guides).
+- **SHAPE card**: the quad editor at 166 px to make room for Volume (the panel still fits at 1280 × 960).
+
+## Second round of the owner's review (2026-12-18)
+
+- **Effect modes per shape** (owner): Flanger + Tremolo (as before), Filter + Delay, Granular / Stutter; the quad's
+  eight values mean something else in each (`kEffectParamNames`). An untouched square is dry in every mode.
+- **Fill colour = tone and drive** (owner): HSL lightness → tone (dark = low-pass, light = high-pass), saturation →
+  drive, both scaled by the alpha; hue does nothing; no fill by default.
+- **Rotation = the effect's speed** (owner): −180…180°, ×0.25…×4 on the LFO and grain rates; Ctrl / Cmd + mouse
+  wheel and a Rotation slider.
+- **Hide Sequence (S)** (owner): a key and a button next to Clear all buffers; the bar is neither drawn nor
+  clickable while hidden, sampling goes on; saved in sessions with the look (`sequenceVisible`).
+- Details left to Claude:
+  - The Effect, Fill and Rotation controls edit every selected shape when the shown one is selected (as Volume);
+    the shape menu also has an **effect** submenu.
+  - The fill picker opens on the shape's colour at 50 % alpha when the shape has no fill, so the first click
+    already shows a fill; **No fill** in the picker or right-click on the swatch removes it.
+  - Ctrl / Cmd + wheel turns 90° per wheel unit (Shift: 18°), the same share of the range as the volume wheel.
+    Rotation is clamped, not wrapped (−180° and +180° look the same but sound ×0.25 and ×4).
+  - Reset / double-click (the square) leaves the effect, fill and rotation as they are; new session resets them.
+  - The quad editor stays upright (dragging a vertex in a turned square would be confusing); the field, the
+    selection frame and the hit area follow the turned shape.
+  - Session keys: `effect` (id), `fill` (`#aarrggbb`), `rotation` (degrees, 0.1 precision).
+  - To keep the panel at 1280 × 960 without scrolling: the quad editor at 132 px and Import sound next to the
+    buffer's length and name.
+
+## Slicer's code review, checked against Shell (2026-12-21)
+
+The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide enrike/ixi-juce-guide#23 and
+#24); the owner OK'd applying what applies:
+
+- Applied: host bypass = silence; output channels from the output bus (mono output = the downmix on channel 0,
+  metered as heard); Rec WAV with no frames deletes its file and says "Nothing was recorded."; sound loading
+  catches `std::bad_alloc`, reads in 1M-frame chunks and stops when the model goes away; `StyledButton` repaints
+  only on a real change (the guide's UiKit), and the field, the quad editor and the SHAPE card's thumbnails no
+  longer repaint while idle; the master gain stops gliding once settled; robustness tests; ASan + UBSan
+  (`scripts/asan-build.sh`) and TSan runs; the macOS Sequoia text for the Release notes (`docs/macos-signing.md`).
+- Kept as it was: files longer than `MAX_IMPORT_S` (120 s) are **cut**, not refused (Slicer refuses over 30
+  minutes): a cut already bounds what a damaged header can make Shell decode, and a long file is still useful.
+  JUCE 9 already refuses a WAV chunk longer than the file; a damaged FLAC header claiming hours is the test case.
+- Not applicable: host gestures left open by a cancelled drag (each of Shell's parameter edits opens and closes
+  its gesture at once); the SAMPLING recorder of Lauki / Slicer (Shell samples in the engine, and `processBlock`
+  is silent before `prepareToPlay`); `FloatVectorOperations` for the master gain (the gain is applied inside the
+  engine's mixing loop, which is JUCE-free).
+
+## Owner's notes (2026-12-21)
+
+- **M + drag** records a movement (shape or vertex) instead of Alt + drag: Linux window managers take Alt + drag.
+- **Several selected shapes edit together**, as in Lauki: when the shown (or right-clicked) shape is selected,
+  the SHAPE card and the shape menu change every selected shape (see `docs/DESIGN.md`, Model). In the quad editor a
+  drag moves the same vertex by the same amount in each (as the group drag on the field), not to the same place.
+- Bug fixed on the way: buffers are told apart by `BufferData::id` + version, not by pointer (a freed buffer's
+  address can be reused by a new one with the same version).
+- **The fill's hue = the stereo phase** of the shape's effect (owner chose it over "hue = a note tuning the
+  resonance"): the hue is a circle, so it maps to a phase. Red = both channels together, cyan = opposite; the
+  right channel's flanger, tremolo and filter LFOs are offset, and in Granular / Stutter the grains spread across
+  the stereo. Saturation × opacity is the amount (grey / no fill = nothing), so saturation also sets the drive.
+- **Guide rules for items with sounds** (2026-12-22, owner's OK to SpinDrum's note; ixi-juce-guide §3): the shape
+  menu at mouse up, right-button drag to copy a sound (buffer, region, reverse), audio files dropped on a shape.
+  Not applicable here: `sound ▸` (no library) and clone / delete (eight fixed shapes). Copying a sound now also
+  copies the region and reverse (the guide's "sound"), from the menu too.
+- **Numbered pitch references** (2026-12-22, owner: "igual que SpinDrum"): SpinDrum's rule and function, so every
+  app numbers its pitch axis the same way; fewer numbers than Shell had at ±12, but never none in a narrow range.
+- **SAMPLING Gain** (2026-12-24, owner's OK to Circles' proposal, guide §6 branch `sampling-gain`): sampling
+  Shell's output and playing it back lost 11.8 dB a round (a shape at volume 0.8 = -5.8 dB, the mix × 0.5 =
+  -6.0 dB), so repeated resampling faded out. A Gain row under Source, -24..+24 dB in 0.1 steps, one value per
+  source, plugin state; applied (glided) before the meter and Start at, so they show what is recorded. Defaults:
+  0 dB on the inputs, +11.8 dB on Shell output and Input + Shell output. Four rounds in a row: -0.15 dB (engine
+  test). The hint line "Slot lengths and BPM…" moved into the Sample button's tooltip so the panel still fits at
+  1280 × 960.
+- **Full screen** (2026-12-24, owner's OK to the guide's rule, ixi-juce-guide §3 / §12, #35): V, F11 or the top
+  bar's Full Screen (84 px, after Hide Panel, hidden when the bar has no room; at 1280 it fits). The standalone's
+  window uses the guide's `FullScreen.h` / `.cpp` (from Slicer, #38): on Linux `_NET_WM_STATE_FULLSCREEN` is asked
+  of the window manager before JUCE's kiosk mode resizes it (kiosk alone left the desktop's panel on top); the
+  window leaves full screen before it is destroyed (else JUCE saves 0,0); `MaximiseButton` stores no bounds in full
+  screen and gives the keyboard focus back after maximising. A held V does not toggle again. Esc order: Help, sound
+  drag, full screen, then stop the movements. Neither V nor F11 was used in Shell. Checked with the guide's
+  `scripts/full-screen-check.sh` under openbox and KWin (a fake 44 px panel): full = 1920 × 1080 with no panel,
+  back = the bounds before, and closing in full screen saves the normal position.
+- **What the item cards act on** (2026-12-24, owner's OK, guide §3 #36 / #37): the SHAPE card acts on the
+  selected shapes, or on all eight when none is selected; only the badge turns solid amber (ALL SHAPES). Before,
+  the card acted on the last shape shown (alone when it was not selected). Owner: with none selected the square is
+  disabled (not the last shape shown). Volume of several is relative, mixed toggles are unlit, a mixed Effect
+  shows nothing, Import with none selected goes into all eight. `Badge::Tone::all` and `StyledButton::getStyle`
+  are added to Shell's copy of `IxiUiKit.h` (not in the guide's template yet).
+- **Cards that fold** (2026-12-24, owner's OK, guide §3 / §5 b651433): SETTINGS & SESSIONS split into SESSIONS
+  and SETTINGS, both folding (SESSIONS closed, SETTINGS open at first; plugin state). **SAMPLING never folds**:
+  sampling is Shell's centre (the guide allows it). `reset to default` moved to the last row of SETTINGS (the guide's
+  `SessionRow.h` no longer has it; Shell's copy is the template, unchanged, since the presets). To keep the panel within
+  1280 × 960 the quad editor is 124 px (was 132) and no separator goes before `reset to default`.
+- **Presets** (2026-12-24, owner's OK, guide §5 "Presets", main 3ed4656): `presets/1 Calm.json`, `2 Rhythm`,
+  `3 Melody`, `4 Extreme` in the binary (`SessionStore::addPreset`). Shell has no `samples`: a preset is told by its
+  shapes having no `buffer` key (Shell's own sessions always write it, `null` when empty), so every shape keeps its
+  sound, and without `image` the background image stays. The files come from `scripts/make-presets.py` (Shell's
+  session format, same keys and order); a plugin test checks that Shell writes each back unchanged. Calm: three
+  voices, 66 BPM, minor pentatonic, long slots. Rhythm: eight voices, 120 BPM, short slots cut into pulses,
+  beat-repeat and tempo delays. Melody: major pentatonic, three shapes moving through it. Extreme (redone 2026-12-25,
+  owner: the first was "a lot of noise" and few things moved; it looks better when movement is seen): ±36 st on the
+  harmonic series, 140 BPM, the eight shapes fly in closed curves (5 to 17 s) and all their vertices move; extreme by
+  movement, with short feedback, few grains and hardly any drive.
+- **Background image** (2026-12-24, owner's OK, guide §3 d110f38): Image / Amount / Fit in SETTINGS, PNG / JPG
+  dropped on the window. Sessions and the plugin state **link** it (path, name, Amount, Fit), as they do with sounds
+  (owner, guide dca044f; at first they carried a reduced copy: those sessions still open). **SETTINGS starts closed in
+  Shell** (the guide opens it at first): with the image rows the panel would not fit at 1280 × 960 (owner's choice
+  among closing it, a scroll bar or a smaller SHAPE card). The code is the guide's
+  `look/BackImage.h`; Shell's part is in `Model` (`readImage`, `imageToJson`) and `FieldComponent` (`backScaled`).
+- **Scales** (2026-12-25, guide dca044f): the 16 of the guide's `PitchGrid.h`, Pelog between semitones. `Scale` is a
+  host parameter: automation of it recorded in a DAW with an earlier build may pick another scale (say it in the
+  Release notes).
+- **The colour of the item** (2026-12-24, owner's OK, guide §3 4aad1b2): before SHAPE, the colour of the selected
+  shape (14 × 14, corners 3), or of two or three (9 wide, 2 apart); none for more or ALL SHAPES. A faint darker
+  edge so that the near-white shape 5 shows on the white card. The badge is not coloured.
+- **Mute and Lock on one line** (guide §3, #34, reviewed 2026-12-24): the rule is for apps whose item card has two
+  Mute / Lock switches. Shell's are toggle buttons in the SHAPE card's one row (Mute, Reverse, Lock, Reset,
+  Random), already on one line, with no state pill; nothing to change.
+- **Clear movement** (2026-12-25, owner: "a button to clear the movement"): in the SHAPE card, right of the square's
+  values (no extra height). Clears the paths of the shapes the card acts on (selected, or all), on the field and of the
+  vertices, and leaves them where they are; before, only the shape menu and Esc did it.

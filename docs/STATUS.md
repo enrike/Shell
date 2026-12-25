@@ -1,0 +1,166 @@
+# Status (handoff between Claude sessions)
+
+Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md, docs/ORIGINAL.md and
+docs/DESIGN.md.
+
+## Where things are (2026-12-21)
+
+- Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
+  https://github.com/enrike/ixi-juce-guide.
+- GitHub repo `enrike/Shell`: `main` has everything up to `session-presets` (merged 2026-12-25).
+- Branch `original-analysis` (local): `docs/ORIGINAL.md`, `docs/DECISIONS.md`, `docs/DESIGN.md`, `CLAUDE.md`.
+- Branch `first-version` (local, from `original-analysis`): **v0.1.0 built as in `docs/DESIGN.md`**:
+  - `dsp/ShellEngine`: clock (own BPM or the host's), eight stereo buffers handed over without allocating on the
+    audio thread, players (Hermite, region, crossfaded loop, reverse, pitch from x, gain from y), tremolo + flanger
+    from the quad, the beat-synced sampler round the eight buffers, movement and vertex paths replayed on the
+    audio thread.
+  - `Model`: shapes, selection, sequence, buffers (import, copy, peaks), sessions (buffers written as WAV next to
+    the session), plugin state (memory-only buffers written to `Music/Shell/state/<instance>/`).
+  - UI: field (shapes, sequence bar centred at the top, guides, selection, paths with M + drag, menus), panel
+    (SHAPE with the quad editor and region, SAMPLING, SETTINGS & SESSIONS), top bar, help.
+  - Tests: engine (70 checks at 44.1 / 48 / 96 kHz), plugin (processor + editor, keys, mouse, sampler, sessions,
+    state, Rec WAV, drop; writes `editor.png` / `editor@2x.png` / `editor_dark.png` when given a folder), host
+    (VST3 + LV2 in a JUCE host). All pass; also built with g++-11.
+
+- 2026-12-18, owner's review of the first build (on `first-version`): pitch on the vertical with Lauki's guides,
+  x = pan, volume = the shape's size (mouse wheel, Volume slider), a playhead under each shape, smaller sequence
+  bar text (DECISIONS, "Owner's review").
+
+- 2026-12-18, second round of the owner's review (on `first-version`, **engine, model and UI done**, local
+  commits, not pushed). Decisions:
+  - Three effect modes per shape, chosen per shape; the quad's 8 values (1H..4V) mean something else in each:
+    **Flanger + Tremolo** (as before), **Filter + Delay** (LP, resonance, HP, LFO depth / rate on the filter,
+    beat-synced ping-pong delay time / level / feedback), **Granular / Stutter** (beat-repeat slice and
+    probability, grain size / density / position spread / pitch spread / level / reverse probability).
+    `EffectMode`, `kEffectIds` {"flanger","filterdelay","granular"} and `kEffectParamNames` in `ShellEngine.h`.
+    An untouched square is exactly dry in every mode. Switching mode fades the voice out and in (5 ms).
+  - **Fill colour** of the polygon's inside drives the sound: HSL lightness -> tone (dark = low-pass, light =
+    high-pass, none / mid grey = neutral), saturation -> drive (soft tanh), both scaled by the fill's alpha; hue
+    does nothing (`ShellEngine::fillSound (L, S, alpha)` -> tone, drive in `ShapeTable`).
+  - **Rotation** of the shape (-180..180 deg) is the effect's speed: `speedFor (rot) = 4^(rot/180)` multiplies
+    the LFO / grain rates (`ShapeTable::rotation`). Rotate with Ctrl/Cmd + mouse wheel and a Rotation slider.
+  - **Hide Sequence (S)**: S key and a button next to "Clear all buffers"; the bar is neither drawn nor clickable
+    while hidden; sampling keeps going.
+  - Engine and engine tests (84 checks at 44.1 / 48 / 96 kHz, block-size independence and no-allocation with
+    all modes) are committed; ctest 5/5 with g++ and g++-11.
+
+- Second round, model + UI (2026-12-18):
+  - `Shape`: `effect`, `fill` (Colour with alpha, transparent = none), `rotation`; `Model::pushShape` writes the
+    engine's effect, tone / drive (`fillSound` with the fill's HSL lightness / saturation and alpha) and rotation.
+    `Model::targetsFor (i)`: the shapes an edit of shape i applies to (every selected one when i is selected).
+  - Sessions / state: per shape `effect` (id), `fill` (`#aarrggbb`), `rotation`; settings `sequenceVisible`.
+    New session resets them; reset to default shows the bar again.
+  - Field: the fill drawn inside the quad, the shape drawn turned (selection frame, record frame, padlock and hit
+    area follow it); Ctrl / Cmd + wheel rotates (90° per wheel unit, Shift 18°; every selected shape when over a
+    selected one); shape menu: effect submenu; tooltip with fill, rotation and the mode's values; the bar hidden
+    with S (not drawn, not clickable, sampling goes on).
+  - SHAPE card: Effect ComboBox + Fill swatch (ColourSelector with alpha + No fill in a CallOutBox; right-click =
+    no fill) on one row, the quad editor at 132 px with the fill and a tooltip per mode, Rotation slider
+    (double-click 0), buffer length + name next to Import; shape buttons show the fill. SAMPLING card: Clear all
+    buffers | Hide Sequence (S). Panel 913 px of 916 at 1280 × 960.
+  - Help, README, DESIGN, DECISIONS ("Second round…") updated; `docs/screenshot.png` regenerated.
+  - Plugin tests: Effect menu (shown / selected shapes), fill → tone / drive (white, half-black, red, grey, swatch
+    right-click), Ctrl + wheel (+ Shift, selected shapes), Rotation slider, clamping, turned hit area, S key and
+    button text, sample → ignored while hidden, state and session round trip of the new keys, new session.
+    ctest 5/5 with g++ and g++-11.
+
+- 2026-12-21, Slicer's code review applied (owner's OK; details in DECISIONS, "Slicer's code review…"): host
+  bypass = silence; mono output = the downmix on channel 0; Rec WAV with no frames leaves no file ("Nothing was
+  recorded."); loading in 1M-frame chunks, cancellable, `std::bad_alloc` caught; `StyledButton` repaints only on
+  change and the field / quad editor / shape thumbnails do not repaint while idle; master gain settles exactly;
+  macOS Sequoia text for the Release notes in `docs/macos-signing.md`. Robustness tests (plugin: Rec WAV format and
+  frames, empty Rec WAV, bypass, mono output, a FLAC header claiming 5 h, loading cancelled; engine: mono
+  downmix, master settled). `scripts/asan-build.sh` (ASan + UBSan) found a real read past a path in
+  `ShellEngine::pathAt` (double vs float time at the last point): fixed, with a regression test. ASan + UBSan and
+  TSan (plugin test) clean; ctest 5/5 with g++ and g++-11. Note: `scripts/tsan-build.sh` (guide template) runs
+  `<build>/<target>`, which misses a `juce_add_gui_app` test (it lives in `<target>_artefacts/RelWithDebInfo/`):
+  run it by hand as in README, and tell the guide.
+
+- 2026-12-21, owner: **M + drag** (hold M) records a movement instead of Alt + drag (Linux window managers take
+  Alt + drag). Alt does nothing now; the editor consumes M so hosts do not get it. Help, tooltips, top bar hint,
+  README, DESIGN, DECISIONS updated. `FieldComponent` / `QuadEditor::recordKeyDown` (default
+  `recordMovementKeyDown()` in `HeldKeys.h`, the X server's key state on Linux) lets the tests hold M.
+- 2026-12-21, owner: with several shapes selected, the SHAPE card and the shape menu change all of them (as Lauki;
+  details in DESIGN §Model). Before, only effect, fill, rotation, volume and import did.
+- 2026-12-21, owner: the fill's **hue** is the effect's stereo phase (option 1 of two; DESIGN §3):
+  `ShellEngine::stereoFor (hue, S, alpha)` -> `ShapeTable::stereo` (-1..1 × π), the right channel's flanger,
+  tremolo and filter LFOs at that phase, grains balanced in ±|stereo| in Granular. Shown in the shape's tooltip;
+  help, swatch tooltip, README, DESIGN, DECISIONS updated; engine and plugin tests.
+- 2026-12-22, owner: the guide's three new item rules (ixi-juce-guide §3, branch `object-menu`, from SpinDrum):
+  the shape menu opens at mouse up ("N shapes" header for a selection; a shape outside the selection is selected
+  first; effect ▸ moved up with the sound items); right-button drag copies a shape's sound (buffer, region,
+  reverse) to another shape or to the selection (`FieldComponent` `Drag::Sound`, `Model::soundTargets`,
+  `copySound (from, set)`; Esc cancels); audio files dropped on a shape go into it or its selection, ringed with a
+  "Drop here" label (`ShellEditor::fileDragMove` / `dropTargetsAt`). SpinDrum told that Shell records with M + drag.
+- 2026-12-22, owner (rule from SpinDrum, guide §3): at least three numbered pitch references always in view
+  (`pitchLabelStepCents` in `dsp/PitchGrid.h`, as SpinDrum's): ±12 now shows -6, 0, +6 (before: every 1-2 st), a
+  1-semitone range every 10 cents (before: no number). Engine test over many ranges; plugin test snapshots
+  `pitch_narrow_cents.png` / `pitch_narrow_scale.png`.
+- 2026-12-24, owner (Circles' proposal, guide §6 branch `sampling-gain`): SAMPLING **Gain** under Source, per
+  source, -24..+24 dB (`Params::recGainDb`, `Model::recGains`, plugin state `recGainDb_<source>`), before the meter
+  and Start at. Shell output loses 11.84 dB a round; default +11.8 dB there, 0 dB on the inputs; four rounds:
+  -0.15 dB (engine `testSamplingGain`). Pre-existing bug found by the new state test: numbers in the plugin state
+  come back from XML as text and `num()` rejected them, so **Start at** was never restored (`stateNum`).
+- 2026-12-24, owner (guide §3 / §12, from Circles): **full screen** with V, F11 or the top bar's Full Screen
+  (`ShellEditor::setFullView`; kiosk in the standalone, tried under Xvfb; the field fills a plugin's window);
+  Esc leaves without stopping anything; "Exit Full Screen" near the top. Not tried with a real window manager,
+  macOS or Windows yet. Guide's "Mute and Lock on one line" reviewed: Shell already has them in one row of buttons.
+- 2026-12-24, owner (guide §5 "Presets"), branch `session-presets` (from `first-version`): the four presets
+  (`presets/*.json` from `scripts/make-presets.py`, in the binary); the guide's `SessionStore.h` and `SessionRow.h`
+  copied unchanged (`showReset` gone; new session's tooltip via `setNewSessionTooltip`); a shape without `buffer`
+  keeps its sound, a preset without `image` keeps the background image; toast "Preset "1 Calm" loaded." (+ "Load
+  a sample to hear it." with nothing loaded); the plugin state's session list via `SessionStore::toState`. Plugin
+  tests (the guide's list; peaks with the eight demo sounds -7.9 / -4.2 / -6.2 / -2.3 dBFS).
+- 2026-12-24, owner (guide §3, from Circles): **background image** in SETTINGS (Image: Load Image / name / x; Amount
+  35 %; Fit Stretch | Crop), PNG / JPG dropped on the window, drawn into the field's cached layer under the guides;
+  sessions keep a reduced copy (data URL), the plugin state each image once by id; reset to default and new session
+  remove it; help says what it is for (a score, a graphic score, a map, a photo). SETTINGS now starts closed (the
+  panel fits at 1280 x 960). Plugin tests; snapshot `background_image@2x.png`.
+- 2026-12-24, owner (guide §3 / §5, from Circles): SESSIONS and SETTINGS are two cards that fold (title line,
+  triangle; badges with the session's name and the grid / scale when closed; plugin state); SAMPLING always open;
+  `reset to default` the last row of SETTINGS. The SHAPE card shows the colours of 1-3 selected shapes before its
+  title. Quad editor 124 px so that the panel still fits (915 / 916 px). Plugin tests; snapshot `colour_chips@2x.png`.
+- 2026-12-24, owner (via the "header spacing" session): the top bar's "www.ixi-audio.net" text is gone; the ixi
+  logo is the link (`ixi::ui::LogoLink`, copied from the guide's template), as in the other apps. Full Screen now
+  stays down to ~1163 px wide (was ~1273). Below ~1063 px the controls still cover the logo and title (not changed).
+- 2026-12-24, owner (Slicer's fixes, guide #38): the guide's `FullScreen.h` / `.cpp`, new `MaximiseButton.h` and
+  `StandaloneApp.cpp` (Shell keeps the input unmuted), `scripts/full-screen-check.sh`; a held V does not toggle.
+  Passes the check under openbox and KWin. Not tried on macOS, Windows or with several monitors.
+- 2026-12-24, owner (guide §3 #36 / #37, from Circles): the SHAPE card acts on the selection, or on ALL SHAPES
+  (amber badge) when none is selected; relative Volume of several, mixed toggles unlit, mixed Effect empty; square,
+  region and buffer line disabled with none selected; Import / drops off the shapes with none selected go to all
+  eight; right-click on a card shape button selects it first. Plugin tests; snapshot `all_shapes@2x.png`.
+- 2026-12-21, bug found by those tests: the message thread told buffers apart by pointer + version, but a freed
+  buffer's address comes back in a new one (ABA) with the same version, so a recording could keep the imported
+  file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique
+  per process) replaces the pointer in `BufferInfo`, the peaks cache and the timer; `Model::nameIfRecorded` names
+  a buffer "recorded" also when a state / session save writes it before the timer saw it.
+- 2026-12-25, owner (guide dca044f, eight points), branch `session-presets`: templates copied unchanged
+  (`SessionStore.h`, `SessionRow.h`, `Toast.h`, `IxiUiKit.h`, `BackImage.h`, `PitchGrid.h`, `tsan-build.sh`); the
+  background image **linked**, not copied (DESIGN §5); sliders pixel by pixel; the 16 scales; error toasts in red; a
+  click on an empty part of the panel gives the keyboard to no menu (plugin test with real clicks and arrows in a
+  window, Linux only: it fails without the fix); Pitch Range drawn by the shared look (`ShellLookAndFeel` is gone).
+  Help, README, DESIGN, DECISIONS and the screenshot updated. ctest 5/5 with g++ 13 and g++-11; `scripts/asan-build.sh`
+  clean. Not tried on macOS or Windows.
+
+## Next
+
+Guide: 8bdbc9c (branch `session-presets`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
+
+Where this stopped (2026-12-25): the owner tried the builds of `session-presets` (last: fb20596, run 51840648916) and
+asked for the merge into `main`: the guide's list, the four presets (`4 Extreme` redone: movement instead of noise) and
+**Clear movement** in the SHAPE card. The next work starts on a new branch from `main`.
+1. No release yet: only when the owner asks (`v0.1.0`; the tag builds the three platforms and runs pluginval). macOS and
+   Windows have not been built or tried since the first version: a manual run of the full build first is a good idea.
+2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
+
+Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
+   the demo sounds.
+
+## Reading the original again
+
+The original package is not in the repo (ask the owner for `shell_win.zip`). Movies `app`, `ge_m`, `pr_m` are
+Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
+(`projectorrays decompile <file>.dir --dump-scripts`; build needs Boost, mpg123, zlib). The Pd patches are in
+`shell/`; the sound engine is `shell_main.pd` → `qsample.pd` (one per buffer) → `here_all_the_effects.pd`
+(`xxxflanger.pd`, `tremolo.pd`).

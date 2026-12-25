@@ -1,0 +1,248 @@
+# Shell — app structure (proposal, 2026-12-17)
+
+How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit in the common ixi app template
+(ixi-juce-guide). Decisions already taken are in `docs/DECISIONS.md`; this proposal waits for the owner's OK.
+
+## 1. Project
+
+- Same skeleton as StockSynth / Lauki: `CMakeLists.txt` (JUCE 9.0.6 FetchContent, C++17, Standalone + VST3 + LV2,
+  AU on macOS, `JUCE_JACK=1` on Linux, static MSVC runtime), `plugin/Source/` (`dsp/`, `ui/`, `ixi/` copied from the
+  guide's templates), `plugin/Resources/` (ixi logo), `plugin/tests/`, `packaging/`, `scripts/`, `docs/`,
+  `.github/workflows/build.yml` from the guide.
+- `PRODUCT_NAME "Shell"`, `BUNDLE_ID net.ixi-audio.shell`, `PLUGIN_CODE Shel`,
+  `LV2URI https://www.ixi-audio.net/plugins/shell`, `project(Shell VERSION 0.1.0)`.
+- **Plugin type (decision 17): audio effect.** Shell records its input, so it goes on a track (or a bus fed by a
+  send) like an effect: stereo in, stereo out, VST3 "Fx", LV2 effect, AU **`aumf`** (music effect: an effect that
+  can also receive MIDI, so a MIDI pedal to start sampling can be added later without changing the plugin type).
+  MIDI input declared and unused in v0.1.0. The input is never sent to the output (as the original): what you hear
+  is the loops. The Standalone opens the audio input and keeps it unmuted (guide §4).
+- License GPL-3.0-or-later. Demo sounds (decision 18) in `plugin/tests/data/` for tests, screenshots and the
+  example session; nothing embedded in the binary.
+
+## 2. Field and objects
+
+- **The field is the whole usable space of the window** (guide §3). Positions normalised 0–1; sizes in units of the
+  field's height (600 = the original stage height).
+- **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
+  down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
+  blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
+  (25 %). Locked: a small padlock. Selected: the guide's selection frame. While its buffer records: the original's
+  green frame, and a green line from its slot to the shape for 200 ms when the recording starts. Trigger feedback
+  (guide): a ring when its buffer starts a new recording.
+- **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
+  left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
+  original); then the eight slots: 13-unit grey squares, each dragged vertically inside a band of 105 units
+  (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
+  original's drag), the number of beats above it; right-click = slot off (30 %) / on; the slot that has just
+  recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; the whole
+  strip is **centred horizontally** at the top of the field (owner, 2026-12-17) and stays centred when the window is
+  resized.
+- **y → pitch** (owner, 2026-12-18; first built on x): semitones, linear from Pitch Range min (bottom) to max (top),
+  default ±12 st; the guide's Grid (Off / Cents / Scale / Harmonic) and guides drawn as in Lauki. Pitch off → 0 st
+  (fixes §6.8). Numbered pitch references (guide §3, 2026-12-22): at least three always in view, the step the
+  widest of 12, 6, 3, 1, 0.5 or 0.1 st that leaves three inside the field 16 px from its edges
+  (`pitchLabelStepCents` in `dsp/PitchGrid.h`): ±12 = -6 0 +6, a 1-semitone range = every 10 cents ("+4.5");
+  in Off / Cents on a full line, in Scale / Harmonic on a short tick at the left.
+- **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
+- **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
+  wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
+- **Playhead**: a line under each shape, grey, red up to the play position in its region.
+- **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
+  (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
+  turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
+  one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
+  the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
+- **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
+  shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
+- **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed
+  in a loop, in real time (positions with time stamps, interpolated), **on the audio thread** (guide §6), so they
+  play with the editor closed and offline; the UI reads the positions back to draw them.
+
+## 3. Engine (`dsp/ShellEngine`, no JUCE GUI, audio thread)
+
+- **Clock**: beats at the BPM (30–300, default 120). As a plugin with **Sync to host** on (default when the host
+  gives a tempo): tempo and beat position from the host, the sampler's slots start on the host's beats, Play follows
+  the host's transport (guide §6, the LV2 beat counting included).
+- **Buffers**: 8 **stereo** buffers. Memory is never allocated on the audio thread: buffers are prepared on the
+  message thread (size = the slot's length at the current BPM, or an imported file) and handed over with the
+  guide's `AudioBridge`; the old one is freed on the message thread.
+- **Sampler** (original §3.3, bugs fixed): Sampling on → slot 1 starts on the next beat; slot n records as many beats
+  as it is long into **buffer n** (fixes §6.6), then slot n+1, round the eight, overwriting, until Sampling off (the slot
+  being recorded finishes). Slots that are off and locked buffers are skipped without taking time. Writing is in
+  place, so a buffer keeps looping while it is recorded (decision 14) and the new sound is heard as the write head
+  passes. Changing a slot's length or the BPM affects the **next** recording of that buffer only; imported sounds
+  keep their own length (fixes §6.1, §6.4, §6.5). Input source, **Gain** (per source) and **Start at** threshold as the guide's SAMPLING
+  card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
+- **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
+  keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
+  Hermite interpolation (as Lauki), rate and gain smoothed (no zipper noise), 5 ms crossfade at the loop point.
+- **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
+  `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
+  (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
+  high-pass (2H), an LFO on the filter (2V depth, 3H speed), a beat-synced ping-pong delay (3V time 1/16…1 beat in
+  eight steps, 4H level, 4V feedback). **Granular / Stutter**: beat-repeat slice (1H 1/32…1/2 beat) and amount (1V),
+  grains (2H size, 2V density, 3H position spread, 3V pitch spread, 4H level, 4V reversed probability). Then the
+  **fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light =
+  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation), both scaled by the fill's alpha; the
+  **hue** is a stereo phase (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1 × π, owner 2026-12-21): the right
+  channel's flanger, tremolo and filter LFOs run that far from the left ones (red = 0, cyan = ±π, yellow-green
+  +π/2, blue-violet -π/2; the hue is a circle, so saturation × alpha scales the offset round red), and in
+  Granular / Stutter each grain is balanced somewhere in ±|stereo|. Grey or no fill = 0, exactly as before. The **rotation** multiplies the LFO and grain rates by `4^(rot / 180)` (×0.25…×4).
+- **Flanger + Tremolo** (decision 8, the original's chain `0.5 × tremolo(x + flanger(x))`, normalised so the
+  untouched square gives the dry signal at unity): flanger = interpolated delay line (2 s max) with feedback,
+  `delay = 0.15 × 2H + 0.15 × 3H × cos(2π × 0.15 × 3V × t)` ms, feedback `2V / 200`, wet level `4H / 200`, 100 ms
+  glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
+  Vertex values in units of the 200 px edit square, as the original. Effects off → dry.
+- **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
+  moves) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
+  counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
+  the sampler keeps Shell's stereo output); the other channels of the buffer are cleared. Host bypass = silence
+  (`processBlockBypassed`).
+
+## 4. Model (`Model`, message thread)
+
+- Shapes: position, quad, mute, reverse, lock, region, movement path and vertex paths; selection (click, Shift +
+  click, box selection, Ctrl/Cmd + A — it sets, not toggles: fixes §6.15), group drag clamped to the field (fixes
+  §6.14), arrows (Shift × 5) clamped too.
+- Sequence: 8 slots (1–12 beats, on / off), BPM, sync.
+- **What the SHAPE card acts on** (guide §3, owner 2026-12-24): the selected shapes, or all eight when none is
+  selected (`Model::cardTargets`). Badge `SHAPE 3 GREEN` / `3 SHAPES` / `ALL SHAPES` (solid amber, white text,
+  `Badge::Tone::all`, when none or all eight are selected; the card stays white). Volume of several is relative
+  (the slider shows the loudest; the others keep their dB differences, remembered while nothing else moves them;
+  double-click: all to the default). Mute / Reverse / Lock are lit only when all are on; a click sets them all.
+  Effect shows nothing when they differ. The square, its values, the region and the buffer line need one shape:
+  disabled (faded) with none selected; with several they show one of them (`shown` is kept in the selection).
+  Import with none selected (or a file dropped off the shapes) goes into all eight.
+- Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the right-clicked shape is selected, every change in the card and in the shape menu goes to every selected shape —
+  toggles (mute, reverse, lock) take that shape's new value, reset / random / snap / stop act on each, a drag in
+  the quad editor moves the same vertex (or the four) by the same amount in each (as a group drag on the field;
+  M + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
+  double-click resets each. Copy sound to and the vertex numbers stay per shape.
+- Import a file into the selected shapes' buffers (guide: several selected all take it); copy a shape's sound
+  (buffer, region, reverse) to others (context menu, right-button drag; `Model::copySound` / `soundTargets`);
+  clear all buffers.
+- SAMPLING (Lauki's `SampleRecorder` adapted: no file per recording, no one-minute limit), sessions
+  (`SessionStore` template), toasts.
+
+## 5. UI
+
+- **Top bar** (template): Shell + version + ixi logo link; **Play / Stop** (Space): starts / stops the loops and
+  the clock (stopping also stops sampling); master box (badge "REC 3/8" while sampling, L/R meters, Vol); Rec WAV;
+  Help; Hide Panel; Full Screen (only when the bar has room).
+- **Full screen** (guide §3, V / F11 / Full Screen): only the field; the standalone's window goes kiosk
+  (`Desktop::setKioskModeComponent`), a plugin's field fills the plugin's window. "Exit Full Screen" at the top
+  right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after closing Help or
+  cancelling a sound drag) without stopping anything. Not saved.
+- **Field**: background colour, guides (G: the pitch grid, vertical lines), the 8 shapes; hover tooltip
+  (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
+- **Side panel cards**:
+  1. **SHAPE** — the selected shape (the original's edit area): eight coloured buttons to pick a shape (the
+     original's dock, for shapes that move; they show the fill); **Effect** ComboBox + **Fill** swatch on one row
+     (the swatch opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
+     both edit the shapes the card acts on); the **quad editor** (124 px, vertex numbers,
+     the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
+     menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`)
+     with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
+     Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the
+     guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
+  2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
+     `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
+  3. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the
+     menu from the start: shapes without `buffer`, so they keep the user's sounds and background image. Folds (guide §3): closed at first, its
+     badge then names the session ("None selected", "No sessions").
+  4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
+     with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host
+     on / off; `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
+     panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
+  **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
+  key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
+  image. A PNG / JPG dropped on the window (also over a shape) is the background; the pictures inside a dropped folder
+  are ignored. Sessions and the plugin state **link** it: `settings.image = { path, name, amount, fit }`, found like a
+  sound (`SessionStore::resolveFile`). Not found: the plain colour, a red toast with its name, and the link stays. An
+  older session with a copy inside (`data`, no `path`) still opens and keeps it. Read off the message thread
+  (`Model::readImage`, `BackImage::load / unpack`). The ink of guides and texts goes light or dark by the colour and the
+  image together (`Model::isFieldDark`). `reset to default` and `new session` remove it.
+  A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
+  (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
+  The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
+  The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
+  it; 911 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).
+  A click on an empty part of the panel (or on a label or a button) leaves the keyboard where it was
+  (`setMouseClickGrabsKeyboardFocus (false)` on the panel, its viewport and its content, guide §10): the arrows go on
+  moving the shapes, and a menu in use keeps them.
+- **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
+  group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
+  movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
+  + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
+  mute / unmute, reverse sound, import sound…, copy sound to → shape n, lock sound, effect → mode — snap to pitch
+  0, stop movement, stop vertex paths, reset shape, random shape — stop all shapes, random places; on a shape
+  outside the selection it selects that shape first); **right-drag** (Ctrl + drag on a Mac) from a shape onto
+  another = copy its sound (buffer, region, reverse) there, onto a selected shape the whole selection but the
+  source (copy cursor, dotted blue line, targets ringed; < 4 px = the menu; Esc / empty space / the source =
+  nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
+  label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
+- **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
+  M (held) + drag record · G guides · S sequence bar · H / ? help · V / F11 full screen · Esc closes the help, then leaves full screen, otherwise stops all movement paths · 1–8 select shape n.
+  (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
+  Shift + drag and the context menu.)
+
+## 6. Host parameters (APVTS, automatable)
+
+play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off.
+Shape positions, quads, paths, regions and slots are **state, not parameters** (guide §6: they move by themselves).
+
+## 7. Sessions and state
+
+- Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
+  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, mute,
+  reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
+- **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
+  next to the session as `<session>-buffer<n>.wav` (32-bit float stereo); imported files are referenced by their
+  path. Loading reads them back (missing ones reported in a toast).
+- **Plugin state** (DAW project, standalone reopen): same JSON; buffers that only exist in memory are written in the
+  background to `~/Music/Shell/state/<instance id>/buffer<n>.wav` (rewritten only when changed) and referenced
+  from the state, so a DAW project or the standalone reopens with its loops.
+- `new session` empties the buffers and puts the shapes at random places with square quads (as the original's
+  start); `reset to default` resets the settings and keeps buffers and shapes.
+
+## 8. Guide checklist (§12)
+
+| Item | In Shell |
+|---|---|
+| Working rules, CI on demand | yes |
+| Project setup, version in the UI | yes; audio effect (§1) |
+| One look, top bar, panel cards, toasts, Sure?, Help | yes |
+| Field = whole window, normalised positions | yes |
+| Keyboard | Space play / stop, R sampling, G, Esc, arrows, Ctrl/Cmd+A, Shift + click, box selection, right-click menu; Del does nothing (fixed shapes) |
+| Trigger feedback | a ring when a buffer starts recording |
+| Selection mark | yes |
+| Sample menu and library row | **no**: there is no library; each shape has its own buffer (import into the selected shapes) |
+| Several selected items take a new sound | yes (import) |
+| Region (Start / End) | yes, one per shape, in the SHAPE card |
+| Pitch grid | yes, as Lauki (pitch on the vertical) |
+| SESSIONS, SETTINGS (fold) | yes |
+| Sessions | yes, with the buffers written as WAV next to the session |
+| Standalone, JACK | yes |
+| Motion on the audio thread, no allocations, fades | yes |
+| SAMPLING card | **adapted**: it is the app's core (round the eight buffers, beat-synced), recordings in memory, no time limit |
+| TimedMessageLock | yes |
+| MIDI | declared, unused in v0.1.0 |
+| Tests, packaging, README | yes |
+
+## 9. Tests
+
+- Engine at 44.1 / 48 / 96 kHz: pitch from x (+12 st plays twice as fast), gain law, loop over the region,
+  reverse, the sampler (slot n records its length in beats into buffer n, round the eight, skips locked / off, a re-recording
+  keeps the region), slot timing in samples at several BPMs and with a host play head (tempo change), flanger and
+  tremolo parameters from the quad (untouched square = dry at unity), paths replayed at the right speed, same
+  output whatever the block size, no allocation on the audio thread.
+- Plugin: processor + editor, sessions round trip with buffers written and read back, state, mouse and keys.
+- Host: VST3 and LV2 binaries in a JUCE host (guide template); pluginval in CI.
+
+## 10. Order of work (v0.1.0, branch `first-version`)
+
+1. Skeleton from the templates + empty editor; build here (also with g++-11).
+2. Engine + tests (clock, buffers, players, effects, sampler).
+3. Model + field + SHAPE card (shapes, quad editor, paths).
+4. Sequence bar, SAMPLING, SESSIONS, SETTINGS, help.
+5. Screenshot, README, STATUS; the owner tries the Linux build ("sube").

@@ -1,0 +1,370 @@
+// Shell — editor. SPDX-License-Identifier: GPL-3.0-or-later
+#include "PluginEditor.h"
+#include "ui/HeldKeys.h"
+
+using namespace juce;
+using namespace shell;
+
+ShellEditor::ShellEditor (ShellProcessor& p)
+    : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
+      inspector (p.model, p.apvts)
+{
+    setLookAndFeel (&lnf);
+    addAndMakeVisible (topBar);
+    addAndMakeVisible (field);
+    addAndMakeVisible (inspector);
+    addChildComponent (help);
+    addChildComponent (toastView);
+    toastView.relayout = [this] { toastView.placeIn (field.getBounds()); };
+
+    topBar.onHelp = [this] { help.setVisible (! help.isVisible()); if (help.isVisible()) help.toFront (false); };
+    topBar.onToggleInspector = [this] { toggleInspector(); };
+    topBar.onFullScreen = [this] { setFullView (true); };
+    addChildComponent (exitFullBtn);
+    exitFullBtn.setTooltip ("Back to the top bar and the panel (Esc, V or F11)");
+    exitFullBtn.onClick = [this] { setFullView (false); };
+    auto& c = inspector.content;
+    c.onToggleGuides = [this] { toggleGuides(); };
+    c.onToggleSequence = [this] { toggleSequence(); };
+    c.onImport = [this] (std::set<int> t) { chooseSound (t); };
+    c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
+    field.onImport = [this] (std::set<int> t) { chooseSound (t); };
+    c.onSaveSession = [this] { saveSession(); };
+    c.onImportSession = [this] { importSession(); };
+    c.onLoadImage = [this] { chooseImage(); };
+    proc.model.addListener (this);
+
+    setWantsKeyboardFocus (true);
+    setResizable (true, true);
+    setResizeLimits (820, 560, 4000, 3000);
+    // tall enough for the whole right panel without a scroll bar, never bigger than the screen
+    int w = 1280, h = 960;
+    if (auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        w = jmin (w, (int) d->userBounds.getWidth() - 40);
+        h = jmin (h, (int) d->userBounds.getHeight() - 60);
+    }
+    setSize (jmax (820, w), jmax (560, h));
+    startTimerHz (15);
+}
+
+ShellEditor::~ShellEditor()
+{
+    proc.model.removeListener (this);
+    setLookAndFeel (nullptr);
+}
+
+void ShellEditor::paint (Graphics& g) { g.fillAll (ixi::ui::panel); }
+
+void ShellEditor::paintOverChildren (Graphics& g)
+{
+    if (! dragging) return;
+    g.fillAll (Colour (0xe6e5e7eb));
+    g.setColour (ixi::ui::slate900);
+    g.setFont (ixi::ui::sans (18.0f));
+    g.drawText ("Drop an audio file on a shape (elsewhere: into the selected shapes), .json sessions or a PNG / JPG background image",
+                getLocalBounds(), Justification::centred);
+}
+
+void ShellEditor::resized()
+{
+    auto r = getLocalBounds();
+    if (fullView)
+    {
+        field.setBounds (r);
+        exitFullBtn.setBounds (r.getRight() - 12 - 128, 10, 128, 26);
+        help.setBounds (r);
+        if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+        return;
+    }
+    topBar.setBounds (r.removeFromTop (44));
+    if (inspectorVisible)
+    {
+        const int w = jlimit (300, 350, (int) (getWidth() * 0.25));
+        inspector.setBounds (r.removeFromRight (w));
+        r.removeFromRight (1);
+    }
+    field.setBounds (r);
+    help.setBounds (getLocalBounds());
+    if (toastView.isVisible()) toastView.placeIn (field.getBounds());
+}
+
+void ShellEditor::toggleInspector()
+{
+    inspectorVisible = ! inspectorVisible;
+    inspector.setVisible (inspectorVisible);
+    topBar.setInspectorVisible (inspectorVisible);
+    resized();
+}
+
+void ShellEditor::setFullView (bool on)
+{
+    if (on == fullView) return;
+    fullView = on;
+    topBar.setVisible (! on);
+    inspector.setVisible (! on && inspectorVisible);
+    exitFullBtn.setVisible (false);
+    field.cancelSoundDrag();
+    resized();
+    // the real full screen for the standalone's window (on Linux also _NET_WM_STATE_FULLSCREEN, guide template);
+    // a plugin's window belongs to the host
+    ixi::setWindowFullScreen (*this, proc.wrapperType, on);
+    repaint();
+    if (on) proc.model.notifyToast (String::fromUTF8 ("Full screen \xc2\xb7 Esc or V: back"));
+    grabKeyboardFocus();
+}
+
+void ShellEditor::updateExitFullButton()
+{
+    if (fullView && isShowing()) updateExitFullButton (getMouseXYRelative(), ModifierKeys::currentModifiers.isAnyMouseButtonDown());
+    else if (exitFullBtn.isVisible()) exitFullBtn.setVisible (false);
+}
+
+void ShellEditor::updateExitFullButton (Point<int> p, bool buttonDown)
+{
+    const bool show = fullView && ! dragging && ! buttonDown && getLocalBounds().contains (p) && p.y < 60;
+    if (show != exitFullBtn.isVisible())
+    {
+        exitFullBtn.setVisible (show);
+        if (show) exitFullBtn.toFront (false);
+    }
+}
+
+void ShellEditor::toggleGuides()
+{
+    proc.model.guidesVisible = ! proc.model.guidesVisible;
+    proc.model.notifySettings();
+}
+
+void ShellEditor::toggleSequence()
+{
+    proc.model.sequenceVisible = ! proc.model.sequenceVisible;
+    proc.model.notifySettings();
+}
+
+void ShellEditor::timerCallback()
+{
+    topBar.tick();
+    inspector.content.tick();
+    if (! fullView) maximise.remember (*this);   // kiosk bounds are not the window's own (guide §3)
+    updateExitFullButton();
+    keyStateChanged (false);
+    if (! focusedOnce && isShowing())   // once: the keys work without clicking first
+    {
+        focusedOnce = true;
+        grabKeyboardFocus();
+    }
+}
+
+// ---------------------------------------------------------------- keys
+bool ShellEditor::keyStateChanged (bool)
+{
+    if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
+    if (vDown && ! isKeyReallyDown ('v') && ! isKeyReallyDown ('V')) vDown = false;
+    return false;
+}
+
+bool ShellEditor::keyPressed (const KeyPress& k)
+{
+    auto& model = proc.model;
+    const auto mods = k.getModifiers();
+    if (k == KeyPress::escapeKey)
+    {
+        if (help.isVisible()) { help.setVisible (false); return true; }
+        if (field.cancelSoundDrag()) return true;   // a right-button sound drag: nothing is copied
+        if (fullView) { setFullView (false); return true; }   // leaving full screen stops nothing (guide §3)
+        unfocusAllComponents();
+        model.stopAllPaths();   // every movement stops where it is
+        model.notifyToast ("Every movement and vertex path stopped.");
+        return true;
+    }
+    if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;
+    const juce_wchar ch = CharacterFunctions::toLowerCase (k.getTextCharacter());
+    if (help.isVisible())
+    {
+        if (ch == 'h' || ch == '?') { help.setVisible (false); return true; }
+        return false;
+    }
+    if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { setFullView (! fullView); return true; }
+    if ((mods.isCommandDown() || mods.isCtrlDown()) && CharacterFunctions::toUpperCase ((juce_wchar) k.getKeyCode()) == 'A') { model.selectAll(); return true; }
+    if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
+
+    const float step = (mods.isShiftDown() ? 5.0f : 1.0f);
+    const float fw = (float) std::max (1, field.getWidth()), fh = (float) std::max (1, field.getHeight());
+    if (k.isKeyCode (KeyPress::leftKey))  { model.nudgeSelected (-step / fw, 0); return true; }
+    if (k.isKeyCode (KeyPress::rightKey)) { model.nudgeSelected (step / fw, 0); return true; }
+    if (k.isKeyCode (KeyPress::upKey))    { model.nudgeSelected (0, step / fh); return true; }
+    if (k.isKeyCode (KeyPress::downKey))  { model.nudgeSelected (0, -step / fh); return true; }
+    if (k.getKeyCode() == KeyPress::spaceKey)
+    {
+        if (! spaceDown)   // auto-repeat does not toggle again
+        {
+            spaceDown = true;
+            if (proc.engine.status.synced.load() != 0) model.notifyToast ("Play follows the host's transport (Sync to host).");
+            else model.togglePlay();
+            topBar.tick();
+        }
+        return true;
+    }
+    if (ch >= '1' && ch <= '8') { model.selectOnly ((int) (ch - '1')); return true; }
+    switch (ch)
+    {
+        case 'h': case '?': help.setVisible (true); help.toFront (false); return true;
+        case 'g': toggleGuides(); return true;
+        case 'v':
+            if (! vDown) { vDown = true; setFullView (! fullView); }   // held: the auto-repeat does not toggle again
+            return true;
+        case 's': toggleSequence(); return true;
+        case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
+        case 'r': model.toggleSampling(); return true;
+        default: break;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- files
+bool ShellEditor::isInterestedInFileDrag (const StringArray& files)
+{
+    for (auto& f : files)
+        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
+    return false;
+}
+
+std::set<int> ShellEditor::dropTargetsAt (const StringArray& files, int x, int y)
+{
+    bool audio = false;
+    for (auto& f : files)
+        audio = audio || (! File (f).isDirectory() && ! File (f).hasFileExtension ("json") && ! Model::isImageFile (File (f)) && isInterestedInFileDrag ({ f }));
+    if (! audio || ! field.isVisible()) return {};
+    const auto p = field.getLocalPoint (this, Point<int> (x, y)).toFloat();
+    if (! field.getLocalBounds().toFloat().contains (p) || field.slotAt (p) >= 0) return {};
+    const int i = field.shapeAt (p);
+    return i >= 0 ? proc.model.targetsFor (i) : std::set<int> {};
+}
+
+void ShellEditor::fileDragMove (const StringArray& files, int x, int y)
+{
+    const auto targets = dropTargetsAt (files, x, y);
+    String label;
+    if (targets.size() == 1)
+        label = "Drop here: shape " + String (*targets.begin() + 1) + " (" + SHAPE_COLOUR_NAMES[*targets.begin()] + ") gets this sound";
+    else if (targets.size() > 1)
+        label = "Drop here: the " + String ((int) targets.size()) + " selected shapes get this sound";
+    field.showDropTargets (targets, label);
+    // over a shape the field stays visible (rings and a label); elsewhere the full-window overlay
+    const bool overlay = targets.empty();
+    if (overlay != dragging) { dragging = overlay; repaint(); }
+}
+
+void ShellEditor::filesDropped (const StringArray& paths, int x, int y)
+{
+    const auto targets = dropTargetsAt (paths, x, y);
+    dragging = false;
+    field.showDropTargets ({}, {});
+    repaint();
+    Array<File> files;
+    for (auto& p : paths)
+    {
+        File f (p);
+        if (! f.isDirectory()) { files.add (f); continue; }
+        for (auto& c : f.findChildFiles (File::findFiles, false))
+            if (! Model::isImageFile (c)) files.add (c);   // a sample folder's cover is not a background (guide §3)
+    }
+    openFiles (files, targets);
+}
+
+void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTargets)
+{
+    auto& model = proc.model;
+    Array<File> audio, sessions;
+    for (auto& f : files)
+    {
+        if (Model::isImageFile (f)) { model.loadBackgroundImage (f); continue; }   // the field's background image (guide §3)
+        if (f.hasFileExtension ("json")) sessions.add (f);
+        else audio.add (f);
+    }
+    if (! sessions.isEmpty())
+    {
+        int index = -1;
+        const String imported = model.store.importFiles (sessions, index);
+        bool isError = model.store.messageIsError;
+        String msg = imported;
+        if (index >= 0)
+        {
+            msg = model.selectSession (index);
+            isError = isError || model.store.messageIsError;
+            if (imported.contains ("Not Shell sessions")) msg << " " << imported.fromFirstOccurrenceOf ("Not Shell sessions", true, false);
+        }
+        model.notifySessions();
+        model.notifyToast (msg, isError);
+    }
+    if (! audio.isEmpty())
+    {
+        // one sound per drop: dropped on a shape, it (or its selection); elsewhere the selected shapes (all of them
+        // when none is selected, guide §3). The targets go with the asynchronous load, so a selection change meanwhile does not move it.
+        model.importInto (soundTargets.empty() ? model.cardTargets() : soundTargets, audio.getFirst());   // none selected: all
+        if (audio.size() > 1) model.notifyToast ("Only the first file was imported (" + audio.getFirst().getFileName() + ").");
+    }
+}
+
+void ShellEditor::chooseSound (std::set<int> targets)
+{
+    chooser = std::make_unique<FileChooser> ("Import a sound", File::getSpecialLocation (File::userMusicDirectory),
+                                             // both cases: zenity / kdialog (Linux) match the patterns case-sensitively
+                                             "*.wav;*.mp3;*.ogg;*.flac;*.aiff;*.aif;*.m4a;*.aac;"
+                                             "*.WAV;*.MP3;*.OGG;*.FLAC;*.AIFF;*.AIF;*.M4A;*.AAC");
+    SafePointer<ShellEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe, targets] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.importInto (targets, fc.getResult());
+                          });
+}
+
+void ShellEditor::chooseImage()
+{
+    chooser = std::make_unique<FileChooser> ("Background image (a score, a map, a photo...)", File::getSpecialLocation (File::userPicturesDirectory),
+                                             ixi::BackImage::kPatterns);
+    SafePointer<ShellEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                          [safe] (const FileChooser& fc)
+                          {
+                              if (safe != nullptr && fc.getResult() != File()) safe->proc.model.loadBackgroundImage (fc.getResult());
+                          });
+}
+
+void ShellEditor::saveSession()
+{
+    // as SessionStore::saveWithDialog, but the buffers are written as WAV next to the session (Model::saveSessionTo)
+    auto& model = proc.model;
+    chooser = std::make_unique<FileChooser> ("Save Shell session", lastSessionDir.getChildFile (model.store.suggestedFileName ("session")),
+                                             "*.json;*.JSON");
+    SafePointer<ShellEditor> safe (this);
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [safe] (const FileChooser& fc)
+                          {
+                              if (safe == nullptr || fc.getResult() == File()) return;
+                              safe->lastSessionDir = fc.getResult().getParentDirectory();
+                              const auto msg = safe->proc.model.saveSessionTo (fc.getResult());
+                              safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
+                          });
+}
+
+void ShellEditor::importSession()
+{
+    SafePointer<ShellEditor> safe (this);
+    proc.model.store.importWithDialog (chooser, lastSessionDir, [safe] (int index, const String& msg)
+    {
+        if (safe == nullptr) return;
+        auto& m = safe->proc.model;
+        String text = msg;
+        bool isError = m.store.messageIsError;   // of the import; selecting sets it again
+        if (index >= 0)
+        {
+            text = m.selectSession (index) + " " + msg;
+            isError = isError || m.store.messageIsError;
+        }
+        m.notifySessions();
+        m.notifyToast (text, isError);
+    });
+}

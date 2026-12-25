@@ -1,0 +1,942 @@
+// Shell — right panel. SPDX-License-Identifier: GPL-3.0-or-later
+#include "InspectorComponent.h"
+
+namespace shell
+{
+using namespace juce;
+using namespace ixi::ui;
+
+// ---------------------------------------------------------------- RecMeter (from Lauki)
+static constexpr float RM_MIN = -60, RM_MAX = 6, RM_FLOOR = -90, RM_FALL = 22;
+
+float RecMeter::xOf (float db) const
+{
+    return 1.0f + (jlimit (RM_MIN, RM_MAX, db) - RM_MIN) / (RM_MAX - RM_MIN) * ((float) getWidth() - 2.0f);
+}
+
+void RecMeter::update (float pl, float pr, bool st, float thr, double dt)
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    const float lv[2] = { pl > 0 ? 20.0f * std::log10 (pl) : RM_FLOOR, pr > 0 ? 20.0f * std::log10 (pr) : RM_FLOOR };
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& c = chans[i];
+        const float v = std::max (RM_FLOOR, lv[i]);
+        c.disp = v > c.disp ? v : std::max (RM_FLOOR, c.disp - RM_FALL * (float) dt);
+        if (v >= c.hold) { c.hold = v; c.holdUntil = now + 1500; }
+        else if (now > c.holdUntil) c.hold = std::max (c.disp, c.hold - RM_FALL * (float) dt);
+    }
+    stereo = st; threshold = thr;
+    String key;
+    key << (int) st << roundToInt (xOf (thr)) << "|";
+    for (auto& c : chans) key << roundToInt (xOf (c.disp)) << ":" << roundToInt (xOf (c.hold)) << "|";
+    if (key != lastKey) { lastKey = key; repaint(); }
+}
+
+void RecMeter::paint (Graphics& g)
+{
+    const float w = (float) getWidth(), h = (float) getHeight();
+    g.setColour (Colour (0xff171b22));
+    g.fillRoundedRectangle (0, 0, w, h, 2.0f);
+    ColourGradient grad (Colour (0xff15803d), xOf (RM_MIN), 0, Colour (0xffb91c1c), xOf (RM_MAX), 0, false);
+    const std::pair<float, uint32> stops[] = { { -18.f, 0xff22c55e }, { -9.f, 0xffa3e635 }, { -6.f, 0xfffacc15 }, { -3.f, 0xfffb923c }, { 0.f, 0xffef4444 } };
+    for (auto& [db, col] : stops) grad.addColour ((xOf (db) - xOf (RM_MIN)) / (xOf (RM_MAX) - xOf (RM_MIN)), Colour (col));
+    const int rows = stereo ? 2 : 1;
+    const float gap = 2, bh = (h - 2 - gap * (float) (rows - 1)) / (float) rows;
+    for (int i = 0; i < rows; ++i)
+    {
+        const auto& c = chans[i];
+        const float y = 1 + (float) i * (bh + gap);
+        if (c.disp > RM_MIN) { g.setGradientFill (grad); g.fillRect (1.0f, y, xOf (c.disp) - 1.0f, bh); }
+        if (c.hold > RM_MIN)
+        {
+            g.setColour (c.hold > 0 ? Colour (0xffef4444) : Colours::white.withAlpha (0.8f));
+            g.fillRect (xOf (c.hold) - 1.0f, y, 2.0f, bh);
+        }
+    }
+    g.setColour (Colours::white.withAlpha (0.25f));
+    g.fillRect (xOf (0), 1.0f, 1.0f, h - 2);
+    if (threshold > kRecThresholdOff + 0.5f)
+    {
+        g.setColour (Colour (0xfffbbf24));
+        g.fillRect (xOf (threshold) - 1.0f, 0.0f, 2.0f, h);
+    }
+}
+
+// ---------------------------------------------------------------- ShapeButton
+void ShapeButton::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    const bool isShown = model.shown == index && ! model.selected.empty();   // none selected: the card is ALL SHAPES
+    g.setColour (isShown ? Colours::white : slate50);
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (isShown ? slate700 : slate200);
+    g.drawRoundedRectangle (r, 3.0f, isShown ? 1.5f : 1.0f);
+    const float s = std::min (r.getWidth(), r.getHeight()) - 10.0f;
+    const float alpha = model.shapes[(size_t) index].mute ? 0.25f : 1.0f;
+    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index), SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
+               model.shapes[(size_t) index].fill.withMultipliedAlpha (alpha));
+    if (model.selected.count (index) > 0)
+    {
+        g.setColour (Colour (0xff2563eb));
+        g.fillRect (r.getX() + 4, r.getBottom() - 3, r.getWidth() - 8, 2.0f);
+    }
+    if (model.recSlot() == index)
+    {
+        g.setColour (Colour (0xff00c000));
+        g.drawRoundedRectangle (r.reduced (1.5f), 3.0f, 1.5f);
+    }
+}
+
+// ---------------------------------------------------------------- FillSwatch
+void FillSwatch::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    Path clip;
+    clip.addRoundedRectangle (r, 3.0f);
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (clip);
+        g.fillAll (Colours::white);
+        if (colour.getAlpha() > 0 && colour.getAlpha() < 255)
+        {
+            // a checkerboard shows the alpha
+            g.setColour (slate200);
+            const float c = 5.0f;
+            for (float y = r.getY(); y < r.getBottom(); y += c)
+                for (float x = r.getX() + (((int) ((y - r.getY()) / c)) % 2 == 0 ? 0.0f : c); x < r.getRight(); x += 2 * c)
+                    g.fillRect (x, y, c, c);
+        }
+        g.setColour (colour);
+        g.fillRect (r);
+        if (colour.getAlpha() == 0)
+        {
+            g.setColour (Colour (0xffdc2626));
+            g.drawLine (r.getX() + 2, r.getBottom() - 2, r.getRight() - 2, r.getY() + 2, 1.2f);
+        }
+    }
+    g.setColour (isMouseOver() ? slate700 : line);
+    g.drawRoundedRectangle (r, 3.0f, 1.0f);
+}
+
+/** The fill picker in its CallOutBox: a colour with alpha, and No fill. Edits the shapes it was opened for. */
+class FillPicker : public Component, private ChangeListener
+{
+public:
+    FillPicker (Model& m, std::set<int> t) : model (m), targets (std::move (t))
+    {
+        const auto c = model.shapes[(size_t) model.shown].fill;
+        // with no fill, start from the shape's colour half transparent: the first click already shows something
+        selector.setCurrentColour (c.getAlpha() > 0 ? c : SHAPE_COLOURS[model.shown].withAlpha (0.5f), dontSendNotification);
+        selector.addChangeListener (this);
+        addAndMakeVisible (selector);
+        none.setTooltip ("Back to no fill: the shape's sound without tone or drive (also: right-click the swatch)");
+        none.onClick = [this] { for (int k : targets) model.setFill (k, Colour (0x00000000)); };
+        addAndMakeVisible (none);
+        setSize (240, 300);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        none.setBounds (r.removeFromBottom (26).reduced (2, 2));
+        selector.setBounds (r);
+    }
+private:
+    void changeListenerCallback (ChangeBroadcaster*) override
+    {
+        for (int k : targets) model.setFill (k, selector.getCurrentColour());
+    }
+    Model& model;
+    std::set<int> targets;
+    ColourSelector selector { ColourSelector::showAlphaChannel | ColourSelector::showColourspace | ColourSelector::showSliders };
+    StyledButton none { "No fill", StyledButton::normal(), 11.0f };
+};
+
+void InspectorContent::openFillPicker()
+{
+    CallOutBox::launchAsynchronously (std::make_unique<FillPicker> (model, model.cardTargets()), fillSwatch.getScreenBounds(), nullptr);
+}
+
+// ---------------------------------------------------------------- InspectorContent
+InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) : quad (m), model (m), apvts (a)
+{
+    auto add = [this] (std::initializer_list<Component*> cs) { for (auto* c : cs) addAndMakeVisible (c); };
+    auto initRow = [&] (ToggleRow& r, const String& name, const String& tip)
+    {
+        r.name.setText (name);
+        r.name.setTooltip (tip);
+        add ({ &r.name, &r.seg });
+    };
+
+    // ---------------- SHAPE
+    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
+    effectLbl.setText ("Effect");
+    for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
+    effectBox.setTooltip ("What the shape's square drives. Each mode gives the eight values another meaning: hover the square "
+                          "to see them. Empty when the shapes have different effects." + String (" Acts on the selected shapes, or on all of them when none is selected."));
+    effectBox.setTextWhenNothingSelected ("(mixed)");
+    effectBox.onChange = [this]
+    {
+        const int e = effectBox.getSelectedItemIndex();
+        if (updating || e < 0) return;
+        for (int k : model.cardTargets()) model.setEffect (k, e);
+    };
+    fillLbl.setText ("Fill");
+    fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
+                           "(high-pass), saturated = drive; the hue is the stereo phase of the effect's movement (red: both sides together, cyan: opposite); "
+                           "the more saturated and opaque, the stronger. Click to change it, right-click: no fill. Acts on the selected shapes, or on all of them when none is selected.");
+    fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
+    fillSwatch.onClick = [this] { openFillPicker(); };
+    fillSwatch.onClear = [this] { for (int k : model.cardTargets()) model.setFill (k, Colour (0x00000000)); };
+    rotLbl.setText ("Rotation");
+    rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
+    rotSlider.setDoubleClickReturnValue (true, 0.0);
+    rotSlider.setTooltip ("This shape's rotation: the speed of its effect's movement (LFOs, grains), x0.25 at -180 to x4 at +180. "
+                          "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
+    rotSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        for (int k : model.cardTargets()) model.setRotation (k, (float) rotSlider.getValue());
+    };
+    volLbl.setText ("Volume");
+    volSlider.setRange (0.0, 1.0, 0.0);
+    volSlider.setTooltip ("The shape's volume, also its size on the field (mouse wheel over a shape). Acts on the selected shapes, or on all of them when none is selected. "
+                          "With several, it shows the loudest and moves them all keeping their differences in dB. "
+                          "Double-click: back to the default (all of them)");
+    volSlider.onValueChange = [this] { if (! updating) setVolumes ((float) volSlider.getValue()); };
+    volSlider.onDoubleClick = [this] { volBase.clear(); for (int k : model.cardTargets()) model.setVolume (k, DEFAULT_VOLUME); };
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        auto b = std::make_unique<ShapeButton> (model, i);
+        b->onMenu = [this] (int k) { if (onShapeMenu) onShapeMenu (k); };
+        addAndMakeVisible (*b);
+        shapeButtons.push_back (std::move (b));
+    }
+    // the card acts on the selected shapes, or on all eight when none is selected (guide §3); a toggle is lit only
+    // when every one of them is on, and a click sets them all (on, when they are mixed)
+    muteBtn.setTooltip ("Mute the shape (also in its right-click menu); lit when every one is muted. Acts on the selected shapes, or on all of them when none is selected.");
+    muteBtn.onClick = [this] { toggleOnCard (0); };
+    reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
+    reverseBtn.onClick = [this] { toggleOnCard (1); };
+    lockBtn.setTooltip ("Lock the sound: sampling skips the buffer (without taking time); lit when every one is locked. Acts on the selected shapes, or on all of them when none is selected.");
+    lockBtn.onClick = [this] { toggleOnCard (2); };
+    importBtn.setTooltip ("Import an audio file into the shape's buffer. Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
+    importBtn.onClick = [this] { if (onImport) onImport (model.cardTargets()); };
+    resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). Acts on the selected shapes, or on all of them when none is selected.");
+    resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
+    randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
+    randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
+    clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
+    clearMoveBtn.onClick = [this]
+    {
+        int n = 0;
+        for (int k : model.cardTargets())
+        {
+            const auto& t = model.shapes[(size_t) k];
+            if (! t.moving() && ! t.vertexMoving()) continue;
+            model.stopMovement (k);
+            model.stopVertexPaths (k);
+            ++n;
+        }
+        if (n > 0) model.notifyToast ("Movement cleared: " + String (n) + (n == 1 ? " shape stays where it is." : " shapes stay where they are."));
+    };
+    region.editor.onChange = [this] (float s, float e) { if (! updating) for (int k : model.cardTargets()) model.setRegion (k, s, e); };
+
+    // ---------------- SAMPLING
+    add ({ &samplingHead, &recBadge, &recMeter });
+    recMeter.setTooltip ("Level of the chosen source (the amber mark is the Start at level)");
+    recSourceLbl.setText ("Source");
+    for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
+    recSourceBox.setTooltip ("What to sample: an input of the sound card (in a plugin, of the host), Shell's output or both");
+    recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
+    recGainLbl.setText ("Gain");
+    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.0);   // pixel by pixel (guide §3); shown to 0.1 dB
+    recGain.setTooltip ("The level of what is sampled, before the meter and Start at, one value per source. For Shell's output "
+                        "it makes up what a shape loses (+11.8 dB: a shape at the default volume plays a recording at its own "
+                        "level). Double-click: the default");
+    recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
+    recStartLbl.setText ("Start at");
+    recThreshold.setRange (kRecThresholdOff, 0.0, 0.0);   // pixel by pixel; shown to 1 dB
+    recThreshold.setTooltip ("Wait until the sound reaches this level, then start at once (all the way left = off: start on the next beat)");
+    recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
+    recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): slot 1 records into buffer 1 "
+                                         "as many beats as it is long, then slot 2 into buffer 2... round the eight, until you stop it. "
+                                         "Slot lengths and BPM: the bar at the top of the field"));
+    recBtn.onClick = [this] { model.toggleSampling(); };
+    clearBtn.setTooltip ("Empty the eight buffers (click twice)");
+    clearBtn.onConfirm = [this] { model.clearAllBuffers(); };
+    seqBtn.setTooltip ("Hide or show the sequence bar at the top of the field (S); sampling goes on while it is hidden");
+    seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &seqBtn });
+
+    // ---------------- SESSIONS and SETTINGS (ixi template; both fold, guide §3)
+    add ({ &sessionsHead, &sessionsBadge, &settingsHead, &settingsBadge, &sessionRow, &resetDefaultsBtn });
+    sessionsBadge.setInterceptsMouseClicks (false, false);   // a click anywhere on the title line folds the card
+    settingsBadge.setInterceptsMouseClicks (false, false);
+    sessionRow.setNewSessionTooltip ("Start from scratch: empty buffers, shapes at random places, the default settings");
+    resetDefaultsBtn.setTooltip ("Back to the default settings (keeps the buffers and the session list). Click twice");
+    resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
+    imgLbl.setText ("Image");
+    imgLbl.setTooltip ("A picture behind the field: a score, a graphic score, a map or a photo to play over. Only seen: it does not change the sound");
+    imgBtn.onClick = [this] { if (onLoadImage) onLoadImage(); };
+    imgClearBtn.setTooltip ("Remove the background image");
+    imgClearBtn.onClick = [this] { model.clearBackgroundImage(); };
+    imgAmountLbl.setText ("Amount");
+    imgAmount.setRange (0.0, 100.0, 0.0);   // pixel by pixel; shown to 1 %
+    imgAmount.setDoubleClickReturnValue (true, Model::kDefaultImageAmount * 100.0);
+    imgAmount.setTooltip ("How much of the image shows over the background colour, so that the shapes and the guides read well. Double-click: 35 %");
+    imgAmount.onValueChange = [this] { if (! updating) model.setBackgroundImageAmount ((float) imgAmount.getValue() / 100.0f); };
+    imgFitLbl.setText ("Fit");
+    imgFitLbl.setTooltip ("Stretch: the whole image fills the field, each shape stays on the same point of it. "
+                       "Crop: it keeps its proportions and fills the field (the shapes move over it when the window changes shape)");
+    imgFit.onChange = [this] (bool crop) { if (! updating) model.setBackgroundImageCrop (crop); };
+    add ({ &imgLbl, &imgBtn, &imgClearBtn, &imgAmountLbl, &imgAmount, &imgAmountVal, &imgFitLbl, &imgFit });
+    sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
+    sessionRow.onRemove = [this] (int i) { const auto msg = model.store.remove (i); model.notifyToast (msg, model.store.messageIsError); rebuildSessions(); };
+    sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
+    sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
+    sessionRow.onNew = [this] { model.newSession(); };
+
+    pitchLbl.setText ("Pitch Range");
+    pitchLbl.setTooltip ("Pitch at the left and right edges of the field, in semitones (0 = the buffer as it is)");
+    pitchScale.setFont (mono (9.0f));
+    pitchScale.setColour (muted);
+    pitchRange.setRange (-36, 36, 1);
+    pitchRange.setTooltip ("Bottom = minimum, Top = maximum. Double-click: reset to +/-12 st");
+    pitchRange.onValueChange = [this]
+    {
+        if (updating) return;
+        int lo = (int) pitchRange.getMinValue(), hi = (int) pitchRange.getMaxValue();
+        if (hi <= lo) { if (pitchRange.getThumbBeingDragged() == 1) lo = hi - 1; else hi = lo + 1; }
+        setParam ("pitchMin", (float) lo);
+        setParam ("pitchMax", (float) hi);
+        syncParams();
+    };
+    pitchRange.addMouseListener (this, false);
+    add ({ &pitchLbl, &pitchVal, &pitchRange, &pitchScale });
+    gridLbl.setText ("Grid");
+    for (int i = 0; i < kNumPitchGrids; ++i) gridBox.addItem (kPitchGridNames[i], i + 1);
+    gridBox.setTooltip ("What a dragged shape sticks to (pitch only). Scale and Harmonic also keep every shape's pitch on the grid");
+    gridBox.onChange = [this]
+    {
+        const int g = gridBox.getSelectedItemIndex();
+        if (updating || g < 0) return;
+        setParam ("pitchGrid", (float) g);
+        static const char* msg[] = { "Pitch grid off: shapes move freely.",
+                                     "Shapes snap to the cent marks.",
+                                     "Every shape plays in the scale (root = each buffer's own pitch).",
+                                     "Every shape plays on the harmonic series of the lowest pitch of the range." };
+        model.notifyToast (msg[g]);
+        syncParams();
+    };
+    for (int i = 0; i < kNumScales; ++i) scaleBox.addItem (kScales[i].name, i + 1);
+    scaleBox.setTooltip ("Scale of the Scale grid. Its root is each buffer's own pitch (0 st)");
+    scaleBox.onChange = [this]
+    {
+        const int sc = scaleBox.getSelectedItemIndex();
+        if (updating || sc < 0) return;
+        setParam ("scale", (float) sc);
+        syncParams();
+    };
+    add ({ &gridLbl, &gridBox, &scaleBox });
+
+    bgLbl.setText ("Background");
+    bgBtn.onClick = [this]
+    {
+        auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
+        cs->setCurrentColour (model.background, dontSendNotification);
+        cs->setSize (240, 260);
+        struct L : ChangeListener
+        {
+            Model& m;
+            explicit L (Model& x) : m (x) {}
+            void changeListenerCallback (ChangeBroadcaster* b) override
+            {
+                m.background = static_cast<ColourSelector*> (b)->getCurrentColour().withAlpha (1.0f);
+                m.notifySettings();
+            }
+        };
+        static std::unique_ptr<L> listener;
+        listener = std::make_unique<L> (model);
+        cs->addChangeListener (listener.get());
+        CallOutBox::launchAsynchronously (std::move (cs), bgBtn.getScreenBounds(), nullptr);
+    };
+    guidesBtn.setTooltip ("Show or hide the pitch lines and their labels (G)");
+    guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
+    add ({ &bgLbl, &bgBtn, &guidesBtn });
+    initRow (effectsRow, "Effects", "On: each shape's square, fill and rotation drive its effect. Off: every buffer plays dry");
+    effectsRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("effectsOn", on ? 1.0f : 0.0f); syncParams(); };
+    initRow (pitchRow, "Pitch", "On: left / right on the field = pitch. Off: every buffer plays as it is");
+    pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
+    initRow (syncRow, "Sync to host", "In a plugin: the host's tempo and transport drive the sequence and Play (when the host gives them)");
+    syncRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("syncToHost", on ? 1.0f : 0.0f); syncParams(); };
+
+    model.addListener (this);
+    rebuildSessions();
+    syncSampling();
+    setSize (300, 900);
+    syncFromModel();
+    syncParams();
+}
+
+InspectorContent::~InspectorContent() { model.removeListener (this); }
+
+void InspectorContent::rebuildSessions()
+{
+    {
+        const ScopedLock sl (model.store.lock);
+        sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
+    }
+    syncFoldBadges();
+}
+
+void InspectorContent::syncFoldBadges()
+{
+    String name;
+    {
+        const ScopedLock sl (model.store.lock);
+        const auto names = model.store.displayNames();
+        const int sel = model.store.selectedIndex();
+        name = names.isEmpty() ? String ("No sessions") : sel < 0 ? String ("None selected") : names[sel];
+    }
+    if (name.length() > 22) name = name.substring (0, 21) + String::fromUTF8 ("\xe2\x80\xa6");
+    sessionsBadge.set (name, Badge::Tone::neutral, false);
+    const int g = (int) std::lround (model.param ("pitchGrid"));
+    const String grid = g == (int) PitchGrid::Scale ? String (kScales[clampScale ((int) std::lround (model.param ("scale")))].name)
+                      : g > 0 && g < kNumPitchGrids ? String (kPitchGridNames[g]) : String();
+    settingsBadge.set (grid, Badge::Tone::neutral, false);
+    // the fold state may come from the plugin state: lay out again when it differs from the layout
+    if (laidOutOpen[0] != model.sessionsOpen || laidOutOpen[1] != model.settingsOpen) setCardOpen (-1, true);
+    else if (getWidth() > 0) resized();   // the badges' widths
+}
+
+void InspectorContent::setCardOpen (int card, bool open)
+{
+    if (card == 0) model.sessionsOpen = open;
+    if (card == 1) model.settingsOpen = open;
+    resized();
+    if (auto* ic = findParentComponentOfClass<InspectorComponent>()) ic->resized();
+}
+
+void InspectorContent::mouseUp (const MouseEvent& e)
+{
+    if (e.eventComponent != this || ! e.mouseWasClicked()) return;
+    if (sessionsFold.contains (e.getPosition())) setCardOpen (0, ! model.sessionsOpen);
+    else if (settingsFold.contains (e.getPosition())) setCardOpen (1, ! model.settingsOpen);
+}
+
+void InspectorContent::placeShapeHead()
+{
+    const int n = (int) chipColours.size();
+    const int w = n == 0 ? 0 : n == 1 ? 14 : n * 9 + (n - 1) * 2;
+    shapeHead.setBounds (shapeHeadRow.getX() + (w > 0 ? w + 6 : 0), shapeHeadRow.getY(), shapeHead.getIdealWidth(), 14);
+}
+
+void InspectorContent::syncFromModel (bool repaintShapes)
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    const int i = model.shown;
+    const auto& s = model.shapes[(size_t) i];
+    // what the card acts on (guide §3): one shape, N shapes, or ALL SHAPES (none selected, or all eight) in amber
+    const auto targets = model.cardTargets();
+    const bool one = targets.size() == 1, none = model.selected.empty();
+    {
+        // the colours before the title: one to three selected shapes; more, or all of them: none (guide §3)
+        std::vector<Colour> chips;
+        if (! none && targets.size() <= 3)
+            for (int k : targets) chips.push_back (SHAPE_COLOURS[k]);
+        if (chips != chipColours) { chipColours = chips; placeShapeHead(); repaint (shapeHeadRow.expanded (2)); }
+    }
+    if (model.cardActsOnAll())
+    {
+        shapeBadge.set ("ALL SHAPES", Badge::Tone::all);
+        shapeBadge.setTooltip (none ? "No shape selected: this card acts on all eight (select one to edit its square and region)"
+                                    : "All eight shapes are selected: this card acts on all of them");
+    }
+    else if (one)
+    {
+        shapeBadge.set ("SHAPE " + String (i + 1) + " " + String (SHAPE_COLOUR_NAMES[i]).toUpperCase(), Badge::Tone::info);
+        shapeBadge.setTooltip ("This card acts on shape " + String (i + 1));
+    }
+    else
+    {
+        shapeBadge.set (String ((int) targets.size()) + " SHAPES", Badge::Tone::info);
+        shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the square and the region show shape "
+                               + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + ")");
+    }
+    bool allMute = true, allReverse = true, allLock = true, sameEffect = true, anyMoves = false;
+    float loudest = 0;
+    for (int k : targets)
+    {
+        const auto& t = model.shapes[(size_t) k];
+        allMute = allMute && t.mute;
+        allReverse = allReverse && t.reverse;
+        allLock = allLock && t.lock;
+        sameEffect = sameEffect && t.effect == s.effect;
+        anyMoves = anyMoves || t.moving() || t.vertexMoving();
+        loudest = std::max (loudest, t.volume);
+    }
+    togglesLit = { allMute, allReverse, allLock };
+    clearMoveBtn.setEnabled (anyMoves);
+    muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
+    reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
+    lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
+    // what needs one shape (its square, its region and buffer) is disabled when none is selected
+    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &region, (Component*) &bufferInfo })
+    {
+        c->setEnabled (! none);
+        c->setAlpha (none ? 0.35f : 1.0f);
+    }
+    volSlider.setValue (loudest, dontSendNotification);
+    rotSlider.setValue (s.rotation, dontSendNotification);
+    rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
+    rotVal.setTooltip ("Effect speed x" + String (ShellEngine::speedFor (s.rotation), 2));
+    if (sameEffect) effectBox.setSelectedItemIndex (jlimit (0, kNumEffects - 1, s.effect), dontSendNotification);
+    else effectBox.setSelectedId (0, dontSendNotification);   // mixed: no effect shown, so any choice applies
+    fillSwatch.setColour (s.fill);
+    values.setTooltip ("Each vertex's distance in from its own corner. " + QuadEditor::mappingText (s.effect));
+    values2.setTooltip (values.getTooltip());
+    {
+        const float gain = ShellEngine::gainFor (loudest);
+        volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
+    }
+    if (repaintShapes)
+    {
+        for (auto& b : shapeButtons) b->repaint();
+        quad.repaint();
+    }
+
+    const double secs = model.bufferSeconds (i);
+    if (shownRegionShape != i) { shownRegionShape = i; region.editor.setPeaks (-1, {}); }
+    region.setValues (s.regionStart, s.regionEnd, secs);
+    const auto& in = model.info[(size_t) i];
+    // the shape's buffer (the badge names the shape): length and name, next to Import
+    bufferInfo.setText (secs > 0 ? formatSeconds (secs) + (in.name.isNotEmpty() ? String::fromUTF8 (" \xc2\xb7 ") + in.name : String())
+                                 : String ("buffer empty"));
+    bufferInfo.setTooltip ("Buffer " + String (i + 1) + ": "
+                           + (in.file != File() ? in.file.getFullPathName() : String ("in memory (written next to the session when you save it)")));
+
+    bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
+    bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
+    {
+        const auto& im = model.bgImage;
+        String name = im.has() ? im.name : String ("Load Image");   // also when not found: its name and x (guide §3)
+        if (name.length() > 26) name = name.substring (0, 25) + String::fromUTF8 ("\xe2\x80\xa6");
+        imgBtn.setButtonText (name);
+        imgAmount.setValue (im.amount * 100.0f, dontSendNotification);
+        imgAmountVal.setText (String (roundToInt (im.amount * 100.0f)) + " %");
+        imgFit.setState (im.crop);
+        imgBtn.setTooltip (im.has() && ! im.valid() && ! model.isLoadingImage()
+                               ? "Not found: \"" + im.name + "\". Click to choose another (the session keeps the link)"
+                               : String ("Choose a PNG or JPG for the field's background (also: drop one on the window). Sessions link it, like the sounds"));
+        if (im.has() != laidOutImage && getWidth() > 0)
+        {
+            resized();   // the Amount and Fit rows come or go
+            if (auto* ic = findParentComponentOfClass<InspectorComponent>()) ic->resized();
+        }
+    }
+    guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
+    guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
+    seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
+    seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
+}
+
+void InspectorContent::toggleOnCard (int which)
+{
+    const auto targets = model.cardTargets();
+    auto isOn = [this, which] (int k)
+    {
+        const auto& s = model.shapes[(size_t) k];
+        return which == 0 ? s.mute : which == 1 ? s.reverse : s.lock;
+    };
+    bool all = true;
+    for (int k : targets) all = all && isOn (k);
+    for (int k : targets)
+    {
+        if (which == 0) model.setMute (k, ! all);
+        else if (which == 1) model.setReverse (k, ! all);
+        else model.setLock (k, ! all);
+    }
+}
+
+void InspectorContent::setVolumes (float loudest)
+{
+    const auto targets = model.cardTargets();
+    if (targets.size() == 1) { volBase.clear(); model.setVolume (*targets.begin(), loudest); return; }
+    // start again from the volumes as they are when the shapes changed or something else moved a volume
+    bool fresh = volBase.size() != targets.size();
+    for (int k : targets)
+        fresh = fresh || volBase.count (k) == 0 || volSet.count (k) == 0 || std::abs (volSet[k] - model.volumeOf (k)) > 1.0e-5f;
+    if (fresh)
+    {
+        volBase.clear();
+        for (int k : targets) volBase[k] = model.volumeOf (k);
+    }
+    float top = 0;
+    for (auto& [k, v] : volBase) top = std::max (top, v);
+    volSet.clear();
+    for (auto& [k, v] : volBase)
+    {
+        // the same ratio of volumes = the same difference in dB (gain = volume³); all silent: all to the slider
+        model.setVolume (k, top > 1.0e-6f ? v * loudest / top : loudest);
+        volSet[k] = model.volumeOf (k);
+    }
+}
+
+void InspectorContent::syncParams()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    const int lo = (int) std::lround (model.param ("pitchMin")), hi = (int) std::lround (model.param ("pitchMax"));
+    pitchRange.setMinAndMaxValues (lo, std::max (hi, lo + 1), dontSendNotification);
+    pitchVal.setText ((lo > 0 ? "+" : "") + String (lo) + " to " + (hi > 0 ? "+" : "") + String (hi) + " st");
+    const int g = (int) std::lround (model.param ("pitchGrid"));
+    gridBox.setSelectedItemIndex (g, dontSendNotification);
+    scaleBox.setSelectedItemIndex ((int) std::lround (model.param ("scale")), dontSendNotification);
+    scaleBox.setEnabled (g == (int) PitchGrid::Scale);
+    effectsRow.seg.setState (model.flag ("effectsOn"));
+    pitchRow.seg.setState (model.flag ("pitchOn"));
+    syncRow.seg.setState (model.flag ("syncToHost"));
+    syncFoldBadges();
+}
+
+void InspectorContent::mouseDoubleClick (const MouseEvent& e)
+{
+    if (e.eventComponent == &pitchRange)
+    {
+        setParam ("pitchMin", -12.0f);
+        setParam ("pitchMax", 12.0f);
+        syncParams();
+    }
+}
+
+void InspectorContent::syncSampling()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    recSourceBox.setSelectedItemIndex ((int) model.recSource(), dontSendNotification);
+    const float thr = model.recThresholdDb();
+    recThreshold.setValue (thr, dontSendNotification);
+    recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");
+    const float gain = model.recGainDb();
+    recGain.setValue (gain, dontSendNotification);
+    recGain.setDoubleClickReturnValue (true, kRecGainDefaultDb[jlimit (0, kNumRecSources - 1, (int) model.recSource())]);
+    recGainVal.setText ((gain > 0.05f ? "+" : "") + String (gain, 1) + " dB");
+    lastRecTick = 0;
+    tick();
+}
+
+void InspectorContent::tick()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    float l = 0, r = 0;
+    model.takeInputPeaks (l, r);
+    const auto src = model.recSource();
+    const bool stereo = src == RecSource::Output || src == RecSource::InputPlusOutput || (src == RecSource::Input12 && model.numInputs.load() != 1);
+    recMeter.update (l, r, stereo, model.recThresholdDb(), 1.0 / 15.0);
+
+    // the shown shape moves (paths) and its buffer fills while it records
+    const int i = model.shown;
+    if (model.shapes[(size_t) i].vertexMoving()) { quad.repaint(); for (auto& b : shapeButtons) b->repaint(); }
+    const auto& peaks = model.peaksOf (i);
+    region.editor.setPeaks (model.info[(size_t) i].peaksKey, peaks);
+    if (model.recSlot() >= 0 || model.isSampling()) for (auto& b : shapeButtons) b->repaint();
+
+    if (now - lastRecTick >= 250)
+    {
+        lastRecTick = now;
+        const auto st = model.samplerState();
+        const bool on = model.isSampling();
+        recBlink = ! recBlink;
+        if (st == SamplerState::Recording)
+        {
+            const int slot = model.recSlot();
+            recBadge.set (String::fromUTF8 ("\xe2\x97\x8f REC ") + String (slot + 1) + "/8", Badge::Tone::bad);
+            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (slot + 1) + " (" + SHAPE_COLOUR_NAMES[slot] + ")");
+        }
+        else if (on && st == SamplerState::WaitingInput) { recBadge.set ("WAITING", Badge::Tone::warn); recBadge.setTooltip ("Waiting for the source to reach the Start at level"); }
+        else if (on) { recBadge.set ("NEXT BEAT", Badge::Tone::warn); recBadge.setTooltip ("Starts on the next beat (Play must be on)"); }
+        else { recBadge.set ("READY", Badge::Tone::neutral); recBadge.setTooltip ("Sampling is off"); }
+        if (on)
+        {
+            recBtn.setStyle (Btn::rec());
+            recBtn.setButtonText (String::fromUTF8 (recBlink ? "\xe2\x96\xa0 " : "   ") + "Stop (R)");
+        }
+        else
+        {
+            recBtn.setStyle (Btn::danger());
+            recBtn.setButtonText (String::fromUTF8 ("\xe2\x97\x8f Sample (R)"));
+        }
+        const int bw = recBadge.getIdealWidth();
+        if (recBadge.getWidth() != bw && ! cards.empty())
+            recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
+        // the vertex values follow vertex paths, and parameters can change from the host (automation)
+        const auto v = ShellEngine::quadValues (model.quadOf (i).data());
+        auto f = [] (float x) { return String (roundToInt (x)).paddedLeft (' ', 3); };
+        values.setText ("1H " + f (v[0]) + "  1V " + f (v[1]) + "  2H " + f (v[2]) + "  2V " + f (v[3]));
+        values2.setText ("3H " + f (v[4]) + "  3V " + f (v[5]) + "  4H " + f (v[6]) + "  4V " + f (v[7]));
+        syncFromModel (false);
+        syncParams();
+    }
+}
+
+void InspectorContent::paint (Graphics& g)
+{
+    for (auto& c : cards) paintCard (g, c);
+    for (auto& [ci, y] : separators) if (ci < (int) cards.size()) paintSeparator (g, cards[(size_t) ci], y);
+    // the folding cards' triangles: closed ▸, open ▾ (8 px, before the title)
+    for (int card = 0; card < 2; ++card)
+    {
+        const auto& h = card == 0 ? sessionsHead : settingsHead;
+        const bool open = card == 0 ? model.sessionsOpen : model.settingsOpen;
+        const auto c = Rectangle<float> ((float) h.getX() - 12.0f, (float) h.getY() + 3.0f, 8.0f, 8.0f);
+        Path tri;
+        if (open) tri.addTriangle (c.getX(), c.getY() + 1.0f, c.getRight(), c.getY() + 1.0f, c.getCentreX(), c.getBottom() - 0.5f);
+        else tri.addTriangle (c.getX() + 1.0f, c.getY(), c.getX() + 1.0f, c.getBottom(), c.getRight() - 0.5f, c.getCentreY());
+        g.setColour (muted);
+        g.fillPath (tri);
+    }
+    // the colours of the selected shapes before SHAPE (guide §3)
+    {
+        float x = (float) shapeHeadRow.getX();
+        const float w = chipColours.size() == 1 ? 14.0f : 9.0f;
+        for (auto c : chipColours)
+        {
+            const auto r = Rectangle<float> (x, (float) shapeHeadRow.getY(), w, 14.0f);
+            g.setColour (c);
+            g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (c.darker (0.35f).withAlpha (0.6f));   // the near-white shape still shows on the white card
+            g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.0f);
+            x += w + 2.0f;
+        }
+    }
+    if (! pitchScale.isVisible()) return;
+    g.setColour (muted);
+    g.setFont (mono (9.0f));
+    const auto sr = pitchScale.getBounds();
+    g.drawText ("-36", sr, Justification::centredLeft);
+    g.drawText ("0 st", sr, Justification::centred);
+    g.drawText ("+36", sr, Justification::centredRight);
+}
+
+void InspectorContent::resized()
+{
+    const int W = getWidth();
+    cards.clear();
+    separators.clear();
+    constexpr int cardGap = 6, cardPad = 8, btnH = 24, btnGap = 5, rowH = 24;
+    int y = cardGap;
+    const int x0 = 8, cw = W - 16, ix = x0 + 10, iw = cw - 20;
+    auto sep = [&] { y += 6; separators.push_back ({ (int) cards.size(), y }); y += 5; };
+    auto row = [&] (ToggleRow& r)
+    {
+        r.name.setBounds (ix, y + 2, iw - 84, 20);
+        r.seg.setBounds (ix + iw - 76, y + 2, 76, 20);
+        y += rowH;
+    };
+    auto labelled = [&] (Txt& lbl, Component& c, Component* value, int lw, int vw, int h)
+    {
+        lbl.setBounds (ix, y, lw, h);
+        if (value != nullptr) value->setBounds (ix + iw - vw, y, vw, h);
+        c.setBounds (ix + lw + 6, y, iw - lw - 6 - (value != nullptr ? vw + 6 : 0), h);
+        y += h;
+    };
+    auto rowOf = [&] (std::initializer_list<Component*> cs, int h)
+    {
+        const int n = (int) cs.size(), gap = 6, w = (iw - gap * (n - 1)) / n;
+        int x = ix, k = 0;
+        for (auto* c : cs) { c->setBounds (x, y, k == n - 1 ? ix + iw - x : w, h); x += w + gap; ++k; }
+        y += h;
+    };
+
+    // ---- SHAPE
+    int top = y;
+    y += cardPad;
+    {
+        const int bw = shapeBadge.getIdealWidth();
+        shapeHeadRow = { ix, y, iw, 14 };
+        placeShapeHead();
+        shapeBadge.setBounds (ix + iw - std::max (bw, 120), y - 1, std::max (bw, 120), 16);
+        y += 14 + 6;
+    }
+    {
+        const int gap = 3, bw = (iw - gap * (NUM_SHAPES - 1)) / NUM_SHAPES;
+        for (int i = 0; i < NUM_SHAPES; ++i)
+            shapeButtons[(size_t) i]->setBounds (ix + i * (bw + gap), y, i == NUM_SHAPES - 1 ? ix + iw - (ix + i * (bw + gap)) : bw, bw + 2);
+        y += bw + 2 + 6;
+    }
+    {
+        // Effect menu and Fill swatch on one row
+        auto r = Rectangle<int> (ix, y, iw, 22);
+        effectLbl.setBounds (r.removeFromLeft (52));
+        r.removeFromLeft (6);
+        fillSwatch.setBounds (r.removeFromRight (30).reduced (0, 1));
+        r.removeFromRight (4);
+        fillLbl.setBounds (r.removeFromRight (22));
+        r.removeFromRight (8);
+        effectBox.setBounds (r);
+        y += 22 + 6;
+    }
+    // the square: smaller than in v0.1.0 so that the whole panel still fits at 1280 x 960
+    const int qs = std::min (iw, 124);   // 124 since SESSIONS became a card of its own
+    quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
+    y += qs + 2;
+    const int clearW = 98;   // Clear movement: right of the two lines of values
+    clearMoveBtn.setBounds (ix + iw - clearW, y + 1, clearW, btnH);
+    values.setBounds (ix, y, iw - clearW - 4, 13);
+    y += 13;
+    values2.setBounds (ix, y, iw - clearW - 4, 13);
+    y += 13 + 5;
+    rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
+    y += 4;
+    labelled (volLbl, volSlider, &volVal, 52, 56, 20);
+    y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
+    labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
+    sep();
+    region.setBounds (ix, y, iw, RegionSection::kHeight);
+    y += RegionSection::kHeight + 4;
+    {
+        // the buffer and Import on one row
+        const int iwBtn = 104;
+        bufferInfo.setBounds (ix, y, iw - iwBtn - 6, btnH);
+        importBtn.setBounds (ix + iw - iwBtn, y, iwBtn, btnH);
+        y += btnH + cardPad;
+    }
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- SAMPLING
+    top = y;
+    y += cardPad;
+    {
+        const int bw = recBadge.getIdealWidth();
+        recBadge.setBounds (ix + iw - bw, y - 1, bw, 16);
+        const int titleW = samplingHead.getIdealWidth() + 8;
+        samplingHead.setBounds (ix, y, titleW, 14);
+        const int slotW = (int) std::ceil (textWidth (mono (9.0f), String::fromUTF8 ("\xe2\x97\x8f REC 8/8"))) + 14;
+        recMeter.setBounds (ix + titleW, y + 2, iw - titleW - slotW - 8, 10);
+        y += 14 + 6;
+    }
+    labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
+    y += 4;
+    labelled (recGainLbl, recGain, &recGainVal, 52, 56, 20);
+    y += 1;   // two slider rows: 1 px
+    labelled (recStartLbl, recThreshold, &recStartVal, 52, 56, 20);
+    y += 6;
+    recBtn.setBounds (ix, y, iw, 24);   // with Gain the whole panel still fits at 1280 x 960
+    y += 24;
+    sep();
+    rowOf ({ &clearBtn, &seqBtn }, btnH);
+    y += cardPad;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    // ---- SESSIONS and SETTINGS (guide: both fold; a click on the title line, a triangle before the title)
+    auto foldHead = [&] (Heading& h, Badge& b, bool open, Rectangle<int>& line)
+    {
+        line = { x0, y, cw, cardPad + 14 + (open ? 6 : cardPad) };
+        y += cardPad;
+        h.setBounds (ix + 12, y, h.getIdealWidth(), 14);
+        b.setVisible (! open && b.getText().isNotEmpty());   // open: its controls say the same
+        const int bw = std::min (b.getIdealWidth(), iw - 12 - h.getIdealWidth() - 8);
+        b.setBounds (ix + iw - bw, y - 1, bw, 16);
+        y += 14 + (open ? 6 : 0);
+    };
+    laidOutOpen = { { model.sessionsOpen, model.settingsOpen } };
+    top = y;
+    foldHead (sessionsHead, sessionsBadge, model.sessionsOpen, sessionsFold);
+    sessionRow.setVisible (model.sessionsOpen);
+    if (model.sessionsOpen)
+    {
+        sessionRow.setBounds (ix, y, iw, ixi::SessionRow::idealHeight);
+        y += ixi::SessionRow::idealHeight;
+    }
+    y += cardPad;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+
+    top = y;
+    foldHead (settingsHead, settingsBadge, model.settingsOpen, settingsFold);
+    for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
+                          (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
+                          (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
+                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &resetDefaultsBtn,
+                          (Component*) &imgLbl, (Component*) &imgBtn, (Component*) &imgClearBtn, (Component*) &imgAmountLbl, (Component*) &imgAmount,
+                          (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
+        c->setVisible (model.settingsOpen);
+    if (! model.settingsOpen)
+    {
+        y += cardPad;
+        cards.push_back ({ x0, top, cw, y - top });
+        y += cardGap;
+        contentHeight = y;
+        ignoreUnused (btnGap);
+        tick();
+        repaint();
+        return;
+    }
+    pitchLbl.setBounds (ix, y, iw - 100, 16);
+    pitchVal.setBounds (ix + iw - 100, y, 100, 16);
+    y += 16;
+    pitchRange.setBounds (ix - 5, y, iw + 10, 22);
+    y += 21;
+    pitchScale.setBounds (ix, y, iw, 12);
+    y += 12 + 4;
+    {
+        auto r = Rectangle<int> (ix, y, iw, 22);
+        gridLbl.setBounds (r.removeFromLeft (38));
+        r.removeFromLeft (6);
+        gridBox.setBounds (r.removeFromLeft (92));
+        r.removeFromLeft (6);
+        scaleBox.setBounds (r);
+        y += 22;
+    }
+    sep();
+    {
+        const int half = (iw - 6) / 2;
+        bgLbl.setBounds (ix, y, 70, btnH);
+        bgBtn.setBounds (ix + 72, y + 2, 28, btnH - 4);
+        guidesBtn.setBounds (ix + iw - half, y, half, btnH);
+        y += btnH;
+    }
+    {
+        // Image (guide §3): Load Image / its name | x; with an image, Amount and Fit
+        const bool has = model.bgImage.has();
+        laidOutImage = has;
+        y += 5;
+        imgLbl.setBounds (ix, y, 52, btnH);
+        imgClearBtn.setVisible (has);
+        if (has) imgClearBtn.setBounds (ix + iw - 22, y + 1, 22, btnH - 2);
+        imgBtn.setBounds (ix + 58, y, iw - 58 - (has ? 28 : 0), btnH);
+        y += btnH;
+        for (Component* c : { (Component*) &imgAmountLbl, (Component*) &imgAmount, (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
+            c->setVisible (has);
+        if (has)
+        {
+            y += 5;
+            imgAmountLbl.setBounds (ix, y, 52, 20);
+            imgAmountVal.setBounds (ix + iw - 44, y, 44, 20);
+            imgAmount.setBounds (ix + 58, y, iw - 58 - 50, 20);
+            y += 20 + 5;
+            imgFitLbl.setBounds (ix, y + 2, 52, 20);
+            const int fw = std::max (imgFit.getIdealWidth(), 110);
+            imgFit.setBounds (ix + iw - fw, y + 2, fw, 20);
+            y += rowH;
+        }
+    }
+    sep();
+    y -= 2;
+    row (effectsRow);
+    row (pitchRow);
+    row (syncRow);
+    y += 5;   // between the widgets of a card (no separator: the panel still fits at 1280 x 960)
+    resetDefaultsBtn.setBounds (ix + iw - 104, y, 104, 20);   // the last row (guide §5)
+    y += 20 + cardPad;
+    cards.push_back ({ x0, top, cw, y - top });
+    y += cardGap;
+    contentHeight = y;
+    ignoreUnused (btnGap);
+    tick();
+    repaint();
+}
+
+} // namespace shell
