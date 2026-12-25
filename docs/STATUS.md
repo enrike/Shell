@@ -150,7 +150,8 @@ Guide: 8bdbc9c (branch `session-presets`, 2026-12-25; `templates/scripts/check-g
 Where this stopped (2026-12-25): the guide's list (`main` dca044f, `SYNC.md`) is **done** on **`session-presets`** (from
 `first-version`), pushed (0c3e9d5, run 51822973887).
 1. After that build: `4 Extreme` redone (owner: too noisy, little movement) and pushed with a new build (2026-12-25);
-   the owner tries it. The next push when the owner says so.
+   the owner: "all OK" but asked for a button to clear the movement: **Clear movement** in the SHAPE card, committed
+   locally, not pushed. The next push when the owner says so.
 2. The owner tries the build: listens to the four presets, tries the linked background image, full screen, the panel.
    The merge only after that, when the owner says so.
 3. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.

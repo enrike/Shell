@@ -193,3 +193,6 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Mute and Lock on one line** (guide §3, #34, reviewed 2026-12-24): the rule is for apps whose item card has two
   Mute / Lock switches. Shell's are toggle buttons in the SHAPE card's one row (Mute, Reverse, Lock, Reset,
   Random), already on one line, with no state pill; nothing to change.
+- **Clear movement** (2026-12-25, owner: "a button to clear the movement"): in the SHAPE card, right of the square's
+  values (no extra height). Clears the paths of the shapes the card acts on (selected, or all), on the field and of the
+  vertices, and leaves them where they are; before, only the shape menu and Esc did it.

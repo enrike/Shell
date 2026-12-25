@@ -1274,6 +1274,36 @@ struct Runner : private Timer
                     for (auto& vp : sh.vertexPaths) allMove = allMove && vp.valid();
                 }
                 check (allMove, "presets: in 4 Extreme every shape and every vertex moves");
+                {
+                    // ---- Clear movement: the selected shapes, or all when none is selected; they stay where they are
+                    std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (presetProc->createEditor()));
+                    ed->setSize (1280, 960);
+                    auto& card = ed->getInspector().content;
+                    auto still = [&] (int i) { return ! pm.shapes[(size_t) i].moving() && ! pm.shapes[(size_t) i].vertexMoving(); };
+                    pm.selectOnly (2);
+                    card.syncFromModel();
+                    check (card.clearMoveBtn.isEnabled() && card.clearMoveBtn.getX() >= card.quad.getX(), "Clear movement: enabled while the shape moves");
+                    const auto at = pm.positionOf (2);
+                    card.clearMoveBtn.onClick();
+                    int others = 0;
+                    for (int i = 0; i < NUM_SHAPES; ++i) others += i != 2 && ! still (i) ? 1 : 0;
+                    check (still (2) && others == NUM_SHAPES - 1, "Clear movement: only the selected shape, on the field and its vertices");
+                    check (std::abs (pm.shapes[2].x - at.x) < 1e-4f && std::abs (pm.shapes[2].y - at.y) < 1e-4f, "Clear movement: the shape stays where it is");
+                    check (! card.clearMoveBtn.isEnabled(), "Clear movement: disabled when nothing moves");
+                    if (shots != File())
+                    {
+                        const File f = shots.getChildFile ("clear_movement@2x.png");
+                        f.deleteFile();
+                        FileOutputStream os (f);
+                        pm.selectOnly (3);
+                        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), os);
+                    }
+                    pm.clearSelection();
+                    card.clearMoveBtn.onClick();
+                    bool all = true;
+                    for (int i = 0; i < NUM_SHAPES; ++i) all = all && still (i);
+                    check (all, "Clear movement: every shape when none is selected");
+                }
                 check (playKept, "presets: they do not start or stop playback; the toast names the preset");
                 check (imageKept, "presets: the background image stays, with its Amount and Fit");
                 check (worst < 1.0f && worst > 0.001f, "presets: each stays under 0 dBFS with eight sounds (" + peaks.trim() + ")");

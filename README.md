@@ -39,7 +39,8 @@ inside a DAW, on Windows, macOS and Linux.
   in Granular it spreads the grains). Turning a shape
   (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
 - **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
-  loop, also with the window closed. Esc stops everything where it is.
+  loop, also with the window closed. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
+  when none is selected; Esc stops everything where it is.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
   `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.

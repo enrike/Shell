@@ -141,7 +141,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      (the swatch opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); the **quad editor** (124 px, vertex numbers,
      the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
-     menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`);
+     menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`)
+     with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
      Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,

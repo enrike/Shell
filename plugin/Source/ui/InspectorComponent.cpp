@@ -169,7 +169,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn,
+    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -227,6 +227,20 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
     randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
     randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
+    clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
+    clearMoveBtn.onClick = [this]
+    {
+        int n = 0;
+        for (int k : model.cardTargets())
+        {
+            const auto& t = model.shapes[(size_t) k];
+            if (! t.moving() && ! t.vertexMoving()) continue;
+            model.stopMovement (k);
+            model.stopVertexPaths (k);
+            ++n;
+        }
+        if (n > 0) model.notifyToast ("Movement cleared: " + String (n) + (n == 1 ? " shape stays where it is." : " shapes stay where they are."));
+    };
     region.editor.onChange = [this] (float s, float e) { if (! updating) for (int k : model.cardTargets()) model.setRegion (k, s, e); };
 
     // ---------------- SAMPLING
@@ -451,7 +465,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
         shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the square and the region show shape "
                                + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + ")");
     }
-    bool allMute = true, allReverse = true, allLock = true, sameEffect = true;
+    bool allMute = true, allReverse = true, allLock = true, sameEffect = true, anyMoves = false;
     float loudest = 0;
     for (int k : targets)
     {
@@ -460,9 +474,11 @@ void InspectorContent::syncFromModel (bool repaintShapes)
         allReverse = allReverse && t.reverse;
         allLock = allLock && t.lock;
         sameEffect = sameEffect && t.effect == s.effect;
+        anyMoves = anyMoves || t.moving() || t.vertexMoving();
         loudest = std::max (loudest, t.volume);
     }
     togglesLit = { allMute, allReverse, allLock };
+    clearMoveBtn.setEnabled (anyMoves);
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
@@ -764,9 +780,11 @@ void InspectorContent::resized()
     const int qs = std::min (iw, 124);   // 124 since SESSIONS became a card of its own
     quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
     y += qs + 2;
-    values.setBounds (ix, y, iw, 13);
+    const int clearW = 98;   // Clear movement: right of the two lines of values
+    clearMoveBtn.setBounds (ix + iw - clearW, y + 1, clearW, btnH);
+    values.setBounds (ix, y, iw - clearW - 4, 13);
     y += 13;
-    values2.setBounds (ix, y, iw, 13);
+    values2.setBounds (ix, y, iw - clearW - 4, 13);
     y += 13 + 5;
     rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
     y += 4;

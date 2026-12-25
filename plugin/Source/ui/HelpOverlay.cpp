@@ -41,6 +41,7 @@ THE SHAPE CARD
   Filter + Delay: 1H low-pass, 1V resonance, 2H high-pass, 2V filter LFO depth, 3H filter LFO speed, 3V delay time (1/16 to 1 beat), 4H delay level, 4V ping-pong feedback.
   Granular / Stutter: 1H stutter length (beats), 1V stutter amount, 2H grain size, 2V grain density, 3H grain position spread, 3V grain pitch spread, 4H grain level, 4V reversed grains.
   An untouched square is dry in every mode. Hold M and drag to record the vertex (or the four) and replay it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
+- Clear movement: clears the recorded movement of the shapes the card acts on, on the field and of their vertices; they stay where they are now. Off when nothing moves. To clear every shape, select none (or press Esc).
 - Mute, Reverse, Lock, Reset (the square), Random (a random shape). Volume: the shape's volume, also its size on the field (double-click: the default). Rotation: the shape turned, -180 to +180 degrees; the speed of its effect's movement (LFOs, grains), x0.25 to x4 (double-click: 0; also Ctrl / Cmd + mouse wheel).
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
 - Import sound: a file into the buffers of the shapes the card acts on (all eight when none is selected). Files keep their own length.
