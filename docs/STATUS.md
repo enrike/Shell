@@ -7,7 +7,7 @@ docs/DESIGN.md.
 
 - Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
   https://github.com/enrike/ixi-juce-guide.
-- GitHub repo `enrike/Shell`: `main` holds only the initial commit (README + LICENSE).
+- GitHub repo `enrike/Shell`: `main` has everything up to `session-presets` (merged 2026-12-25).
 - Branch `original-analysis` (local): `docs/ORIGINAL.md`, `docs/DECISIONS.md`, `docs/DESIGN.md`, `CLAUDE.md`.
 - Branch `first-version` (local, from `original-analysis`): **v0.1.0 built as in `docs/DESIGN.md`**:
   - `dsp/ShellEngine`: clock (own BPM or the host's), eight stereo buffers handed over without allocating on the
@@ -147,14 +147,12 @@ docs/DESIGN.md.
 
 Guide: 8bdbc9c (branch `session-presets`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
 
-Where this stopped (2026-12-25): the guide's list (`main` dca044f, `SYNC.md`) is **done** on **`session-presets`** (from
-`first-version`), pushed (0c3e9d5, run 51822973887).
-1. After that build: `4 Extreme` redone (owner: too noisy, little movement) and pushed with a new build (2026-12-25);
-   the owner: "all OK" but asked for a button to clear the movement: **Clear movement** in the SHAPE card, pushed
-   with a new build (2026-12-25). The next push when the owner says so.
-2. The owner tries the build: listens to the four presets, tries the linked background image, full screen, the panel.
-   The merge only after that, when the owner says so.
-3. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
+Where this stopped (2026-12-25): the owner tried the builds of `session-presets` (last: fb20596, run 51840648916) and
+asked for the merge into `main`: the guide's list, the four presets (`4 Extreme` redone: movement instead of noise) and
+**Clear movement** in the SHAPE card. The next work starts on a new branch from `main`.
+1. No release yet: only when the owner asks (`v0.1.0`; the tag builds the three platforms and runs pluginval). macOS and
+   Windows have not been built or tried since the first version: a manual run of the full build first is a good idea.
+2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
 Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
    the demo sounds.
