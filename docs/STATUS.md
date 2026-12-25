@@ -148,9 +148,9 @@ docs/DESIGN.md.
 Guide: 8bdbc9c (branch `session-presets`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): the guide's list (`main` dca044f, `SYNC.md`) is **done** on **`session-presets`** (from
-`first-version`), committed locally; the owner is asked before the push.
-1. The push of `session-presets` goes **with** a build (no `[skip ci]` in the last commit): give the owner the direct
-   artifact link, then tell the guide session (session_01UHj6KeN8Fkw14wf1H3qfT4) the commit.
+`first-version`), pushed (0c3e9d5, run 51822973887).
+1. After that build: `4 Extreme` redone (owner: too noisy, little movement), committed locally, not pushed; the owner
+   got the .json to import in the build they have. The next push when the owner says so.
 2. The owner tries the build: listens to the four presets, tries the linked background image, full screen, the panel.
    The merge only after that, when the owner says so.
 3. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.

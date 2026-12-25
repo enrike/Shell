@@ -4,7 +4,7 @@
 # `buffer` and without `image`, so loading one keeps every shape's sound and the background image.
 # The plugin test checks that Shell writes each one back unchanged (it is a session of the app).
 # Usage: python3 scripts/make-presets.py      (then build: the presets go into the binary)
-import json, os
+import json, math, os
 
 E = 199.0                      # EDIT_SIZE: the quad's square
 ROOT = os.path.join (os.path.dirname (os.path.abspath (__file__)), "..", "presets")
@@ -113,32 +113,58 @@ def melody():
     return session ({"bpm": 96, "grid": "scale", "scale": "penta"}, shapes, [2, 3, 2, 4, 2, 3, 2, 4])
 
 
+def orbit (cx, cy, rx, ry, dur, fx=1, fy=1, phase=0.0, turn=0.25, steps=48):
+    """A closed, smooth curve round (cx, cy): fx and fy turns across and up / down in `dur` seconds."""
+    at = lambda k: (cx + rx * math.sin (2 * math.pi * (fx * k / steps + phase)),
+                    cy + ry * math.sin (2 * math.pi * (fy * k / steps + phase + turn)))
+    return path ([(dur * k / steps, *at (k)) for k in range (steps)] + [(dur * 0.999, *at (0))], dur)
+
+
+def breathe (q, amount, durs):
+    """The four vertices going round their places, each at its own pace: the square never stops changing."""
+    out = []
+    for k, dur in enumerate (durs):
+        cx, cy = (min (E - amount, max (amount, c)) for c in q[2 * k: 2 * k + 2])
+        out.append (orbit (cx, cy, amount, amount, dur, phase=0.25 * k, steps=24))
+    return out
+
+
 def extreme():
-    # the far end: three octaves each way, fast sweeps, dense grains, high feedback, moving squares; -6 dB master
+    # the far end by movement, not by noise: the eight shapes fly round the whole field, each at its own pace, and
+    # their squares change all the time. Three octaves each way, on the harmonic series so that the flight makes
+    # notes; one granular voice of each kind, short feedback and hardly any drive keep the sounds recognisable
     lo, hi = -36, 36
-    y = lambda st: y_for (st, lo, hi)
-    sweep = lambda xs, a, b, dur: path ([(0, xs, y (a)), (dur / 2, xs, y (b)), (dur * 0.99, xs, y (a))], dur)
-    wob = lambda dur: [path ([(0, 20, 20), (dur / 3, 120, 60), (2 * dur / 3, 60, 150), (dur * 0.99, 20, 20)], dur),
-                       None, None, None]
+
+    def flyer (q, move, amount, durs, **kw):
+        return shape (move["x"][0], move["y"][0], q, move=move, vertex=breathe (q, amount, durs), **kw)
+
     shapes = [
-        shape (0.10, y (24), quad (h1=60, v1=120, h2=150, v2=190, h3=180, v3=190, h4=160, v4=120), volume=0.7,
-               effect="granular", rotation=180, fill="#c0e01060"),
-        shape (0.90, y (-30), quad (h1=180, v1=180, h2=10, v2=150, h3=190, v3=20, h4=120, v4=170), volume=0.72,
-               effect="filterdelay", rotation=150),
-        shape (0.50, y (0), quad (h1=150, v1=160, h2=80, v2=190, h3=120, v3=180, h4=200), volume=0.62,
-               rotation=180, move=sweep (0.50, -30, 30, 3.0), vertex=wob (2.0)),
-        shape (0.25, y (-36), quad (h1=30, v1=60, h2=120, v2=140, h3=90, v3=120, h4=180, v4=40), volume=0.7,
-               effect="granular", reverse=True, region=(0.0, 0.1)),
-        shape (0.75, y (36), quad (h1=200, v1=150, h2=40, v2=30, h3=100, v3=200, h4=150, v4=50), volume=0.58,
-               effect="granular", rotation=-180, fill="#a02060f0"),
-        shape (0.35, y (12), quad (h1=40, v1=190, h2=60, v2=120, h3=200, v3=60, h4=140, v4=180), volume=0.62,
-               effect="filterdelay", rotation=90, move=sweep (0.35, 30, -20, 5.0), vertex=wob (1.5)),
-        shape (0.65, y (-12), quad (h1=10, v1=200, h2=30, v2=180, h3=150, v3=150, h4=200), volume=0.64,
-               rotation=120, fill="#d0ff2a00"),
-        shape (0.05, y (30), quad (h1=100, v1=200, h2=200, v2=200, h3=200, v3=200, h4=200, v4=200), volume=0.6,
-               effect="granular", reverse=True),
+        # low and wide, the ground of the rest
+        flyer (quad (h1=60, v1=50, v3=100, h4=50, v4=50), orbit (0.50, 0.24, 0.42, 0.13, 13), 25, (5, 7, 6, 9),
+               volume=0.84, effect="filterdelay", rotation=-60),
+        # a figure of eight through the middle
+        flyer (quad (h1=40, v1=90, h2=60, v2=70, h3=70, v3=40, h4=100), orbit (0.50, 0.50, 0.44, 0.26, 9, 1, 2, turn=0),
+               30, (3, 4, 5, 3.5), volume=0.76, rotation=60),
+        # a cloud of long grains crossing slowly
+        flyer (quad (h2=130, v2=70, h3=50, v3=20, h4=90), orbit (0.30, 0.58, 0.24, 0.22, 17, phase=0.3), 18,
+               (6, 8, 7, 11), volume=0.72, effect="granular", rotation=-90),
+        # the diver: from the top to the very bottom and back
+        flyer (quad (h1=20, v1=60, h2=30, v2=60, h3=30, v3=20, h4=80), orbit (0.72, 0.44, 0.12, 0.42, 7, 2, 1), 20,
+               (4, 3, 5, 6), volume=0.76),
+        # a beat repeat that travels
+        flyer (quad (h1=110, v1=130), orbit (0.66, 0.46, 0.28, 0.12, 11, 2, 1, phase=0.6), 18, (4, 6, 5, 7),
+               volume=0.74, effect="granular", region=(0.0, 0.5)),
+        # small and high, quick turns
+        flyer (quad (h1=30, v1=40, h2=20, v2=60, v3=80, h4=90, v4=70), orbit (0.50, 0.72, 0.40, 0.10, 5, phase=0.5), 20,
+               (2, 3, 2.5, 4), volume=0.58, effect="filterdelay", rotation=120),
+        # the tremolo pans it (the fill's hue: the right side opposite)
+        flyer (quad (h1=60, v1=150, h4=50), orbit (0.25, 0.40, 0.20, 0.20, 8, 1, 2, phase=0.15), 22, (3, 5, 4, 6),
+               volume=0.74, rotation=90, fill="#6020a0c0"),
+        # backwards, the widest circle, against the others
+        flyer (quad (h1=70, v1=60, h2=20, v2=80, h3=60, v3=60, h4=70, v4=60), orbit (0.50, 0.50, -0.45, 0.30, 15, phase=0.8),
+               25, (7, 5, 9, 6), volume=0.72, effect="filterdelay", reverse=True, fill="#40e0a030"),
     ]
-    return session ({"bpm": 168, "grid": "off", "lo": lo, "hi": hi}, shapes, [1, 12, 1, 7, 1, 12, 3, 5], master=-6.0)
+    return session ({"bpm": 140, "grid": "harmonic", "lo": lo, "hi": hi}, shapes, [1, 12, 2, 7, 1, 8, 3, 5], master=0.0)
 
 
 if __name__ == "__main__":

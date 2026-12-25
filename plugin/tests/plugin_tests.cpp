@@ -1247,16 +1247,33 @@ struct Runner : private Timer
                     // the output of each with eight sounds, 10 s
                     pm.setPlaying (true);
                     float peak = 0;
+                    std::unique_ptr<AudioFormatWriter> wav;   // to listen to or measure, next to the snapshots
+                    if (shots != File())
+                    {
+                        const File f = shots.getChildFile ("preset " + n + ".wav");
+                        f.deleteFile();
+                        std::unique_ptr<OutputStream> os = f.createOutputStream();
+                        if (os != nullptr)
+                            wav = WavAudioFormat().createWriterFor (os, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (2).withBitsPerSample (24));
+                    }
                     for (int b = 0; b < 48000 * 10 / 512; ++b)
                     {
                         buf.clear();
                         presetProc->processBlock (buf, midi);
+                        if (wav != nullptr) wav->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
                         peak = std::max ({ peak, buf.getMagnitude (0, 0, buf.getNumSamples()), buf.getMagnitude (1, 0, buf.getNumSamples()) });
                     }
                     worst = std::max (worst, peak);
                     peaks << n << " " << String (Decibels::gainToDecibels (peak), 1) << " dBFS  ";
                 }
                 check (keeps, "presets: every shape keeps its sound");
+                bool allMove = true;   // 4 Extreme is the one still loaded
+                for (auto& sh : pm.shapes)
+                {
+                    allMove = allMove && sh.movePath.valid();
+                    for (auto& vp : sh.vertexPaths) allMove = allMove && vp.valid();
+                }
+                check (allMove, "presets: in 4 Extreme every shape and every vertex moves");
                 check (playKept, "presets: they do not start or stop playback; the toast names the preset");
                 check (imageKept, "presets: the background image stays, with its Amount and Fit");
                 check (worst < 1.0f && worst > 0.001f, "presets: each stays under 0 dBFS with eight sounds (" + peaks.trim() + ")");

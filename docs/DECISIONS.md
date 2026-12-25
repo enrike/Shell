@@ -174,8 +174,10 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   sound, and without `image` the background image stays. The files come from `scripts/make-presets.py` (Shell's
   session format, same keys and order); a plugin test checks that Shell writes each back unchanged. Calm: three
   voices, 66 BPM, minor pentatonic, long slots. Rhythm: eight voices, 120 BPM, short slots cut into pulses,
-  beat-repeat and tempo delays. Melody: major pentatonic, three shapes moving through it. Extreme: ±36 st, 168 BPM,
-  fast sweeps, dense grains, high feedback, master -6 dB.
+  beat-repeat and tempo delays. Melody: major pentatonic, three shapes moving through it. Extreme (redone 2026-12-25,
+  owner: the first was "a lot of noise" and few things moved; it looks better when movement is seen): ±36 st on the
+  harmonic series, 140 BPM, the eight shapes fly in closed curves (5 to 17 s) and all their vertices move; extreme by
+  movement, with short feedback, few grains and hardly any drive.
 - **Background image** (2026-12-24, owner's OK, guide §3 d110f38): Image / Amount / Fit in SETTINGS, PNG / JPG
   dropped on the window. Sessions and the plugin state **link** it (path, name, Amount, Fit), as they do with sounds
   (owner, guide dca044f; at first they carried a reduced copy: those sessions still open). **SETTINGS starts closed in
