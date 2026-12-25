@@ -173,7 +173,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         if (help.isVisible()) { help.setVisible (false); return true; }
         if (field.cancelSoundDrag()) return true;   // a right-button sound drag: nothing is copied
         if (fullView) { setFullView (false); return true; }   // leaving full screen stops nothing (guide §3)
-        unfocusAllComponents();
+        grabKeyboardFocus();   // not unfocusAllComponents(): the keys would go to the window, not here (guide §10)
         model.stopAllPaths();   // every movement stops where it is
         model.notifyToast ("Every movement and vertex path stopped.");
         return true;

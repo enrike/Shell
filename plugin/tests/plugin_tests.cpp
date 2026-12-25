@@ -1573,6 +1573,13 @@ struct Runner : private Timer
                 check (c.effectBox.hasKeyboardFocus (true), "panel: a menu in use keeps the keyboard after a click on an empty part");
                 click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
                 check (editor->hasKeyboardFocus (false), "a click on the field takes the keyboard back");
+                // ---- after Esc the shortcuts go on working (guide §10), also from a menu that had the keyboard
+                m.selectOnly (2);   // the click on the field selected none
+                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                check (arrowsMove(), "Esc: the arrows still move the shape afterwards");
+                c.effectBox.grabKeyboardFocus();
+                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                check (arrowsMove(), "Esc: the same when a menu had the keyboard");
                 editor->removeFromDesktop();
                 finish();
                 return;
