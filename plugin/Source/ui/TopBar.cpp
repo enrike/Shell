@@ -102,7 +102,7 @@ TopBar::TopBar (ShellProcessor& p)
     playBtn.onClick = [this]
     {
         if (proc.engine.status.synced.load() != 0)
-            proc.model.notifyToast ("Play follows the host's transport (Sync to host in SETTINGS & SESSIONS).");
+            proc.model.notifyToast ("Play follows the host's transport (Sync to host in SETTINGS).");
         else proc.model.togglePlay();
         updatePlay();
     };
@@ -153,7 +153,7 @@ void TopBar::toggleRecording()
     else
     {
         String err;
-        if (! proc.startRecording (lastRecFile, err)) { proc.model.notifyToast ("Recording failed: " + err); return; }
+        if (! proc.startRecording (lastRecFile, err)) { proc.model.notifyToast ("Recording failed: " + err, true); return; }
         proc.model.notifyToast ("Recording to " + lastRecFile.getFileName());
     }
     tick();

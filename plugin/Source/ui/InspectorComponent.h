@@ -103,6 +103,7 @@ public:
     const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
     const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }
     const std::vector<juce::Colour>& shapeColourChips() const { return chipColours; }
+    const juce::Slider& recThresholdSlider() const { return recThreshold; }
 
     // for the tests
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
@@ -121,7 +122,8 @@ public:
     /** Volume of several shapes, relative (guide §3): every one moves by the same dB as the loudest, from the volumes
         they had when this began; remembered while nothing else changes them, so ones that reached silence come back. */
     void setVolumes (float loudest);
-    void toggleOnCard (int which);   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
+    void toggleOnCard (int which);
+    std::array<bool, 3> togglesLit {};   // Mute, Reverse, Lock lit (all of the card's shapes on)   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
     std::map<int, float> volBase, volSet;
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
     juce::ComboBox effectBox;                                                              // its effect mode

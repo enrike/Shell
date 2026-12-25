@@ -266,8 +266,9 @@ void ShellEditor::filesDropped (const StringArray& paths, int x, int y)
     for (auto& p : paths)
     {
         File f (p);
-        if (f.isDirectory()) files.addArray (f.findChildFiles (File::findFiles, false));
-        else files.add (f);
+        if (! f.isDirectory()) { files.add (f); continue; }
+        for (auto& c : f.findChildFiles (File::findFiles, false))
+            if (! Model::isImageFile (c)) files.add (c);   // a sample folder's cover is not a background (guide §3)
     }
     openFiles (files, targets);
 }
@@ -275,31 +276,27 @@ void ShellEditor::filesDropped (const StringArray& paths, int x, int y)
 void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTargets)
 {
     auto& model = proc.model;
-    Array<File> audio;
-    String firstKey;
-    StringArray skipped;
-    int count = 0;
+    Array<File> audio, sessions;
     for (auto& f : files)
     {
         if (Model::isImageFile (f)) { model.loadBackgroundImage (f); continue; }   // the field's background image (guide §3)
-        if (! f.hasFileExtension ("json")) { audio.add (f); continue; }
-        const auto parsed = JSON::parse (f.loadFileAsString());
-        if (! model.store.isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
-        {
-            const ScopedLock sl (model.store.lock);
-            model.store.sessions[f.getFileName()] = { f, parsed };
-        }
-        if (firstKey.isEmpty()) firstKey = f.getFileName();
-        ++count;
+        if (f.hasFileExtension ("json")) sessions.add (f);
+        else audio.add (f);
     }
-    if (count > 0 || ! skipped.isEmpty())
+    if (! sessions.isEmpty())
     {
-        int index = -1, i = 0;
-        for (auto& [key, e] : model.store.sessions) { if (key == firstKey) index = i; ++i; }
-        String msg = index >= 0 ? model.selectSession (index) : String ("Nothing imported.");
-        if (! skipped.isEmpty()) msg << " Not Shell sessions: " << skipped.joinIntoString (", ") << ".";
+        int index = -1;
+        const String imported = model.store.importFiles (sessions, index);
+        bool isError = model.store.messageIsError;
+        String msg = imported;
+        if (index >= 0)
+        {
+            msg = model.selectSession (index);
+            isError = isError || model.store.messageIsError;
+            if (imported.contains ("Not Shell sessions")) msg << " " << imported.fromFirstOccurrenceOf ("Not Shell sessions", true, false);
+        }
         model.notifySessions();
-        model.notifyToast (msg);
+        model.notifyToast (msg, isError);
     }
     if (! audio.isEmpty())
     {
@@ -327,7 +324,7 @@ void ShellEditor::chooseSound (std::set<int> targets)
 void ShellEditor::chooseImage()
 {
     chooser = std::make_unique<FileChooser> ("Background image (a score, a map, a photo...)", File::getSpecialLocation (File::userPicturesDirectory),
-                                             "*.png;*.jpg;*.jpeg;*.PNG;*.JPG;*.JPEG");
+                                             ixi::BackImage::kPatterns);
     SafePointer<ShellEditor> safe (this);
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                           [safe] (const FileChooser& fc)
@@ -348,7 +345,8 @@ void ShellEditor::saveSession()
                           {
                               if (safe == nullptr || fc.getResult() == File()) return;
                               safe->lastSessionDir = fc.getResult().getParentDirectory();
-                              safe->proc.model.notifyToast (safe->proc.model.saveSessionTo (fc.getResult()));
+                              const auto msg = safe->proc.model.saveSessionTo (fc.getResult());
+                              safe->proc.model.notifyToast (msg, safe->proc.model.store.messageIsError);
                           });
 }
 
@@ -360,8 +358,13 @@ void ShellEditor::importSession()
         if (safe == nullptr) return;
         auto& m = safe->proc.model;
         String text = msg;
-        if (index >= 0) text = m.selectSession (index) + " " + msg;
+        bool isError = m.store.messageIsError;   // of the import; selecting sets it again
+        if (index >= 0)
+        {
+            text = m.selectSession (index) + " " + msg;
+            isError = isError || m.store.messageIsError;
+        }
         m.notifySessions();
-        m.notifyToast (text);
+        m.notifyToast (text, isError);
     });
 }

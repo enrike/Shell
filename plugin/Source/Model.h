@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ixi/look/BackImage.h"
 #include <JuceHeader.h>
 
 #include <set>
@@ -107,7 +108,7 @@ public:
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
         virtual void samplingChanged() {}       // source, Start at
-        virtual void toast (const juce::String&) {}
+        virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
     void removeListener (Listener* l) { listeners.remove (l); }
@@ -121,21 +122,29 @@ public:
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
     /** The background image (guide §3, SETTINGS): a score, a graphic score, a map or a photo to play over. Only seen,
-        never heard. Sessions carry `dataUrl`, a reduced copy (up to 1600 px, about 600 000 characters), not a path. */
+        never heard. Sessions link it (path and name, like the samples); older ones carry a copy (`data`). */
     struct BackgroundImage
     {
-        juce::String name, id, dataUrl;
-        juce::Image image;          // decoded from dataUrl: what is seen is what a session keeps
-        float amount = 0.35f;       // mixed with the background colour, 0..1
+        juce::String name, path;    // linked; the path stays when the file is not there
+        juce::String data;          // a session saved with the copy inside (data URL, no path): kept as it was
+        juce::String id;            // which picture (link and date of the file, or hash of the copy); empty = none
+        juce::Image image;          // what is seen: invalid while it is read, or when it was not found
+        float amount = ixi::BackImage::kDefaultAmount;   // mixed with the background colour, 0..1
+        float brightness = 1.0f, cover = 1.0f;           // of the picture, for the ink on top (BackImage::Picture)
         bool crop = false;          // Fit: Stretch (false) | Crop
         bool valid() const { return image.isValid(); }
+        bool has() const { return id.isNotEmpty(); }     // set, even if not found (the row shows its name and x)
     } bgImage;
-    static constexpr float kDefaultImageAmount = 0.35f;
-    static bool isImageFile (const juce::File& f) { return f.hasFileExtension ("png;jpg;jpeg"); }
-    bool loadBackgroundImage (const juce::File&);   // a toast when it cannot be read (the image there was stays)
+    static constexpr float kDefaultImageAmount = ixi::BackImage::kDefaultAmount;
+    static bool isImageFile (const juce::File& f) { return ! f.isDirectory() && f.hasFileExtension (ixi::BackImage::kExtensions); }
+    /** Reads it on the loader's thread; a toast when it cannot be read (the image there was stays). */
+    void loadBackgroundImage (const juce::File&);
     void clearBackgroundImage();
     void setBackgroundImageAmount (float);
     void setBackgroundImageCrop (bool);
+    bool isLoadingImage() const { return imageJobs > 0; }
+    /** The field reads as dark (the colour and the image together): light ink on it. */
+    bool isFieldDark() const;
     bool guidesVisible = true;
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
@@ -260,6 +269,13 @@ public:
     juce::String saveSessionTo (const juce::File& f);   // writes the buffers next to it; returns the toast message
     juce::String selectSession (int index);
     juce::String lastSessionNote;
+    bool lastSessionMisses = false;   // the last session applied had buffers (or its image) that were not found
+    juce::String missingImage;       // the background image of the last session applied, when not found
+    int imageRequest = 0, imageJobs = 0;   // only the last image asked for is shown
+    void readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done);
+    void setImage (const ixi::BackImage::Picture&);
+    void imageFromJson (const juce::var&, const juce::File& sessionFile);
+    juce::var imageToJson() const;
     void newSession();
     void resetToDefault();
     juce::ValueTree toValueTree();
@@ -274,7 +290,8 @@ public:
     void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }
     void notifySessions()  { listeners.call ([] (Listener& l) { l.sessionsChanged(); }); }
     void notifySampling()  { listeners.call ([] (Listener& l) { l.samplingChanged(); }); }
-    void notifyToast (const juce::String& s) { listeners.call ([&s] (Listener& l) { l.toast (s); }); }
+    /** isError: something could not be done or found (a red toast for 5 s, guide §3). */
+    void notifyToast (const juce::String& s, bool isError = false) { listeners.call ([&] (Listener& l) { l.toast (s, isError); }); }
 
     juce::AudioFormatManager formats;
     BufferPool pool;
@@ -290,8 +307,8 @@ private:
     /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */
     void nameIfRecorded (int i, const BufferData* b);
     bool writeWav (const BufferData& b, int len, const juce::File& f) const;
-    void applySettingsJson (const juce::var& settings, bool keepImage = false);
-    void applyLook (const juce::var& settings, bool keepImage = false);
+    void applySettingsJson (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
+    void applyLook (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
 
     ShellEngine& engine;
     juce::AudioProcessorValueTreeState& apvts;

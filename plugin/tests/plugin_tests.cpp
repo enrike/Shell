@@ -35,7 +35,10 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
-    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2;
+    File imgPng, imgBig, imgDark, imgBad;
+    int imgRowsH = 0;
+    Colour imgBgWas;
     File hugeWav;
     double cancelMs = 0;
     std::unique_ptr<ShellEditor> editor;
@@ -47,7 +50,12 @@ struct Runner : private Timer
     double phase = 0;
     std::array<int, NUM_SHAPES> lens {};
     std::function<void()> onDone;
-    struct ToastCatcher : Model::Listener { String last; void toast (const String& t) override { last = t; } } toasts;
+    struct ToastCatcher : Model::Listener
+    {
+        String last;
+        bool lastIsError = false;
+        void toast (const String& t, bool isError) override { last = t; lastIsError = isError; }
+    } toasts;
 
     /** Renders blocks with a 330 Hz sine on the input; returns the output rms. */
     float render (int blocks, ShellProcessor& p, float inputLevel = 0.3f)
@@ -429,7 +437,7 @@ struct Runner : private Timer
                            "card: the badge says 2 SHAPES, and the square shows one of them (" + c.shapeBadge.getText() + ")");
                     m.setMute (2, true);
                     m.setMute (3, false);
-                    check (! (c.muteBtn.getStyle() != ixi::ui::StyledButton::normal()), "card: Mute with mixed states is not lit");
+                    check (! c.togglesLit[0], "card: Mute with mixed states is not lit");
                     c.muteBtn.onClick();
                     check (m.shapes[2].mute && m.shapes[3].mute && ! m.shapes[1].mute, "card: a click on a mixed Mute mutes them all");
                     c.muteBtn.onClick();
@@ -735,9 +743,9 @@ struct Runner : private Timer
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
                 check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
                 check (m2.sessionsOpen && m2.settingsOpen, "state: the folding cards as they were left");
-                check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.2f) < 1e-4f
+                check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.24f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
-                       "state: SAMPLING's Gain, one per source (0.1 dB steps): " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
+                       "state: SAMPLING's Gain, one per source, not rounded: " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
                 bool same = true;
                 for (int i = 0; i < NUM_SHAPES; ++i)
                     same = same && lens[(size_t) i] == (int) std::lround (m2.bufferSeconds (i) * 1000)
@@ -923,148 +931,53 @@ struct Runner : private Timer
                     m.setSelection (selWas);
                 }
                 {
-                    // guide §3: the background image (a score, a map, a photo...), only seen
-                    auto& c = editor->getInspector().content;
-                    auto writeImage = [this] (const String& name, int w, int h, bool alpha, bool noise) -> File
-                    {
-                        Image img (alpha ? Image::ARGB : Image::RGB, w, h, true);
-                        Random r (7);
-                        {
-                            Graphics g (img);
-                            g.setGradientFill (ColourGradient (Colours::red, 0, 0, Colours::blue, (float) w, (float) h, false));
-                            if (! alpha) g.fillAll(); else g.fillRect (0, 0, w / 2, h);
-                        }
-                        if (noise)
-                            for (int y = 0; y < h; ++y)
-                                for (int x = 0; x < w; ++x) img.setPixelAt (x, y, Colour ((uint32) r.nextInt() | 0xff000000u));
-                        const File f = dir.getChildFile (name);
-                        f.deleteFile();
-                        FileOutputStream os (f);
-                        PNGImageFormat().writeImageToStream (img, os);
-                        return f;
-                    };
-                    const File png = writeImage ("score.png", 400, 200, false, false);
-                    c.setCardOpen (1, true);
-                    check (c.imgBtn.isVisible() && c.imgBtn.getButtonText() == "Load Image" && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(),
-                           "image: SETTINGS has Load Image, no x and no Amount / Fit without an image");
-                    const int hNo = c.idealHeight();
-                    check (m.loadBackgroundImage (png) && m.bgImage.valid() && m.bgImage.name == "score.png"
-                               && std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop && m.bgImage.dataUrl.startsWith ("data:image/jpeg;base64,"),
-                           "image: a PNG becomes the background (JPEG copy, 35 %, Stretch)");
-                    check (c.imgBtn.getButtonText() == "score.png" && c.imgClearBtn.isVisible() && c.imgAmount.isVisible() && c.imgFit.isVisible()
-                               && c.imgAmountVal.getText() == "35 %" && c.idealHeight() > hNo,
-                           "image: its name on the button, x, Amount and Fit rows");
-                    // the field: colour and image mixed by Amount, under the guides
+                    // guide §3: sliders move pixel by pixel (no step), but Pitch Range (whole semitones)
+                    auto& ins = editor->getInspector().content;
+                    check (ins.volSlider.getInterval() == 0 && ins.rotSlider.getInterval() == 0 && ins.recGain.getInterval() == 0
+                               && ins.recThresholdSlider().getInterval() == 0 && ins.imgAmount.getInterval() == 0,
+                           "sliders: Volume, Rotation, Gain, Start at and Amount move pixel by pixel");
+                }
+                {
+                    // the guide's scales (§3, 16 now): the old ones keep their index and id; Pelog's notes lie between
+                    // semitones, and its grid line, a drag and the sound agree
+                    check (kNumScales == 16 && String (kScales[6].id) == "minpenta" && String (kScales[12].id) == "pelog"
+                               && String (kScales[0].id) == "chromatic" && String (kScales[8].id) == "whole",
+                           "scales: sixteen, the old ones where they were");
+                    const float gridWas = m.param ("pitchGrid"), scaleWas = m.param ("scale"), loWas = m.param ("pitchMin"), hiWas = m.param ("pitchMax");
                     const bool guidesWas = m.guidesVisible;
                     const Colour bgWas = m.background;
-                    m.guidesVisible = false;
-                    m.background = Colour (0xff000000);
-                    m.setBackgroundImageAmount (1.0f);
+                    m.setParam ("pitchGrid", (float) (int) PitchGrid::Scale);
+                    m.setParam ("scale", 12.0f);
+                    m.setParam ("pitchMin", -12.0f);
+                    m.setParam ("pitchMax", 12.0f);
+                    m.background = Colours::white;
+                    m.guidesVisible = true;
+                    m.notifySettings();
+                    auto yFor = [] (double st) { return (float) ((st + 12.0) / 24.0); };
+                    const float dragged = m.snapY (yFor (1.4));
+                    const double heard = m.pitchOf (yFor (1.4));
+                    check (std::abs (m.pitchOf (dragged) - 1.2) < 1e-4 && std::abs (heard - 1.2) < 1e-4,
+                           "scales: Pelog, a drag to +1.4 st sticks to +1.2 st, and +1.4 sounds at +1.2 (" + String (m.pitchOf (dragged), 3) + ", " + String (heard, 3) + ")");
                     auto& fld = editor->getField();
-                    auto shotA = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
-                    m.setBackgroundImageAmount (0.5f);
-                    auto shotB = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
-                    const auto pa = shotA.getPixelAt (1, 1), pb = shotB.getPixelAt (1, 1);
-                    check (pa.getRed() > 230 && std::abs ((int) pb.getRed() - pa.getRed() / 2) <= 8,
-                           "image: the field shows it, Amount mixes it with the colour (" + pa.toDisplayString (false) + " / " + pb.toDisplayString (false) + ")");
-                    m.setBackgroundImageCrop (true);
-                    check (c.imgFit.getState(), "image: Fit Crop");
-                    // sessions keep a copy, not a path
-                    const var js = m.toSessionJson ({}, {}, false);
-                    const var im = js["settings"]["image"];
-                    check (im["name"].toString() == "score.png" && im["fit"].toString() == "crop" && std::abs ((double) im["amount"] - 0.5) < 1e-6
-                               && im["data"].toString() == m.bgImage.dataUrl && im["id"].toString() == m.bgImage.id,
-                           "image: the session carries {name, id, amount, fit, data}");
-                    m.clearBackgroundImage();
-                    check (! m.bgImage.valid() && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(), "image: x removes it");
+                    const auto img = fld.createComponentSnapshot (fld.getLocalBounds(), true, 1.0f);
+                    auto rowInk = [&img] (int y)
                     {
-                        ShellProcessor pS;   // (not into m: applying a session loads its buffers in the background)
-                        pS.prepareToPlay (44100, 256);
-                        pS.model.applySessionJson (js, {});
-                        const auto& bi = pS.model.bgImage;
-                        check (bi.valid() && bi.crop && std::abs (bi.amount - 0.5f) < 1e-6f && bi.image.getWidth() == 400 && bi.name == "score.png",
-                               "image: a session brings it back");
-                    }
-                    // a big picture is reduced to 1600 px and about 600 000 characters; a transparent one stays PNG
-                    const File big = writeImage ("big.png", 3000, 1500, false, true);
-                    const bool bigOk = m.loadBackgroundImage (big);
-                    check (bigOk && m.bgImage.image.getWidth() <= 1600 && m.bgImage.dataUrl.length() <= 600000,
-                           "image: a big one reduced (" + String (m.bgImage.image.getWidth()) + " px, " + String (m.bgImage.dataUrl.length()) + " chars)");
-                    const File clear = writeImage ("clear.png", 300, 300, true, false);
-                    check (m.loadBackgroundImage (clear) && m.bgImage.dataUrl.startsWith ("data:image/png;base64,"), "image: a transparent one kept as PNG");
-                    const File bad = dir.getChildFile ("broken.png");
-                    bad.replaceWithText ("not an image");
-                    const String idWas = m.bgImage.id;
-                    check (! m.loadBackgroundImage (bad) && m.bgImage.id == idWas && toasts.last.contains ("Could not read"),
-                           "image: one that cannot be read: a toast, the image there was stays");
-                    // dropped on the window, also over a shape
-                    const auto sc = editor->getLocalPoint (&fld, fld.toPx (m.positionOf (0)).toInt());
-                    editor->filesDropped ({ png.getFullPathName() }, sc.x, sc.y);
-                    check (m.bgImage.name == "score.png" && m.info[0].name != "score", "image: dropped on the window (over a shape) it is the background");
-                    // plugin state: each image once, by id, however many sessions name it
-                    const File sf = dir.getChildFile ("sess").getChildFile ("with-image.json");
-                    m.saveSessionTo (sf);
-                    MemoryBlock st;
-                    proc->getStateInformation (st);
-                    int copies = 0;
-                    {
-                        const auto x = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
-                        const String xml = x != nullptr ? x->toString() : String();
-                        for (int at = xml.indexOf ("data:image/"); at >= 0; at = xml.indexOf (at + 1, "data:image/")) ++copies;
-                    }
-                    ShellProcessor p3;
-                    p3.prepareToPlay (44100, 256);
-                    p3.setStateInformation (st.getData(), (int) st.getSize());
-                    check (copies == 1 && p3.model.bgImage.valid() && p3.model.bgImage.id == m.bgImage.id && p3.model.bgImage.name == "score.png",
-                           "image: the plugin state holds it once (" + String (copies) + ") and brings it back");
-                    bool inStoredSession = false;
-                    {
-                        const ScopedLock sl (p3.model.store.lock);
-                        for (auto& [key, e] : p3.model.store.sessions)
-                            inStoredSession = inStoredSession || e.data["settings"]["image"]["data"].toString() == m.bgImage.dataUrl;
-                    }
-                    check (inStoredSession, "image: the saved session in the list gets its image back from the state");
-                    {
-                        // for the screenshot: something like a graphic score, at the default Amount, with the guides
-                        Image score (Image::RGB, 1200, 800, true);
-                        Graphics g (score);
-                        g.fillAll (Colour (0xfff4efe2));
-                        g.setColour (Colour (0xff222222));
-                        for (int staff = 0; staff < 4; ++staff)
-                            for (int l = 0; l < 5; ++l) g.fillRect (60.0f, 120.0f + staff * 170 + l * 14, 1080.0f, 2.0f);
-                        Random r (3);
-                        for (int n = 0; n < 60; ++n)
-                        {
-                            const float x = 90.0f + r.nextFloat() * 1020, y = 110.0f + (float) (r.nextInt (4) * 170 + r.nextInt (9) * 7);
-                            g.fillEllipse (x, y, 16, 12);
-                            g.fillRect (x + 14, y - 40, 2.0f, 46.0f);
-                        }
-                        g.setColour (Colour (0xffb91c1c));
-                        for (int k = 0; k < 6; ++k) g.drawLine (100.0f + k * 180, 760, 180.0f + k * 180, 700, 6.0f);
-                        const File sf2 = dir.getChildFile ("graphic-score.png");
-                        sf2.deleteFile();
-                        FileOutputStream os (sf2);
-                        PNGImageFormat().writeImageToStream (score, os);
-                        os.flush();
-                        m.loadBackgroundImage (sf2);
-                        m.setBackgroundImageAmount (Model::kDefaultImageAmount);
-                        m.setBackgroundImageCrop (false);
-                        m.background = bgWas;
-                        m.guidesVisible = true;
-                        m.notifySettings();
-                        snapshot ("background_image@2x.png", 2.0f);
-                    }
-                    p3.model.resetToDefault();
-                    check (! p3.model.bgImage.valid() && p3.model.background == DEFAULT_BACKGROUND, "image: reset to default removes it");
-                    p3.model.loadBackgroundImage (png);
-                    p3.model.newSession();
-                    check (! p3.model.bgImage.valid(), "image: new session removes it");
-                    m.clearBackgroundImage();
-                    m.setBackgroundImageAmount (Model::kDefaultImageAmount);
-                    m.setBackgroundImageCrop (false);
+                        int n = 0;
+                        for (int x = img.getWidth() / 4; x < img.getWidth() * 3 / 4; ++x)
+                            if (img.getPixelAt (x, y).getBrightness() < 0.9f) ++n;
+                        return (float) n / (img.getWidth() / 2);
+                    };
+                    const int yLine = (int) std::round ((1.0 - yFor (1.2)) * fld.getHeight());
+                    const int yNot = (int) std::round ((1.0 - yFor (1.6)) * fld.getHeight());
+                    check (rowInk (yLine) > 0.6f && rowInk (yNot) < 0.3f,
+                           "scales: Pelog's line at +1.2 st, between semitones (" + String (rowInk (yLine), 2) + " / " + String (rowInk (yNot), 2) + ")");
+                    m.setParam ("pitchGrid", gridWas);
+                    m.setParam ("scale", scaleWas);
+                    m.setParam ("pitchMin", loWas);
+                    m.setParam ("pitchMax", hiWas);
                     m.background = bgWas;
                     m.guidesVisible = guidesWas;
-                    c.setCardOpen (1, false);
+                    m.notifySettings();
                 }
                 {
                     // guide §3: none selected, the card acts on ALL SHAPES (amber badge; square and region disabled)
@@ -1296,22 +1209,23 @@ struct Runner : private Timer
                 }
                 // the demo sounds in the eight buffers, for what follows
                 for (int i = 0; i < NUM_SHAPES; ++i) pm.importInto ({ i }, data.getChildFile ("newset0_" + String (i) + ".wav"));
+                {
+                    Image img (Image::RGB, 64, 32, true);
+                    Graphics (img).fillAll (Colours::orange);
+                    const File png = dir.getChildFile ("preset-bg.png");
+                    png.deleteFile();
+                    FileOutputStream os (png);
+                    PNGImageFormat().writeImageToStream (img, os);
+                    os.flush();
+                    pm.loadBackgroundImage (png);
+                }
                 ++step; return;
             }
             case 15:
             {
                 auto& pm = presetProc->model;
-                if (! waitFor (! pm.isLoading() && pm.bufferSeconds (7) > 0, "preset sounds load")) return;
-                // the user's background image stays too
-                Image img (Image::RGB, 64, 32, true);
-                Graphics (img).fillAll (Colours::orange);
-                const File png = dir.getChildFile ("preset-bg.png");
-                {
-                    png.deleteFile();
-                    FileOutputStream os (png);
-                    PNGImageFormat().writeImageToStream (img, os);
-                }
-                pm.loadBackgroundImage (png);
+                if (! waitFor (! pm.isLoading() && pm.bufferSeconds (7) > 0 && ! pm.isLoadingImage(), "preset sounds and image load")) return;
+                // the user's background image stays too (loaded in the step before)
                 pm.setBackgroundImageAmount (0.6f);
                 pm.setBackgroundImageCrop (true);
                 const String imgId = pm.bgImage.id;
@@ -1350,6 +1264,207 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 16:
+            {
+                // ---- the background image (guide §3): a score, a map, a photo, only seen; linked in sessions
+                auto& c = editor->getInspector().content;
+                auto writePng = [this] (const String& name, int w, int h, Colour from, Colour to) -> File
+                {
+                    Image img (Image::RGB, w, h, true);
+                    {
+                        Graphics g (img);
+                        g.setGradientFill (ColourGradient (from, 0, 0, to, (float) w, (float) h, false));
+                        g.fillAll();
+                    }
+                    const File f = dir.getChildFile (name);
+                    f.deleteFile();
+                    FileOutputStream os (f);
+                    PNGImageFormat().writeImageToStream (img, os);
+                    os.flush();
+                    return f;
+                };
+                imgPng = writePng ("score.png", 400, 200, Colours::red, Colours::blue);
+                imgBig = writePng ("big.png", 4400, 60, Colours::white, Colours::grey);
+                imgDark = writePng ("dark.png", 64, 64, Colours::black, Colours::black);
+                imgBad = dir.getChildFile ("broken.png");
+                imgBad.replaceWithText ("not an image");
+                c.setCardOpen (1, true);
+                check (c.imgBtn.isVisible() && c.imgBtn.getButtonText() == "Load Image" && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(),
+                       "image: SETTINGS has Load Image, no x and no Amount / Fit without an image");
+                imgRowsH = c.idealHeight();
+                m.loadBackgroundImage (imgPng);
+                ++step; return;
+            }
+            case 17:
+            {
+                auto& c = editor->getInspector().content;
+                if (! waitFor (! m.isLoadingImage(), "image loads")) return;
+                check (m.bgImage.valid() && m.bgImage.name == "score.png" && m.bgImage.path == imgPng.getFullPathName() && m.bgImage.data.isEmpty()
+                           && std::abs (m.bgImage.amount - 0.35f) < 1e-6f && ! m.bgImage.crop && toasts.last.startsWith ("Background image: \"score.png\""),
+                       "image: a PNG becomes the background, linked (35 %, Stretch)");
+                check (c.imgBtn.getButtonText() == "score.png" && c.imgClearBtn.isVisible() && c.imgAmount.isVisible() && c.imgFit.isVisible()
+                           && c.imgAmountVal.getText() == "35 %" && c.idealHeight() > imgRowsH,
+                       "image: its name on the button, x, Amount and Fit rows");
+                // the field: colour and image mixed by Amount, under the guides
+                const bool guidesWas = m.guidesVisible;
+                imgBgWas = m.background;
+                m.guidesVisible = false;
+                m.background = Colour (0xff000000);
+                m.setBackgroundImageAmount (1.0f);
+                auto& fld = editor->getField();
+                auto shotA = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
+                m.setBackgroundImageAmount (0.5f);
+                auto shotB = fld.createComponentSnapshot ({ 0, 0, 4, 4 }, true, 1.0f);
+                const auto pa = shotA.getPixelAt (1, 1), pb = shotB.getPixelAt (1, 1);
+                check (pa.getRed() > 230 && std::abs ((int) pb.getRed() - pa.getRed() / 2) <= 8,
+                       "image: the field shows it, Amount mixes it with the colour (" + pa.toDisplayString (false) + " / " + pb.toDisplayString (false) + ")");
+                m.guidesVisible = guidesWas;
+                m.setBackgroundImageCrop (true);
+                check (c.imgFit.getState(), "image: Fit Crop");
+                // sessions link it: { path, name, amount, fit }, no image data
+                const var js = m.toSessionJson ({}, {}, false);
+                const var im = js["settings"]["image"];
+                check (im["path"].toString() == imgPng.getFullPathName() && im["name"].toString() == "score.png" && im["fit"].toString() == "crop"
+                           && std::abs ((double) im["amount"] - 0.5) < 1e-6 && ! im.hasProperty ("data") && ! JSON::toString (js).contains ("data:image"),
+                       "image: the session links it {path, name, amount, fit}, without image data");
+                m.clearBackgroundImage();
+                check (! m.bgImage.has() && ! c.imgClearBtn.isVisible() && ! c.imgAmount.isVisible(), "image: x removes it");
+                // into other processors: the linked one, a session saved with the copy inside, one that is not there
+                imgProc = std::make_unique<ShellProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                imgProc->model.applySessionJson (js, {});
+                MemoryBlock bytes;
+                imgPng.loadFileAsData (bytes);
+                var old = JSON::parse (JSON::toString (js));
+                if (auto* o = old["settings"]["image"].getDynamicObject())
+                {
+                    o->removeProperty ("path");
+                    o->setProperty ("data", "data:image/png;base64," + Base64::toBase64 (bytes.getData(), bytes.getSize()));
+                }
+                imgProc2 = std::make_unique<ShellProcessor>();
+                imgProc2->prepareToPlay (48000, 512);
+                imgProc2->model.applySessionJson (old, {});
+                m.loadBackgroundImage (imgBig);
+                ++step; return;
+            }
+            case 18:
+            {
+                auto& a = imgProc->model;
+                auto& b = imgProc2->model;
+                if (! waitFor (! m.isLoadingImage() && ! a.isLoadingImage() && ! b.isLoadingImage(), "images load")) return;
+                check (a.bgImage.valid() && a.bgImage.crop && std::abs (a.bgImage.amount - 0.5f) < 1e-6f && a.bgImage.image.getWidth() == 400
+                           && a.bgImage.name == "score.png", "image: a session brings it back from its file");
+                const var again = b.toSessionJson ({}, {}, false)["settings"]["image"];
+                check (b.bgImage.valid() && b.bgImage.image.getWidth() == 400 && again["data"].toString().startsWith ("data:image/png;base64,")
+                           && ! again.hasProperty ("path"),
+                       "image: a session saved with the copy inside still opens, and keeps it when saved again");
+                check (m.bgImage.valid() && std::max (m.bgImage.image.getWidth(), m.bgImage.image.getHeight()) <= ixi::BackImage::kMaxSide,
+                       "image: a big one is made no larger than a screen needs (" + String (m.bgImage.image.getWidth()) + " px)");
+                // a session whose image is not there: the plain colour, a red toast with its name, the link kept
+                var missing = a.toSessionJson ({}, {}, false);
+                if (auto* o = missing["settings"]["image"].getDynamicObject())
+                {
+                    o->setProperty ("path", dir.getChildFile ("gone.png").getFullPathName());
+                    o->setProperty ("name", "gone.png");
+                }
+                {
+                    const ScopedLock sl (a.store.lock);
+                    a.store.sessions["with-gone.json"] = { File(), missing };
+                }
+                const String msg = a.selectSession (a.store.displayNames().indexOf ("with-gone"));
+                const var kept = a.toSessionJson ({}, {}, false)["settings"]["image"];
+                check (msg.contains ("background image not found: gone.png") && a.store.messageIsError && a.bgImage.has() && ! a.bgImage.valid()
+                           && kept["name"].toString() == "gone.png" && kept["path"].toString().endsWith ("gone.png"),
+                       "image: not found, the plain colour, a red toast and the link stays (" + msg + ")");
+                m.loadBackgroundImage (imgBad);
+                ++step; return;
+            }
+            case 19:
+            {
+                if (! waitFor (! m.isLoadingImage(), "broken image read")) return;
+                check (m.bgImage.name == "big.png" && m.bgImage.valid() && toasts.last.contains ("Could not read") && toasts.lastIsError,
+                       "image: one that cannot be read: a red toast, the image there was stays");
+                // dropped on the window, also over a shape; a folder's pictures are not taken
+                auto& fld = editor->getField();
+                const auto sc = editor->getLocalPoint (&fld, fld.toPx (m.positionOf (0)).toInt());
+                const String nameWas = m.info[0].name;
+                editor->filesDropped ({ imgPng.getFullPathName() }, sc.x, sc.y);
+                const File folder = dir.getChildFile ("cover-folder");
+                folder.createDirectory();
+                imgDark.copyFileTo (folder.getChildFile ("cover.png"));
+                editor->filesDropped ({ folder.getFullPathName() }, 300, 300);
+                check (m.info[0].name == nameWas, "image: dropped over a shape it does not touch the shape's sound");
+                ++step; return;
+            }
+            case 20:
+            {
+                if (! waitFor (! m.isLoadingImage() && m.bgImage.name == "score.png", "dropped image loads")) return;
+                check (m.bgImage.name == "score.png", "image: dropped on the window it is the background; a folder's cover is not");
+                // the plugin state links it too, and brings it back
+                MemoryBlock st;
+                proc->getStateInformation (st);
+                const auto xml = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+                const String text = xml != nullptr ? xml->toString() : String();
+                check (text.contains ("score.png") && ! text.contains ("data:image"), "image: the plugin state links it, without image data");
+                imgProc = std::make_unique<ShellProcessor>();
+                imgProc->prepareToPlay (48000, 512);
+                imgProc->setStateInformation (st.getData(), (int) st.getSize());
+                imgProc2->model.loadBackgroundImage (imgDark);
+                // for the screenshot: something like a graphic score, at the default Amount, with the guides
+                Image score (Image::RGB, 1200, 800, true);
+                {
+                    Graphics g (score);
+                    g.fillAll (Colour (0xfff4efe2));
+                    g.setColour (Colour (0xff222222));
+                    for (int staff = 0; staff < 4; ++staff)
+                        for (int l = 0; l < 5; ++l) g.fillRect (60.0f, 120.0f + staff * 170 + l * 14, 1080.0f, 2.0f);
+                    Random r (3);
+                    for (int n = 0; n < 60; ++n)
+                    {
+                        const float x = 90.0f + r.nextFloat() * 1020, y = 110.0f + (float) (r.nextInt (4) * 170 + r.nextInt (9) * 7);
+                        g.fillEllipse (x, y, 16, 12);
+                        g.fillRect (x + 14, y - 40, 2.0f, 46.0f);
+                    }
+                    g.setColour (Colour (0xffb91c1c));
+                    for (int k = 0; k < 6; ++k) g.drawLine (100.0f + k * 180, 760, 180.0f + k * 180, 700, 6.0f);
+                }
+                const File sf2 = dir.getChildFile ("graphic-score.png");
+                sf2.deleteFile();
+                {
+                    FileOutputStream os (sf2);
+                    PNGImageFormat().writeImageToStream (score, os);
+                }
+                m.loadBackgroundImage (sf2);
+                ++step; return;
+            }
+            case 21:
+            {
+                auto& a = imgProc->model;
+                auto& b = imgProc2->model;
+                if (! waitFor (! m.isLoadingImage() && ! a.isLoadingImage() && ! b.isLoadingImage(), "state image and dark image load")) return;
+                check (a.bgImage.valid() && a.bgImage.name == "score.png", "image: the plugin state brings it back");
+                // ink: guides and texts go light by the colour and the image together
+                b.background = Colours::white;
+                b.setBackgroundImageAmount (1.0f);
+                const bool darkWith = b.isFieldDark();
+                b.setBackgroundImageAmount (0.0f);
+                check (darkWith && ! b.isFieldDark(), "image: a dark image on a white colour makes the ink light");
+                b.resetToDefault();
+                check (! b.bgImage.has() && b.background == DEFAULT_BACKGROUND, "image: reset to default removes it");
+                a.newSession();
+                check (! a.bgImage.has(), "image: new session removes it");
+                m.setBackgroundImageAmount (Model::kDefaultImageAmount);
+                m.setBackgroundImageCrop (false);
+                m.background = imgBgWas;
+                m.guidesVisible = true;
+                m.notifySettings();
+                snapshot ("background_image@2x.png", 2.0f);
+                m.clearBackgroundImage();
+                editor->getInspector().content.setCardOpen (1, false);
+                imgProc.reset();
+                imgProc2.reset();
+                ++step; return;
+            }
+            case 22:
                 finish();
                 return;
             default: return;

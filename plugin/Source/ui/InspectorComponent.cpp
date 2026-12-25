@@ -262,13 +262,13 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recSourceBox.setTooltip ("What to sample: an input of the sound card (in a plugin, of the host), Shell's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
     recGainLbl.setText ("Gain");
-    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.1);
+    recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.0);   // pixel by pixel (guide §3); shown to 0.1 dB
     recGain.setTooltip ("The level of what is sampled, before the meter and Start at, one value per source. For Shell's output "
                         "it makes up what a shape loses (+11.8 dB: a shape at the default volume plays a recording at its own "
                         "level). Double-click: the default");
     recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
     recStartLbl.setText ("Start at");
-    recThreshold.setRange (kRecThresholdOff, 0.0, 1.0);
+    recThreshold.setRange (kRecThresholdOff, 0.0, 0.0);   // pixel by pixel; shown to 1 dB
     recThreshold.setTooltip ("Wait until the sound reaches this level, then start at once (all the way left = off: start on the next beat)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
     recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): slot 1 records into buffer 1 "
@@ -290,12 +290,11 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
     imgLbl.setText ("Image");
     imgLbl.setTooltip ("A picture behind the field: a score, a graphic score, a map or a photo to play over. Only seen: it does not change the sound");
-    imgBtn.setTooltip ("Choose a PNG or JPG for the field's background (also: drop one on the window). Sessions keep a copy of it");
     imgBtn.onClick = [this] { if (onLoadImage) onLoadImage(); };
     imgClearBtn.setTooltip ("Remove the background image");
     imgClearBtn.onClick = [this] { model.clearBackgroundImage(); };
     imgAmountLbl.setText ("Amount");
-    imgAmount.setRange (0.0, 100.0, 1.0);
+    imgAmount.setRange (0.0, 100.0, 0.0);   // pixel by pixel; shown to 1 %
     imgAmount.setDoubleClickReturnValue (true, Model::kDefaultImageAmount * 100.0);
     imgAmount.setTooltip ("How much of the image shows over the background colour, so that the shapes and the guides read well. Double-click: 35 %");
     imgAmount.onValueChange = [this] { if (! updating) model.setBackgroundImageAmount ((float) imgAmount.getValue() / 100.0f); };
@@ -304,8 +303,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                        "Crop: it keeps its proportions and fills the field (the shapes move over it when the window changes shape)");
     imgFit.onChange = [this] (bool crop) { if (! updating) model.setBackgroundImageCrop (crop); };
     add ({ &imgLbl, &imgBtn, &imgClearBtn, &imgAmountLbl, &imgAmount, &imgAmountVal, &imgFitLbl, &imgFit });
-    sessionRow.onSelect = [this] (int i) { model.notifyToast (model.selectSession (i)); };
-    sessionRow.onRemove = [this] (int i) { model.notifyToast (model.store.remove (i)); rebuildSessions(); };
+    sessionRow.onSelect = [this] (int i) { const auto msg = model.selectSession (i); model.notifyToast (msg, model.store.messageIsError); };
+    sessionRow.onRemove = [this] (int i) { const auto msg = model.store.remove (i); model.notifyToast (msg, model.store.messageIsError); rebuildSessions(); };
     sessionRow.onSave = [this] { if (onSaveSession) onSaveSession(); };
     sessionRow.onImport = [this] { if (onImportSession) onImportSession(); };
     sessionRow.onNew = [this] { model.newSession(); };
@@ -488,6 +487,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
         sameEffect = sameEffect && t.effect == s.effect;
         loudest = std::max (loudest, t.volume);
     }
+    togglesLit = { allMute, allReverse, allLock };
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
@@ -530,13 +530,16 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");
     {
         const auto& im = model.bgImage;
-        String name = im.valid() ? im.name : String ("Load Image");
+        String name = im.has() ? im.name : String ("Load Image");   // also when not found: its name and x (guide §3)
         if (name.length() > 26) name = name.substring (0, 25) + String::fromUTF8 ("\xe2\x80\xa6");
         imgBtn.setButtonText (name);
-        imgAmount.setValue (std::round (im.amount * 100.0f), dontSendNotification);
+        imgAmount.setValue (im.amount * 100.0f, dontSendNotification);
         imgAmountVal.setText (String (roundToInt (im.amount * 100.0f)) + " %");
         imgFit.setState (im.crop);
-        if (im.valid() != laidOutImage && getWidth() > 0)
+        imgBtn.setTooltip (im.has() && ! im.valid() && ! model.isLoadingImage()
+                               ? "Not found: \"" + im.name + "\". Click to choose another (the session keeps the link)"
+                               : String ("Choose a PNG or JPG for the field's background (also: drop one on the window). Sessions link it, like the sounds"));
+        if (im.has() != laidOutImage && getWidth() > 0)
         {
             resized();   // the Amount and Fit rows come or go
             if (auto* ic = findParentComponentOfClass<InspectorComponent>()) ic->resized();
@@ -904,7 +907,7 @@ void InspectorContent::resized()
     }
     {
         // Image (guide §3): Load Image / its name | x; with an image, Amount and Fit
-        const bool has = model.bgImage.valid();
+        const bool has = model.bgImage.has();
         laidOutImage = has;
         y += 5;
         imgLbl.setBounds (ix, y, 52, btnH);

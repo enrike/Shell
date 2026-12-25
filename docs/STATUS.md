@@ -138,28 +138,29 @@ docs/DESIGN.md.
 
 ## Next
 
-Where this stopped (2026-12-24, 15:50 UTC): `first-version` is clean and pushed (last commit: background image,
-pushed with `[skip ci]`). The last CI build is 633ca0e (full screen); everything after it was built and tested here
-(g++, g++-11, ASan/UBSan) but not on CI. **Up to date with the guide's `main` at 3ed4656** (keep this line current).
-Done since (owner's OK): sliders closer (Volume / Rotation and Gain / Start at, 1 px apart), "The common line comes
-first" copied into CLAUDE.md.
+Guide: dca044f (session-presets branch, 2026-12-25; `templates/scripts/check-guide.sh` passes but for this line until now)
 
-Guide notices waiting for the owner's OK (relayed; 1 and 2 done, the rest waits):
-1. (done) Sliders closer together (guide 5fe149b, §3 "Side panel measures"): 1 px instead of 5 between two adjacent
-   horizontal slider rows (Volume / Rotation, Gain / Start at).
-2. (done) "The common line comes first" (guide 9d35cc5, 3ed4656, `templates/CLAUDE.md`): copy that point into this
-   CLAUDE.md; note in this file the guide commit Shell is up to date with. Only the guide session
-   (session_01UHj6KcXnNyFk2eF1S7wsi9) edits ixi-juce-guide: proposals go to it with `send_message`.
-3. Shell's copy of `SessionRow.h` has a local `showReset` (against the rule): the guide's new `SessionRow.h` has no
-   reset at all, so copying it unchanged fixes this (with step 4).
-4. Presets (guide §5 "Presets", main 13a458d+): 1 Calm, 2 Rhythm, 3 Melody, 4 Extreme, on a branch
-   `session-presets` (from `first-version`); copy `templates/session/SessionStore.h` and `SessionRow.h` unchanged
-   (`setNewSessionTooltip`). A preset's shapes have no `buffer` key and must keep their sound (today
-   `applySessionJson` would publish an empty buffer), and a preset leaves the background image, its Amount and Fit.
-   The owner listens to the four before the merge.
-5. Guide branch `shell-porting-notes` (5e81b65, an earlier Shell session, 2026-12-17: Director movies without
-   script text, reading Pd patches) is not merged; the guide session asked whether it still holds. Proposed: yes,
-   pass its text to the guide session.
+Where this stopped (2026-12-25): branch **`session-presets`** (from `first-version`), the owner asked: "haz la lista que te
+ha mandado la guía en session-presets y prepárame un build". The list (guide session, `main` dca044f, `SYNC.md`):
+1. done: templates copied unchanged: `SessionStore.h`, `SessionRow.h`, `ui/Toast.h`, `look/IxiUiKit.h`, `look/BackImage.h`,
+   `snippets/PitchGrid.h` (dsp/PitchGrid.h removed; `using ixi::...` in ShellEngine.h), `scripts/tsan-build.sh`.
+2. done: background image **linked** (`settings.image = { path, name, amount, fit }`; older `data` copies still open and
+   are kept), read off the message thread (`Model::readImage`, `BackImage::load / unpack`), drawn with
+   `BackImage::draw` + `FieldComponent::backScaled`; not found: plain colour, red toast, the link stays; a folder's
+   pictures are not taken on drop; ink from colour + image (`Model::isFieldDark`). Tests: steps 16-21.
+3. done: sliders pixel by pixel (Gain, Start at, Amount continuous; Gain not rounded when applied).
+4. done: the 16 scales (Pelog between semitones; grid lines via `forEachScaleNote`). Release notes must say: a DAW
+   automation of `Scale` recorded before may change scale.
+5. done: red error toasts (`notifyToast (msg, isError)`, `store.messageIsError`; drops use `SessionStore::importFiles`).
+6. TO DO: a click on an empty part of the panel must not give the keyboard to a menu (guide §10):
+   `setMouseClickGrabsKeyboardFocus (false)` on the panel, its Viewport and its content.
+7. TO DO: Pitch Range: drop Shell's own `drawLinearSlider` (IxiLookAndFeel draws the two round thumbs now).
+8. TO DO: run `bash <guide>/templates/scripts/check-guide.sh` from the app (all clean expected).
+Then: help text (linked image, the new scales, presets already in), DESIGN / DECISIONS (image linked, not copied:
+replaces the 2026-12-24 "copy" entry), g++ + g++-11 `xvfb-run -a ctest`, `scripts/asan-build.sh`, screenshot, commit;
+ask the owner, then push `session-presets` **with** a build (no `[skip ci]`) and give the artifact link; then tell
+the guide session (session_01UHj6KcXnNyFk2eF1S7wsi9) the commit. The owner also listens to the four presets before
+the merge. Last CI build the owner may not have tried: run 51557185706 (633ca0e, full screen).
 
 Then, as before:
 1. The owner tries it: push `first-version` only when the owner says "sube" (the branch push builds the Linux

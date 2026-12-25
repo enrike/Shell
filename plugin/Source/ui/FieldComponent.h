@@ -82,7 +82,8 @@ private:
     void endDrag();
     void updateCursor();
     void recordPoint();
-    juce::Colour ink() const;     // text and slots: black on light backgrounds, light grey on dark ones
+    juce::Colour ink() const;     // text and slots: black on light fields, light grey on dark ones (colour and image)
+    ixi::BackImage::Scaled backScaled;   // the background image scaled to the field, kept between paints
 
     Model& model;
     juce::Image guides;

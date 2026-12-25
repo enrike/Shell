@@ -138,8 +138,7 @@ int FieldComponent::slotAt (Point<float> px) const
 
 Colour FieldComponent::ink() const
 {
-    const auto c = model.background;
-    return c.getRed() + c.getGreen() + c.getBlue() < 300 ? Colour (0xffc8c8c8) : Colours::black;
+    return model.isFieldDark() ? Colour (0xffc8c8c8) : Colours::black;   // the colour and the image together (guide §3)
 }
 
 // ---------------------------------------------------------------- timer
@@ -209,11 +208,7 @@ void FieldComponent::paintGuides (Graphics& g)
     {
         // the background image under the guides and the shapes, mixed with the colour by Amount, in this one cached
         // layer (never scaled on every frame). Stretch keeps each shape on the same point of the image.
-        gg.setOpacity (im.amount);
-        gg.drawImage (im.image, getLocalBounds().toFloat(),
-                      im.crop ? RectanglePlacement (RectanglePlacement::fillDestination | RectanglePlacement::xMid | RectanglePlacement::yMid)
-                              : RectanglePlacement (RectanglePlacement::stretchToFit));
-        gg.setOpacity (1.0f);
+        ixi::BackImage::draw (gg, getLocalBounds().toFloat(), im.image, im.amount, im.crop, backScaled);
     }
     if (! model.guidesVisible) { g.drawImageAt (guides, 0, 0); return; }
 
@@ -254,8 +249,8 @@ void FieldComponent::paintGuides (Graphics& g)
         };
         if (p.pitchGrid == PitchGrid::Scale)
         {
-            for (int st = (int) std::ceil (lo); st <= (int) std::floor (hi); ++st)
-                if (inScale (st, p.scale)) gridLine (st, st % 12 == 0);
+            // the scale's notes may lie between semitones (Pelog): go through the notes, not the semitones
+            forEachScaleNote (p.scale, lo, hi, [&] (double st, bool isRoot) { gridLine (st, isRoot); });
         }
         else if (p.pitchGrid == PitchGrid::Harmonic)
         {

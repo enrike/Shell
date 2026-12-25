@@ -53,7 +53,7 @@ public:
 
 private:
     void timerCallback() override;
-    void toast (const juce::String& s) override { toastView.show (s); toastView.toFront (false); }
+    void toast (const juce::String& s, bool isError) override { toastView.show (s, isError); toastView.toFront (false); }
     void toggleInspector();
     void toggleGuides();
     void toggleSequence();   // Hide Sequence (S)

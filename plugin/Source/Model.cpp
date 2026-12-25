@@ -110,77 +110,69 @@ static double stateNum (const var& v, double lo, double hi, double fallback)
 }
 
 // ---------------------------------------------------------------- background image (guide §3)
-/** The session's copy of a picture: up to 1600 px, JPEG 0.82 (PNG when transparent), smaller until it fits about
-    600 000 characters. */
-static String imageToDataUrl (const Image& source)
+bool Model::isFieldDark() const
 {
-    if (! source.isValid()) return {};
-    bool transparent = false;
-    if (source.hasAlphaChannel())
-    {
-        const Image::BitmapData bd (source, Image::BitmapData::readOnly);
-        const int sy = std::max (1, bd.height / 256), sx = std::max (1, bd.width / 256);
-        for (int y = 0; y < bd.height && ! transparent; y += sy)
-            for (int x = 0; x < bd.width; x += sx)
-                if (bd.getPixelColour (x, y).getAlpha() < 255) { transparent = true; break; }
-    }
-    int maxSide = 1600;
-    for (int attempt = 0; attempt < 16; ++attempt)
-    {
-        Image img = source;
-        const int side = std::max (source.getWidth(), source.getHeight());
-        if (side > maxSide)
-        {
-            const double k = (double) maxSide / side;
-            img = source.rescaled (std::max (1, roundToInt (source.getWidth() * k)), std::max (1, roundToInt (source.getHeight() * k)),
-                                   Graphics::highResamplingQuality);
-        }
-        MemoryOutputStream mo;
-        if (transparent) PNGImageFormat().writeImageToStream (img, mo);
-        else
-        {
-            JPEGImageFormat jpeg;
-            jpeg.setQuality (0.82f);
-            jpeg.writeImageToStream (img.convertedToFormat (Image::RGB), mo);
-        }
-        String url = String (transparent ? "data:image/png;base64," : "data:image/jpeg;base64,") + Base64::toBase64 (mo.getData(), mo.getDataSize());
-        if (url.length() <= 600000 || maxSide <= 64) return url;
-        maxSide = (int) (std::min (maxSide, side) * 0.8);
-    }
-    return {};
+    // Shell's threshold for the colour (r + g + b < 300), with the image's brightness mixed in by Amount
+    const float mix = bgImage.valid() ? bgImage.amount * bgImage.cover : 0.0f;
+    const float colour = (background.getFloatRed() + background.getFloatGreen() + background.getFloatBlue()) / 3.0f;
+    return colour * (1.0f - mix) + bgImage.brightness * mix < 300.0f / 765.0f;
 }
 
-static Image imageFromDataUrl (const String& url)
+/** Decoding and scaling are slow: on the loader's thread. Only the last request counts. */
+void Model::readImage (std::function<ixi::BackImage::Picture()> read, std::function<void (ixi::BackImage::Picture)> done)
 {
-    const auto b64 = url.fromFirstOccurrenceOf (",", false, false);
-    if (b64.isEmpty()) return {};
-    MemoryOutputStream mo;
-    if (! Base64::convertFromBase64 (mo, b64)) return {};
-    return ImageFileFormat::loadFrom (mo.getData(), mo.getDataSize());
+    WeakReference<Model> weak (this);
+    const int request = ++imageRequest;
+    ++imageJobs;
+    loader.addJob ([weak, request, read, done]
+    {
+        auto picture = read();
+        MessageManager::callAsync ([weak, request, done, picture]
+        {
+            auto* m = weak.get();
+            if (m == nullptr) return;
+            --m->imageJobs;
+            if (request == m->imageRequest) done (picture);
+        });
+    });
 }
 
-bool Model::loadBackgroundImage (const File& f)
+/** Changes when the file does, so that a corrected score is read again. */
+static String linkId (const File& f) { return f.getFullPathName() + "|" + String (f.getLastModificationTime().toMilliseconds()); }
+/** The same for the copy inside an older session. */
+static String copyId (const String& data) { return "i" + String::toHexString (data.hashCode64()); }
+
+void Model::setImage (const ixi::BackImage::Picture& p)
 {
-    const Image img = ImageFileFormat::loadFrom (f);
-    const String url = img.isValid() ? imageToDataUrl (img) : String();
-    const Image seen = imageFromDataUrl (url);
-    if (! seen.isValid())
-    {
-        notifyToast ("Could not read \"" + f.getFileName() + "\" as an image (PNG or JPG)" + String (bgImage.valid() ? ": the background image stays." : "."));
-        return false;
-    }
-    bgImage.name = f.getFileName();
-    bgImage.dataUrl = url;
-    bgImage.id = String::toHexString ((int64) url.hashCode64());
-    bgImage.image = seen;
+    bgImage.image = p.image;
+    bgImage.brightness = p.brightness;
+    bgImage.cover = p.cover;
     notifySettings();
-    notifyToast ("Background image: " + f.getFileName() + " (only seen: it does not change the sound).");
-    return true;
+}
+
+void Model::loadBackgroundImage (const File& file)
+{
+    readImage ([file] { return ixi::BackImage::load (file); },
+               [this, file] (ixi::BackImage::Picture p)
+               {
+                   if (! p.ok())
+                   {
+                       notifyToast ("Could not read \"" + file.getFileName() + "\" as an image (PNG or JPG)"
+                                    + String (bgImage.valid() ? ": the background image stays." : "."), true);
+                       return;
+                   }
+                   bgImage.name = file.getFileName();
+                   bgImage.path = file.getFullPathName();
+                   bgImage.data = {};
+                   bgImage.id = linkId (file);
+                   setImage (p);
+                   notifyToast ("Background image: \"" + file.getFileName() + "\" (only seen: it does not change the sound). Amount and Fit are in SETTINGS.");
+               });
 }
 
 void Model::clearBackgroundImage()
 {
-    if (! bgImage.valid() && bgImage.dataUrl.isEmpty()) return;
+    ++imageRequest;   // one still being read does not come back
     const float amount = bgImage.amount;
     const bool crop = bgImage.crop;
     bgImage = {};
@@ -199,6 +191,53 @@ void Model::setBackgroundImageCrop (bool c)
 {
     bgImage.crop = c;
     notifySettings();
+}
+
+var Model::imageToJson() const
+{
+    auto* o = new DynamicObject();
+    var v (o);
+    if (bgImage.data.isEmpty()) o->setProperty ("path", bgImage.path);
+    o->setProperty ("name", bgImage.name);
+    o->setProperty ("amount", std::round (bgImage.amount * 10000.0) / 10000.0);
+    o->setProperty ("fit", bgImage.crop ? "crop" : "stretch");
+    if (bgImage.data.isNotEmpty()) o->setProperty ("data", bgImage.data);   // an older session's copy, as it was
+    return v;
+}
+
+void Model::imageFromJson (const var& v, const File& sessionFile)
+{
+    ++imageRequest;
+    missingImage = {};
+    String name;
+    const File file = ixi::SessionStore::resolveFile (v, sessionFile, name);
+    const String path = v["path"].toString(), data = path.isEmpty() ? v["data"].toString() : String();
+    if (! v.isObject() || (name.isEmpty() && data.isEmpty()))
+    {
+        const float amount = bgImage.amount;
+        const bool crop = bgImage.crop;
+        bgImage = {};
+        bgImage.amount = amount;
+        bgImage.crop = crop;
+        return;
+    }
+    const bool found = data.isNotEmpty() || file != File();
+    const String id = data.isNotEmpty() ? copyId (data) : found ? linkId (file) : "missing|" + path + "|" + name;
+    if (bgImage.id != id) bgImage.image = {};
+    bgImage.id = id;
+    bgImage.name = name;
+    bgImage.path = data.isEmpty() && found ? file.getFullPathName() : path;
+    bgImage.data = data;
+    bgImage.amount = (float) num (v["amount"], 0, 1, kDefaultImageAmount);
+    bgImage.crop = v["fit"].toString() == "crop";
+    if (! found) { missingImage = name; return; }   // the plain colour; the link stays
+    if (bgImage.image.isValid()) return;
+    readImage ([data, file] { return data.isNotEmpty() ? ixi::BackImage::unpack (data) : ixi::BackImage::load (file); },
+               [this, name] (ixi::BackImage::Picture p)
+               {
+                   if (p.ok()) setImage (p);
+                   else notifyToast ("Could not read the background image \"" + name + "\".", true);
+               });
 }
 
 static var pathToVar (const PathData& p)
@@ -672,7 +711,8 @@ void Model::setSampling (bool on)
         const auto src = recSource();
         if (src != RecSource::Output && numInputs.load() == 0)
             notifyToast (String ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give Shell an input in the host)")
-                         + (src == RecSource::InputPlusOutput ? ": sampling the Shell output only." : ", or sample the Shell output."));
+                         + (src == RecSource::InputPlusOutput ? ": sampling the Shell output only." : ", or sample the Shell output."),
+                         src != RecSource::InputPlusOutput);   // an error when nothing can be sampled
         if (! flag ("play") && engine.status.synced.load() == 0) setParam ("play", 1.0f);
     }
     setParam ("sampling", on ? 1.0f : 0.0f);
@@ -689,7 +729,7 @@ void Model::setRecSource (RecSource s)
 void Model::setRecGainDb (RecSource s, float db)
 {
     const int i = jlimit (0, kNumRecSources - 1, (int) s);
-    recGains[(size_t) i] = std::round (jlimit (kRecGainMinDb, kRecGainMaxDb, db) * 10.0f) / 10.0f;
+    recGains[(size_t) i] = jlimit (kRecGainMinDb, kRecGainMaxDb, db);   // as the slider gives it (guide §3: pixel by pixel)
     notifySampling();
 }
 
@@ -890,7 +930,7 @@ void Model::importInto (std::set<int> targets, const File& file)
             auto* m = weak.get();
             if (m == nullptr) return;
             --m->loadingJobs;
-            if (data == nullptr) { m->notifyToast ("Could not import: " + error + "."); return; }
+            if (data == nullptr) { m->notifyToast ("Could not import: " + error + ".", true); return; }
             const bool cut = error.isNotEmpty();
             int left = (int) targets.size();
             for (int i : targets)
@@ -905,7 +945,7 @@ void Model::importInto (std::set<int> targets, const File& file)
                     b->imported = true;
                     m->publishBuffer (i, std::move (b), file.getFileName(), cut ? File() : file);
                 }
-                catch (const std::bad_alloc&) { m->notifyToast ("Not enough memory to import into every shape."); break; }
+                catch (const std::bad_alloc&) { m->notifyToast ("Not enough memory to import into every shape.", true); break; }
             }
             m->notifyBuffers();
             String who;
@@ -925,7 +965,7 @@ void Model::copySound (int from, std::set<int> to)
     for (auto it = to.begin(); it != to.end();) it = (*it < 0 || *it >= NUM_SHAPES) ? to.erase (it) : std::next (it);
     if (to.empty()) return;
     const auto* src = pool.bufferOf (from);
-    if (src == nullptr || src->len.load() <= 0) { notifyToast ("Nothing to copy: that shape's buffer is empty."); return; }
+    if (src == nullptr || src->len.load() <= 0) { notifyToast ("Nothing to copy: that shape's buffer is empty.", true); return; }
     const int len = src->len.load();
     const File f = bufferHasFile (from) ? info[(size_t) from].file : File();
     const String name = info[(size_t) from].name.isNotEmpty() ? info[(size_t) from].name : String ("copy");
@@ -940,7 +980,7 @@ void Model::copySound (int from, std::set<int> to)
             b->len = len;
             publishBuffer (k, std::move (b), name, f);
         }
-        catch (const std::bad_alloc&) { notifyToast ("Not enough memory to copy the sound."); break; }
+        catch (const std::bad_alloc&) { notifyToast ("Not enough memory to copy the sound.", true); break; }
         auto& t = shapes[(size_t) k];
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
@@ -989,16 +1029,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("effectsOn", flag ("effectsOn"));
     settings->setProperty ("backgroundColor", colourToHex (background));
-    if (bgImage.valid())
-    {
-        auto im = std::make_unique<DynamicObject>();   // a copy, not a path: the session opens whole anywhere
-        im->setProperty ("name", bgImage.name);
-        im->setProperty ("id", bgImage.id);
-        im->setProperty ("amount", bgImage.amount);
-        im->setProperty ("fit", bgImage.crop ? "crop" : "stretch");
-        im->setProperty ("data", bgImage.dataUrl);
-        settings->setProperty ("image", var (im.release()));
-    }
+    if (bgImage.has()) settings->setProperty ("image", imageToJson());   // linked, like the buffers (guide §3)
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("sequenceVisible", sequenceVisible);
     root->setProperty ("settings", var (settings.release()));
@@ -1073,33 +1104,16 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     return var (root.release());
 }
 
-void Model::applyLook (const var& g, bool keepImage)
+void Model::applyLook (const var& g, bool keepImage, const File& sessionFile)
 {
     background = hexToColour (g["backgroundColor"].toString(), DEFAULT_BACKGROUND);
     if (! (keepImage && ! g.hasProperty ("image")))   // a preset without an image leaves the user's (guide §5)
-    {
-        const var im = g["image"];
-        const String data = im.isObject() ? im["data"].toString() : String();
-        if (data.isEmpty()) { bgImage.image = {}; bgImage.dataUrl = {}; bgImage.name = {}; bgImage.id = {}; }
-        else
-        {
-            const String id = im["id"].toString();
-            if (! (bgImage.valid() && id.isNotEmpty() && id == bgImage.id))
-            {
-                bgImage.image = imageFromDataUrl (data);
-                bgImage.dataUrl = bgImage.image.isValid() ? data : String();
-                bgImage.id = id.isNotEmpty() ? id : String::toHexString ((int64) data.hashCode64());
-            }
-            bgImage.name = im["name"].toString();
-            bgImage.amount = (float) num (im["amount"], 0, 1, kDefaultImageAmount);
-            bgImage.crop = im["fit"].toString() == "crop";
-        }
-    }
+        imageFromJson (g["image"], sessionFile);
     guidesVisible = g.hasProperty ("guides") ? (bool) g["guides"] : true;
     sequenceVisible = g.hasProperty ("sequenceVisible") ? (bool) g["sequenceVisible"] : true;
 }
 
-void Model::applySettingsJson (const var& g, bool keepImage)
+void Model::applySettingsJson (const var& g, bool keepImage, const File& sessionFile)
 {
     setParam ("masterVolume", (float) num (g["masterVolumeDb"], MIN_DB, MAX_DB, 0));
     setParam ("bpm", (float) num (g["bpm"], MIN_BPM, MAX_BPM, DEFAULT_BPM));
@@ -1116,7 +1130,7 @@ void Model::applySettingsJson (const var& g, bool keepImage)
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
-    applyLook (g, keepImage);
+    applyLook (g, keepImage, sessionFile);
 }
 
 bool Model::applySessionJson (const var& data, const File& sessionFile)
@@ -1129,8 +1143,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     // so every shape keeps its sound, and without `image` the background image stays
     bool preset = true;
     for (const auto& v : *arr) preset = preset && ! v.hasProperty ("buffer");
-    if (restoringState) applyLook (data["settings"], preset);   // the parameters come from the APVTS part of the plugin state
-    else applySettingsJson (data["settings"], preset);
+    if (restoringState) applyLook (data["settings"], preset, sessionFile);   // the parameters come from the APVTS part of the plugin state
+    else applySettingsJson (data["settings"], preset, sessionFile);
 
     struct Load { int shape; File file; };
     std::vector<Load> toLoad;
@@ -1170,10 +1184,9 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         // its buffer: by path, else the same name next to the session file; none in a preset: it keeps its sound
         if (! v.hasProperty ("buffer")) continue;
         const var buf = v["buffer"];
-        const String path = buf["path"].toString(), name = buf["name"].toString();
-        File f;
-        if (File::isAbsolutePath (path) && File (path).existsAsFile()) f = File (path);
-        else if (sessionFile != File() && name.isNotEmpty() && sessionFile.getSiblingFile (name).existsAsFile()) f = sessionFile.getSiblingFile (name);
+        const String path = buf["path"].toString();
+        String name;
+        const File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
         if (f != File()) toLoad.push_back ({ i, f });
         else
         {
@@ -1233,7 +1246,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                     m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File());
                 }
                 m->notifyBuffers();
-                if (! bad.isEmpty()) m->notifyToast ("Could not read: " + bad.joinIntoString (", ") + ".");
+                if (! bad.isEmpty()) m->notifyToast ("Could not read: " + bad.joinIntoString (", ") + ".", true);
             });
         });
     }
@@ -1245,7 +1258,13 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     String note;
     if (! toLoad.empty()) note << "loading " << (int) toLoad.size() << " buffer" << (toLoad.size() == 1 ? "" : "s");
     if (! missing.isEmpty()) note << (note.isEmpty() ? "" : DOT) << "missing: " << missing.joinIntoString (", ");
+    if (missingImage.isNotEmpty())
+    {
+        note << (note.isEmpty() ? "" : DOT) << "background image not found: " << missingImage;
+        if (restoringState) notifyToast ("Background image not found: \"" + missingImage + "\".", true);
+    }
     lastSessionNote = note;
+    lastSessionMisses = ! missing.isEmpty() || missingImage.isNotEmpty();
     return true;
 }
 
@@ -1259,7 +1278,8 @@ String Model::saveSessionTo (const File& target)
     for (auto& in : info)
         if (in.file.isAChildOf (stateRoot)) in.file = File();
     const auto data = toSessionJson (f.getParentDirectory(), prefix, false);
-    if (! f.replaceWithText (JSON::toString (data))) return "Could not write \"" + f.getFileName() + "\".";
+    store.messageIsError = ! f.replaceWithText (JSON::toString (data));
+    if (store.messageIsError) return "Could not write \"" + f.getFileName() + "\".";
     int written = 0;
     for (int i = 0; i < NUM_SHAPES; ++i)
         if (info[(size_t) i].file.getFileName().startsWith (prefix) && info[(size_t) i].file.getParentDirectory() == f.getParentDirectory()) ++written;
@@ -1275,7 +1295,9 @@ String Model::saveSessionTo (const File& target)
 String Model::selectSession (int index)
 {
     lastSessionNote = {};
+    lastSessionMisses = false;
     String msg = store.select (index);
+    if (lastSessionMisses) store.messageIsError = true;   // a buffer not found (the note below names it)
     if (lastSessionNote.isNotEmpty()) msg = msg.upToLastOccurrenceOf (".", false, false) + DOT + lastSessionNote + ".";
     bool preset = false;
     {
@@ -1314,6 +1336,7 @@ void Model::newSession()
     selected.clear();
     shown = 0;
     background = DEFAULT_BACKGROUND;
+    ++imageRequest;
     bgImage = {};   // as the background colour (guide)
     guidesVisible = true;
     sequenceVisible = true;
@@ -1339,6 +1362,7 @@ void Model::resetToDefault()
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
     setParam ("sampling", wasSampling ? 1.0f : 0.0f);
     background = DEFAULT_BACKGROUND;
+    ++imageRequest;
     bgImage = {};
     guidesVisible = true;
     sequenceVisible = true;
@@ -1355,18 +1379,7 @@ ValueTree Model::toValueTree()
     const File dir = (stateDir != File() ? stateDir
                                          : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state"))
                          .getChildFile (instanceId);
-    // background images once, by id (guide §3): the sessions in the state carry only their id
-    auto images = std::make_unique<DynamicObject>();
-    auto strip = [&images] (const var& session) -> var
-    {
-        const var im = session["settings"]["image"];
-        if (! im.isObject() || im["data"].toString().isEmpty()) return session;
-        images->setProperty (im["id"].toString(), im["data"]);
-        var copy = session.clone();   // deep: the strings themselves are shared, not copied
-        if (auto* o = copy["settings"]["image"].getDynamicObject()) o->removeProperty ("data");
-        return copy;
-    };
-    v.setProperty ("session", JSON::toString (strip (toSessionJson (dir, {}, true)), true), nullptr);
+    v.setProperty ("session", JSON::toString (toSessionJson (dir, {}, true), true), nullptr);   // the image linked, no data
     // the SAMPLING card's settings are plugin state, not session data (guide)
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     v.setProperty ("startAtDb", recThresholdDb(), nullptr);
@@ -1374,17 +1387,6 @@ ValueTree Model::toValueTree()
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
     store.toState (v);
-    {
-        // the session list without the image data (each image once, below)
-        const var list = JSON::parse (v.getProperty ("sessions").toString());
-        if (const auto* items = list.getArray())
-        {
-            for (const auto& item : *items)
-                if (auto* o = item.getDynamicObject()) o->setProperty ("data", strip (item["data"]));
-            v.setProperty ("sessions", JSON::toString (list, true), nullptr);
-        }
-    }
-    v.setProperty ("images", JSON::toString (var (images.release()), true), nullptr);
     return v;
 }
 
@@ -1400,21 +1402,8 @@ void Model::fromValueTree (const ValueTree& v)
     sessionsOpen = stateNum (v.getProperty ("sessionsOpen", 0), 0, 1, 0) >= 0.5;
     settingsOpen = stateNum (v.getProperty ("settingsOpen", 0), 0, 1, 0) >= 0.5;
     store.fromState (v);
-    const var images = JSON::parse (v.getProperty ("images").toString());
-    auto attach = [&images] (const var& session)   // the image data back into each session that names it
-    {
-        const var im = session["settings"]["image"];
-        if (auto* o = im.getDynamicObject(); o != nullptr && im["data"].toString().isEmpty())
-            if (const var d = images[Identifier (im["id"].toString().isNotEmpty() ? im["id"].toString() : String ("_"))]; d.isString())
-                o->setProperty ("data", d);
-    };
-    {
-        const ScopedLock sl (store.lock);
-        for (auto& [key, e] : store.sessions) attach (e.data);
-    }
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());
-    attach (data);
     if (data.isObject() && data["shapes"].isArray())
     {
         restoringState = true;

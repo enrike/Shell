@@ -25,10 +25,29 @@
 #include <memory>
 #include <vector>
 
-#include "PitchGrid.h"
+#include "../ixi/snippets/PitchGrid.h"
 
 namespace shell
 {
+// the guide's pitch grid (templates/snippets/PitchGrid.h, namespace ixi), used here as Shell's own names
+using ixi::PitchGrid;
+using ixi::kNumPitchGrids;
+using ixi::kPitchGridIds;
+using ixi::kPitchGridNames;
+using ixi::ScaleDef;
+using ixi::kScales;
+using ixi::kNumScales;
+using ixi::kDefaultScale;
+using ixi::kMaxHarmonic;
+using ixi::pitchGridFromIndex;
+using ixi::clampScale;
+using ixi::forEachScaleNote;
+using ixi::snapToScale;
+using ixi::harmonicSemitones;
+using ixi::harmonicCount;
+using ixi::snapToHarmonic;
+using ixi::pitchLabelStepCents;
+using ixi::quantisePitch;
 
 constexpr int NUM_SHAPES = 8;          // as the original (decision 2)
 constexpr int CONTROL_N = 32;          // control period in samples
