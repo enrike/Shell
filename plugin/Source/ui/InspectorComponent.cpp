@@ -6,31 +6,6 @@ namespace shell
 using namespace juce;
 using namespace ixi::ui;
 
-// ---------------------------------------------------------------- look: two-value slider
-void ShellLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
-                                            Slider::SliderStyle style, Slider& s)
-{
-    if (style != Slider::TwoValueHorizontal)
-    {
-        IxiLookAndFeel::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, style, s);
-        return;
-    }
-    const float cy = (float) y + (float) h * 0.5f;
-    auto track = Rectangle<float> ((float) x, cy - 2.0f, (float) w, 4.0f);
-    g.setColour (slate200);
-    g.fillRoundedRectangle (track, 2.0f);
-    g.setColour (fg);
-    g.fillRect (Rectangle<float> (minPos, cy - 2.0f, maxPos - minPos, 4.0f));
-    const float r = 6.5f;
-    for (float p : { minPos, maxPos })
-    {
-        g.setColour (s.isMouseOverOrDragging() ? slate700 : fg);
-        g.fillEllipse (p - r, cy - r, r * 2, r * 2);
-        g.setColour (Colours::white);
-        g.drawEllipse (p - r + 0.5f, cy - r + 0.5f, r * 2 - 1, r * 2 - 1, 1.0f);
-    }
-}
-
 // ---------------------------------------------------------------- RecMeter (from Lauki)
 static constexpr float RM_MIN = -60, RM_MAX = 6, RM_FLOOR = -90, RM_FALL = 22;
 

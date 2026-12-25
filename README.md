@@ -51,9 +51,13 @@ inside a DAW, on Windows, macOS and Linux.
   its slots start on the song's beats.
 - **Full Screen** (V or F11): only the field, for playing live or projecting; in a plugin the field fills the
   plugin's window. Esc (or V, F11) comes back without stopping the sound.
-- **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid.
+- **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid. There are 16
+  scales; Pelog's notes lie between the semitones.
+- **Background image**: a score, a graphic score, a map or a photo behind the field, to play over it (Image in
+  SETTINGS, or drop a PNG / JPG on the window). It is only seen; sessions link the file.
 - **Sessions** store the shapes (with their effect, fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
-  as WAV files next to the session, imported sounds are referenced by path.
+  as WAV files next to the session, imported sounds and the background image are referenced by path. Four presets
+  (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start: they keep your sounds.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Sampling, BPM, Volume…) are
   automatable parameters.
 
@@ -149,7 +153,6 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 | File | Contents |
 |------|----------|
 | `plugin/Source/dsp/ShellEngine.*` | Audio engine (audio thread, no GUI): clock, the eight buffers and their players, the three effect modes driven by the quad, fill tone / drive, the sampler, movement paths |
-| `plugin/Source/dsp/PitchGrid.h` | Pitch grid (Off / Cents / Scale / Harmonic) and scales, same as the other ixi apps |
 | `plugin/Source/Model.*` | State and logic on the message thread: shapes, selection, sequence, buffers, sessions, plugin state |
 | `plugin/Source/PluginProcessor.*` | Parameters, the host's tempo and transport, plugin state, Rec WAV |
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
@@ -158,7 +161,8 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 | `plugin/Source/ui/InspectorComponent.*` | Right panel: SHAPE / SAMPLING / SESSIONS / SETTINGS (with the background image rows) |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, state, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
-| `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, sessions, toasts, region editor, standalone window) |
+| `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, background image, sessions, pitch grid and scales, toasts, region editor, standalone window), copied unchanged |
+| `presets/`, `scripts/make-presets.py` | The four presets and the script that writes them |
 | `plugin/tests/` | Engine tests, processor + editor tests, VST3 / LV2 test host; `data/newset0_*.wav` are the original's demo sounds |
 | `docs/` | `ORIGINAL.md` (analysis of the Director + Pd app), `DESIGN.md`, `DECISIONS.md`, `STATUS.md` (read first), `macos-signing.md` |
 

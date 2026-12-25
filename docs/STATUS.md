@@ -135,37 +135,27 @@ docs/DESIGN.md.
   file's name and, worse, a session save could take it for that file and not write it. `BufferData::id` (unique
   per process) replaces the pointer in `BufferInfo`, the peaks cache and the timer; `Model::nameIfRecorded` names
   a buffer "recorded" also when a state / session save writes it before the timer saw it.
+- 2026-12-25, owner (guide dca044f, eight points), branch `session-presets`: templates copied unchanged
+  (`SessionStore.h`, `SessionRow.h`, `Toast.h`, `IxiUiKit.h`, `BackImage.h`, `PitchGrid.h`, `tsan-build.sh`); the
+  background image **linked**, not copied (DESIGN §5); sliders pixel by pixel; the 16 scales; error toasts in red; a
+  click on an empty part of the panel gives the keyboard to no menu (plugin test with real clicks and arrows in a
+  window, Linux only: it fails without the fix); Pitch Range drawn by the shared look (`ShellLookAndFeel` is gone).
+  Help, README, DESIGN, DECISIONS and the screenshot updated. ctest 5/5 with g++ 13 and g++-11; `scripts/asan-build.sh`
+  clean. Not tried on macOS or Windows.
 
 ## Next
 
-Guide: dca044f (session-presets branch, 2026-12-25; `templates/scripts/check-guide.sh` passes but for this line until now)
+Guide: dca044f (branch `session-presets`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
 
-Where this stopped (2026-12-25): branch **`session-presets`** (from `first-version`), the owner asked: "haz la lista que te
-ha mandado la guía en session-presets y prepárame un build". The list (guide session, `main` dca044f, `SYNC.md`):
-1. done: templates copied unchanged: `SessionStore.h`, `SessionRow.h`, `ui/Toast.h`, `look/IxiUiKit.h`, `look/BackImage.h`,
-   `snippets/PitchGrid.h` (dsp/PitchGrid.h removed; `using ixi::...` in ShellEngine.h), `scripts/tsan-build.sh`.
-2. done: background image **linked** (`settings.image = { path, name, amount, fit }`; older `data` copies still open and
-   are kept), read off the message thread (`Model::readImage`, `BackImage::load / unpack`), drawn with
-   `BackImage::draw` + `FieldComponent::backScaled`; not found: plain colour, red toast, the link stays; a folder's
-   pictures are not taken on drop; ink from colour + image (`Model::isFieldDark`). Tests: steps 16-21.
-3. done: sliders pixel by pixel (Gain, Start at, Amount continuous; Gain not rounded when applied).
-4. done: the 16 scales (Pelog between semitones; grid lines via `forEachScaleNote`). Release notes must say: a DAW
-   automation of `Scale` recorded before may change scale.
-5. done: red error toasts (`notifyToast (msg, isError)`, `store.messageIsError`; drops use `SessionStore::importFiles`).
-6. TO DO: a click on an empty part of the panel must not give the keyboard to a menu (guide §10):
-   `setMouseClickGrabsKeyboardFocus (false)` on the panel, its Viewport and its content.
-7. TO DO: Pitch Range: drop Shell's own `drawLinearSlider` (IxiLookAndFeel draws the two round thumbs now).
-8. TO DO: run `bash <guide>/templates/scripts/check-guide.sh` from the app (all clean expected).
-Then: help text (linked image, the new scales, presets already in), DESIGN / DECISIONS (image linked, not copied:
-replaces the 2026-12-24 "copy" entry), g++ + g++-11 `xvfb-run -a ctest`, `scripts/asan-build.sh`, screenshot, commit;
-ask the owner, then push `session-presets` **with** a build (no `[skip ci]`) and give the artifact link; then tell
-the guide session (session_01UHj6KcXnNyFk2eF1S7wsi9) the commit. The owner also listens to the four presets before
-the merge. Last CI build the owner may not have tried: run 51557185706 (633ca0e, full screen).
+Where this stopped (2026-12-25): the guide's list (`main` dca044f, `SYNC.md`) is **done** on **`session-presets`** (from
+`first-version`), committed locally; the owner is asked before the push.
+1. The push of `session-presets` goes **with** a build (no `[skip ci]` in the last commit): give the owner the direct
+   artifact link, then tell the guide session (session_01UHj6KcXnNyFk2eF1S7wsi9) the commit.
+2. The owner tries the build: listens to the four presets, tries the linked background image, full screen, the panel.
+   The merge only after that, when the owner says so.
+3. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
-Then, as before:
-1. The owner tries it: push `first-version` only when the owner says "sube" (the branch push builds the Linux
-   Standalone; give the artifact link).
-3. Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
+Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
    the demo sounds.
 
 ## Reading the original again

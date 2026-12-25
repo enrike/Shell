@@ -1465,8 +1465,71 @@ struct Runner : private Timer
                 ++step; return;
             }
             case 22:
+            {
+                // ---- a click on an empty part of the panel gives the keyboard to no menu (guide §10)
+                auto& insp = editor->getInspector();
+                check (! insp.getMouseClickGrabsKeyboardFocus() && ! insp.content.getMouseClickGrabsKeyboardFocus()
+                           && ! insp.content.getParentComponent()->getParentComponent()->getMouseClickGrabsKeyboardFocus(),
+                       "panel, viewport and content: a click does not give the keyboard away");
+               #if JUCE_LINUX   // real clicks need a window with the focus: sure under Xvfb only
+                editor->setVisible (true);
+                editor->addToDesktop (ComponentPeer::windowHasTitleBar);
+                editor->toFront (true);
+                ++step; return;
+               #else
                 finish();
                 return;
+               #endif
+            }
+            case 23:
+            {
+                auto* peer = editor->getPeer();
+                if (! waitFor (peer != nullptr && peer->isFocused() && editor->hasKeyboardFocus (false), "the editor's window has the keyboard")) return;
+                auto& c = editor->getInspector().content;
+                auto click = [&] (Component& on, Point<int> p)
+                {
+                    const auto at = editor->getLocalPoint (&on, p).toFloat();
+                    for (int down : { 0, 1, 0 })
+                        peer->handleMouseEvent (MouseInputSource::mouse, at, ModifierKeys (down != 0 ? ModifierKeys::leftButtonModifier : 0),
+                                                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, Time::currentTimeMillis());
+                };
+                m.selectOnly (2);
+                // the arrows reach the shapes, not a menu
+                auto arrowsMove = [&]
+                {
+                    const float x = m.shapes[2].x;
+                    const int effect = c.effectBox.getSelectedItemIndex();
+                    peer->handleKeyPress (KeyPress (KeyPress::rightKey));
+                    const bool moved = m.shapes[2].x > x;
+                    peer->handleKeyPress (KeyPress (KeyPress::downKey));
+                    return moved && c.effectBox.getSelectedItemIndex() == effect && editor->hasKeyboardFocus (false);
+                };
+                m.shapes[2].x = 0.5f;
+                Point<int> empty (-1, -1);
+                for (int y = 2; y < c.getHeight() && empty.x < 0; y += 2)
+                    for (int x = 2; x < c.getWidth() && empty.x < 0; x += 2)
+                        if (c.getComponentAt (x, y) == &c && ! c.foldLine (0).contains (x, y) && ! c.foldLine (1).contains (x, y)) empty = { x, y };
+                check (empty.x >= 0, "panel: an empty part to click");
+                click (c, empty);
+                check (arrowsMove(), "panel: after a click on an empty part the arrows still move the shape");
+                click (c, c.shapeBadge.getBounds().getCentre());
+                check (arrowsMove(), "panel: the same after a click on a text");
+                const bool seqWas = m.sequenceVisible;
+                click (c.seqBtn, c.seqBtn.getLocalBounds().getCentre());
+                const bool seqClicked = m.sequenceVisible != seqWas;
+                click (c.seqBtn, c.seqBtn.getLocalBounds().getCentre());
+                check (seqClicked && m.sequenceVisible == seqWas && arrowsMove(), "panel: the same after a click on a button");
+                click (c, c.foldLine (0).getCentre());
+                check (arrowsMove(), "panel: the same after folding a card");
+                c.effectBox.grabKeyboardFocus();
+                click (c, empty);
+                check (c.effectBox.hasKeyboardFocus (true), "panel: a menu in use keeps the keyboard after a click on an empty part");
+                click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
+                check (editor->hasKeyboardFocus (false), "a click on the field takes the keyboard back");
+                editor->removeFromDesktop();
+                finish();
+                return;
+            }
             default: return;
         }
     }

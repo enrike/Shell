@@ -155,15 +155,20 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
   **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
   key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
-  image. A PNG / JPG dropped on the window (also over a shape) is the background. Sessions carry
-  `settings.image = { name, id, amount, fit, data }`, `data` a data URL (JPEG 0.82, PNG when transparent; up to
-  1600 px and about 600 000 characters, smaller until it fits). The plugin state keeps each image once
-  (`images`, by id) and the sessions in it only the id. `reset to default` and `new session` remove it.
+  image. A PNG / JPG dropped on the window (also over a shape) is the background; the pictures inside a dropped folder
+  are ignored. Sessions and the plugin state **link** it: `settings.image = { path, name, amount, fit }`, found like a
+  sound (`SessionStore::resolveFile`). Not found: the plain colour, a red toast with its name, and the link stays. An
+  older session with a copy inside (`data`, no `path`) still opens and keeps it. Read off the message thread
+  (`Model::readImage`, `BackImage::load / unpack`). The ink of guides and texts goes light or dark by the colour and the
+  image together (`Model::isFieldDark`). `reset to default` and `new session` remove it.
   A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
   (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
   The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
   The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
   it; 911 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).
+  A click on an empty part of the panel (or on a label or a button) leaves the keyboard where it was
+  (`setMouseClickGrabsKeyboardFocus (false)` on the panel, its viewport and its content, guide §10): the arrows go on
+  moving the shapes, and a menu in use keeps them.
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd

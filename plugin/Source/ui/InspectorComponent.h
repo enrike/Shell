@@ -12,14 +12,6 @@
 namespace shell
 {
 
-/** The shared look + a two-value slider (pitch range). */
-class ShellLookAndFeel : public ixi::ui::IxiLookAndFeel
-{
-public:
-    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
-                           juce::Slider::SliderStyle, juce::Slider&) override;
-};
-
 /** SAMPLING card meter: the chosen source (one bar if mono) with the Start at level (from Lauki). */
 class RecMeter : public juce::Component, public juce::SettableTooltipClient
 {
@@ -223,6 +215,9 @@ public:
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (8);
         addAndMakeVisible (viewport);
+        // or a click on an empty part gives the keyboard to the panel's first menu, which takes the arrows (guide §10)
+        for (juce::Component* c : { (juce::Component*) this, (juce::Component*) &viewport, (juce::Component*) &content })
+            c->setMouseClickGrabsKeyboardFocus (false);
     }
     void paint (juce::Graphics& g) override { g.fillAll (ixi::ui::panel); }
     void resized() override

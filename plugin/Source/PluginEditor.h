@@ -63,7 +63,7 @@ private:
     void chooseImage();   // the field's background image (guide §3)
 
     ShellProcessor& proc;
-    shell::ShellLookAndFeel lnf;
+    ixi::ui::IxiLookAndFeel lnf;
     shell::TopBar topBar;
     shell::FieldComponent field;
     shell::InspectorComponent inspector;
