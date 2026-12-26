@@ -207,5 +207,4 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   other), colour, mute, lock or selection. The list was proposed to the owner, who has still to confirm it after trying.
 - **Icons in the top bar, words of the menus** (2026-12-26, guide §3, rows 22 and 24): as the guide.
 - **The field's menus in the guide's white** (2026-12-26): the shape and vertex menus had JUCE's dark colours, as a menu does
-  not take the editor's LookAndFeel by itself. The template does not set `headerTextColourId` (white on white): set in
-  `PluginEditor.cpp`. To tell the guide session.
+  not take the editor's LookAndFeel by itself. The header colour comes from the template (guide 9ef1b94).

@@ -9,7 +9,6 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
       inspector (p.model, p.apvts)
 {
-    lnf.setColour (PopupMenu::headerTextColourId, ixi::ui::slate900);   // not in the guide's template: white on white
     setLookAndFeel (&lnf);
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);

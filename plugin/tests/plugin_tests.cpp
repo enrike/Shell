@@ -1002,9 +1002,18 @@ struct Runner : private Timer
                     check (! editor->isFullView(), "V again comes back");
                     editor->setSize (1180, 800);
                     check (editor->getTopBar().fullScreenButtonShown(), "Full Screen button still there at 1180 px (no site text)");
-                    { int w = 1180; while (w > 700 && editor->getTopBar().fullScreenButtonShown()) editor->setSize (w -= 10, 800); std::cout << "  the full screen button hides at " << w << " px" << std::endl; }
-                    editor->setSize (820, 560);
-                    check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
+                    check (editor->getTopBar().numbersShown() == 3, "top bar at 1180 px: every number");
+                    bool fit = true;
+                    int last = 3;
+                    for (int w = 1180; w >= 820; w -= 10)   // down to the smallest window
+                    {
+                        editor->setSize (w, 800);
+                        const auto& bar = editor->getTopBar();
+                        fit = fit && bar.fullScreenButtonShown() && bar.buttonsFit() && bar.numbersShown() <= last;
+                        last = bar.numbersShown();
+                    }
+                    check (fit && last < 3, "top bar in narrow windows: the buttons stay and the numbers go one by one (" + String (last) + " left at 820 px)");
+                    snapshot ("narrow.png");
                     editor->setSize (1280, 960);
                 }
                 {

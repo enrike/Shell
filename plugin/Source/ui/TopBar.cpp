@@ -239,35 +239,40 @@ void TopBar::paint (Graphics& g)
 
 void TopBar::resized()
 {
-    // Full Screen only when the bar has room for it (guide §3): laid out with it, then without it if it does not fit
-    for (const bool withFull : { true, false })
+    // the buttons always stay; in a narrow window the numbers go one after the other (guide §3): the peaks, the value
+    // of Vol, the tempo badge
+    for (int without = 0; without <= 3; ++without)
     {
-        layout (withFull);
-        if (! withFull || r0Left >= logo.getRight()) break;   // Play at least 8 px from the logo
+        layout (without);
+        if (r0Left >= logo.getRight()) break;   // Play at least 8 px from the logo
     }
 }
 
-void TopBar::layout (bool withFull)
+void TopBar::layout (int without)
 {
-    fullBtn.setVisible (withFull);
+    const bool peaks = without < 1, value = without < 2, badge = without < 3;
+    peakL.setVisible (peaks);
+    peakR.setVisible (peaks);
+    volValue.setVisible (value);
+    stateBadge.setVisible (badge);
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
-    if (withFull) place (fullBtn, kIconButtonWidth);
+    place (fullBtn, kIconButtonWidth);
     place (panelBtn, kIconButtonWidth);
     place (helpBtn, 52);
     place (recBtn, 128);
-    const int mw = 86 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;
+    const int mw = 124 + 22 + 76 + 3 * 6 + (badge ? 86 + 6 : 0) + (peaks ? 2 * (66 + 6) : 0) + (value ? 54 + 6 : 0);
     masterBox = r.removeFromRight (mw).withSizeKeepingCentre (mw, 32);
     r.removeFromRight (8);
     auto m = masterBox.reduced (6, 0);
     auto put = [&] (Component& c, int w, int ch) { c.setBounds (m.removeFromLeft (w).withSizeKeepingCentre (w, ch)); m.removeFromLeft (6); };
-    put (stateBadge, 86, 16);
+    if (badge) put (stateBadge, 86, 16);
     put (vu, 124, 26);
-    put (peakL, 66, 20);
-    put (peakR, 66, 20);
+    if (peaks) put (peakL, 66, 20);
+    if (peaks) put (peakR, 66, 20);
     put (volLabel, 22, 20);
     put (masterVol, 76, 20);
-    put (volValue, 54, 20);
+    if (value) put (volValue, 54, 20);
     place (playBtn, 78);
     r0Left = r.getRight();   // Play's left edge - 8
     auto left = getLocalBounds().withTrimmedLeft (100);

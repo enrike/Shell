@@ -145,7 +145,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 93ff5d6 (branch `esc-rule`, 2026-12-26; `templates/scripts/check-guide.sh`: in line)
+Guide: 9ef1b94 (branch `esc-rule`, 2026-12-26; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -157,8 +157,8 @@ The owner tried it on Linux (2026-12-26): Esc, Clear movement, the presets, sess
 resets, "(mixed)", where a removed preset comes from; SESSIONS, SETTINGS and TOP BAR in sections of their own), and the
 Pitch Range tooltip (bottom and top, not left and right). Merged into `main` (2026-12-26).
 Then branch **`esc-rule`** (from `main`; owner, guide §3, `SYNC.md` rows 20 and 21): Esc never stops the sound nor a
-movement, one step back per press (DESIGN §5, DECISIONS); Region says "Select a shape" with none selected. Not pushed:
-ask the owner. When it is pushed to try, and when it is merged, tell the guide session its commit.
+movement, one step back per press (DESIGN §5, DECISIONS); Region says "Select a shape" with none selected. Pushed to try
+(2026-12-26). When it is merged, tell the guide session its commit.
 Same branch (owner: jerky when everything moves): the field was drawn 15 times a second, and every mouse move over it
 restarted the timer's wait, so it froze meanwhile. Now 60 Hz while anything moves (`updateFrameRate`, timer restarted only
 on a change; the square in the SHAPE card too). Standalone under Xvfb + JACK dummy, one shape moving, screen captured at

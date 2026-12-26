@@ -86,6 +86,7 @@ S ..................... Show / hide the sequence bar
 V / F11 ............... Full screen (only the field) / back
 Esc ................... One step back: cancel a drag / close this help / leave a text box / leave full screen / select none
 H / ? ................. This help
+In a narrow window the top bar leaves out the peaks, the value of Vol and the tempo, in that order.
 Esc never stops the sound, a recording or a movement: Space stops the sound.
 
 Shell was first made by ixi software in 2003 (Macromedia Director and Pure Data); this is its JUCE version, by www.ixi-audio.net.

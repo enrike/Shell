@@ -32,7 +32,10 @@ public:
     void tick();                       // ~15 Hz from the editor
     void setInspectorVisible (bool on);
     std::function<void()> onHelp, onToggleInspector, onFullScreen;
-    bool fullScreenButtonShown() const { return fullBtn.isVisible(); }   // for the tests
+    // for the tests
+    bool fullScreenButtonShown() const { return fullBtn.isVisible(); }
+    bool buttonsFit() const { return r0Left >= logo.getRight(); }
+    int numbersShown() const { return (int) peakL.isVisible() + (int) volValue.isVisible() + (int) stateBadge.isVisible(); }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -41,7 +44,7 @@ private:
     void toggleRecording();
     void updatePeakButtons();
     void updatePlay();
-    void layout (bool withFull);
+    void layout (int without);   // how many of the numbers are left out
     int r0Left = 0;   // where the right-hand group starts (layout)
 
     ShellProcessor& proc;

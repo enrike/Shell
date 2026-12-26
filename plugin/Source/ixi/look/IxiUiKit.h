@@ -474,6 +474,7 @@ public:
         setColour (juce::ComboBox::focusedOutlineColourId, blue500);
         setColour (juce::PopupMenu::backgroundColourId, juce::Colours::white);
         setColour (juce::PopupMenu::textColourId, slate800);
+        setColour (juce::PopupMenu::headerTextColourId, slate900);   // JUCE's is white: not seen on a white menu
         setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xffdbeafe));
         setColour (juce::PopupMenu::highlightedTextColourId, slate900);
         setColour (juce::ToggleButton::textColourId, slate700);

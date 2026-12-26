@@ -128,7 +128,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 - **Top bar** (template): Shell + version + ixi logo link; **Play / Stop** (Space): starts / stops the loops and
   the clock (stopping also stops sampling); master box (badge "REC 3/8" while sampling, L/R meters, Vol); Rec WAV;
-  Help; Panel and Full Screen (icons without text, 32 px; Full Screen only when the bar has room).
+  Help; Panel and Full Screen (icons without text, 32 px). In narrow windows the buttons stay and the
+  numbers go: peaks, value of Vol, tempo badge.
 - **Full screen** (guide §3, V / F11 / Full Screen): only the field; the standalone's window goes kiosk
   (`Desktop::setKioskModeComponent`), a plugin's field fills the plugin's window. "Exit Full Screen" at the top
   right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after cancelling a
