@@ -204,7 +204,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   go at 60 while something moves (a frame costs about 0.5 ms). To tell the guide session.
 - **Copy all** (2026-12-26, guide §3, `SYNC.md` row 24): the sound, region and reverse, volume, effect, fill, rotation, the
   four vertices and their movements; not the place on the field nor its movement (the shapes would lie on top of each
-  other), colour, mute, lock or selection. The list was proposed to the owner, who has still to confirm it after trying.
+  other), colour, mute, lock or selection. The owner tried it on Linux and said OK.
 - **Icons in the top bar, words of the menus** (2026-12-26, guide §3, rows 22 and 24): as the guide.
 - **The field's menus in the guide's white** (2026-12-26): the shape and vertex menus had JUCE's dark colours, as a menu does
   not take the editor's LookAndFeel by itself. The header colour comes from the template (guide 9ef1b94).

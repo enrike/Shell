@@ -157,15 +157,15 @@ The owner tried it on Linux (2026-12-26): Esc, Clear movement, the presets, sess
 resets, "(mixed)", where a removed preset comes from; SESSIONS, SETTINGS and TOP BAR in sections of their own), and the
 Pitch Range tooltip (bottom and top, not left and right). Merged into `main` (2026-12-26).
 Then branch **`esc-rule`** (from `main`; owner, guide §3, `SYNC.md` rows 20 and 21): Esc never stops the sound nor a
-movement, one step back per press (DESIGN §5, DECISIONS); Region says "Select a shape" with none selected. Pushed to try
-(2026-12-26). When it is merged, tell the guide session its commit.
+movement, one step back per press (DESIGN §5, DECISIONS); Region says "Select a shape" with none selected. Tried by the
+owner on Linux, all OK, and merged (2026-12-26).
 Same branch (owner: jerky when everything moves): the field was drawn 15 times a second, and every mouse move over it
 restarted the timer's wait, so it froze meanwhile. Now 60 Hz while anything moves (`updateFrameRate`, timer restarted only
 on a change; the square in the SHAPE card too). Standalone under Xvfb + JACK dummy, one shape moving, screen captured at
 60 fps: from 16 to 45 changed frames a second, with the mouse moving from 0 to 45; app CPU from 10 % to 19 % of a core.
 Same branch, rows 22 and 24 of `SYNC.md`: Panel and Full Screen are icons; the shape menu has copy all to, stop / play and
 stop all movements; right-drag with Shift copies all, with a label next to the pointer; an Esc that closed a menu and
-stays held does nothing more. Owner still to confirm what "all" copies (DECISIONS).
+stays held does nothing more. What "all" copies: DECISIONS (owner's OK).
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
