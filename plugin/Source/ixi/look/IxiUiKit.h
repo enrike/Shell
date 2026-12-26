@@ -154,8 +154,8 @@ private:
 };
 
 //==============================================================================
-/** Top-bar icons for StyledButton::setIcon (the same in every app): Play, Stop and Hide / Show Panel.
-    The Panel button keeps its text ("Hide Panel" / "Show Panel") next to the icon. */
+/** Top-bar icons for StyledButton::setIcon (the same in every app): Play, Stop, Panel and Full Screen.
+    Panel and Full Screen are icons without text (owner, 26 Dec 2026): setPanelButton, setFullScreenButton. */
 inline void playIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
 {
     juce::Path p;
@@ -168,12 +168,58 @@ inline void stopIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour 
     g.setColour (c); g.fillRect (r.reduced (2.0f));
 }
 
-inline void panelIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+/** The side panel: a frame with its right part split off; that part is filled while the panel is shown. */
+inline void drawPanelIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, bool shown)
 {
     const float s = r.getWidth() / 24.0f;
     g.setColour (c);
     g.drawRoundedRectangle (r.getX() + 3 * s, r.getY() + 4 * s, 18 * s, 16 * s, 2 * s, 2 * s);
-    g.drawLine (r.getX() + 15 * s, r.getY() + 4 * s, r.getX() + 15 * s, r.getY() + 20 * s, 2 * s);
+    if (shown) g.fillRect (r.getX() + 14 * s, r.getY() + 5 * s, 6 * s, 14 * s);
+    else       g.drawLine (r.getX() + 15 * s, r.getY() + 4 * s, r.getX() + 15 * s, r.getY() + 20 * s, 2 * s);
+}
+inline void panelIcon      (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) { drawPanelIcon (g, r, c, false); }
+inline void panelShownIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) { drawPanelIcon (g, r, c, true); }
+
+/** Full screen: the four corners of a frame. */
+inline void fullScreenIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    const float s = r.getWidth() / 24.0f, a = 4 * s, b = 20 * s, l = 5 * s;
+    juce::Path p;
+    for (const float x : { a, b })
+        for (const float y : { a, b })
+        {
+            const float dx = x < 12 * s ? l : -l, dy = y < 12 * s ? l : -l;
+            p.startNewSubPath (r.getX() + x + dx, r.getY() + y);
+            p.lineTo (r.getX() + x, r.getY() + y);
+            p.lineTo (r.getX() + x, r.getY() + y + dy);
+        }
+    g.setColour (c);
+    g.strokePath (p, juce::PathStrokeType (2 * s));
+}
+
+static constexpr int kIconButtonWidth = 32;   // Panel and Full Screen in the top bar
+
+/** A button with an icon and no text: the tooltip says what it does, and the title is what a screen reader says. */
+inline void setIconOnly (StyledButton& b, std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> icon,
+                         const juce::String& title, const juce::String& tooltip)
+{
+    b.setButtonText ({});
+    b.setFontPx (14.0f);   // the icon is 2 px more: 16
+    b.setIcon (std::move (icon));
+    b.setTitle (title);
+    b.setTooltip (tooltip);
+}
+
+/** Call it at the start and whenever the panel is shown or hidden (not from a timer: it repaints). */
+inline void setPanelButton (StyledButton& b, bool panelShown)
+{
+    setIconOnly (b, panelShown ? panelShownIcon : panelIcon, panelShown ? "Hide Panel" : "Show Panel",
+                 panelShown ? "Hide the panel" : "Show the panel");
+}
+
+inline void setFullScreenButton (StyledButton& b)
+{
+    setIconOnly (b, fullScreenIcon, "Full Screen", "Full screen: only the field, without the top bar and the panel (V or F11). Esc comes back");
 }
 
 //==============================================================================

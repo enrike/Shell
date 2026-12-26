@@ -28,8 +28,8 @@ SHAPES
 - Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size; Ctrl / Cmd + mouse wheel: its rotation (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
 - Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it; so does Clear movement in the SHAPE card.
 - Double-click a shape: back to the square (no effects; its vertices stop moving).
-- Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. Esc cancels.
-- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop all shapes, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
+- Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. With Shift, copy all: the sound and its volume, effect, fill, rotation, square and vertex movements; not its place, its movement on the field, mute or lock. The label next to the pointer says which. Esc cancels.
+- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to or copy all to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop / play, stop all movements, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
@@ -66,7 +66,7 @@ SETTINGS
 - Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport. reset to default (click twice, the last row): the default settings, keeping the buffers and the shapes.
 
 TOP BAR
-- Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol (double-click: 0 dB); Rec WAV records the master output (24-bit) to Music/Shell; Help; Hide Panel; Full Screen (V or F11, shown when the bar has room): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
+- Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol (double-click: 0 dB); Rec WAV records the master output (24-bit) to Music/Shell; Help; the panel button (hides or shows the panel); the full screen button (V or F11): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
 
 SHORTCUTS
 Space ................. Play / stop
@@ -78,7 +78,7 @@ Shift + drag .......... Move only across or only up / down
 M + drag .............. Record the movement (shape or vertex)
 Double-click .......... Back to the square
 Right click ........... Shape menu / slot on-off / vertex menu
-Right-drag ............ Copy a shape's sound onto another shape (or the selection)
+Right-drag ............ Copy a shape's sound onto another shape (or the selection); + Shift: copy all
 Mouse wheel ........... Volume (size) of the shape under it
 Ctrl / Cmd + wheel .... Rotation (effect speed) of the shape under it
 G ..................... Show / hide guides

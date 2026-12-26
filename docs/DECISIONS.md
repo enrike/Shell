@@ -198,4 +198,14 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   vertices, and leaves them where they are; before, only the shape menu and Esc did it.
 - **Esc never stops anything** (2026-12-26, owner, guide §3 "`Esc` never stops the sound"): pressed by mistake it must not
   change a concert. Before, it stopped every movement. All at once is now Clear movement with none selected, or "stop
-  all shapes" in the shape menu: no new button needed. With it, Region says "Select a shape" when none is selected.
+  all movements" in the shape menu: no new button needed. With it, Region says "Select a shape" when none is selected.
+- **Movements at 60 frames a second** (2026-12-26, owner: "jerky when everything moves"): the guide (§3 Redraw) says 15 fps
+  for animation and 60 only while dragging. Here the shapes move by themselves as in a drag, so the field and the square
+  go at 60 while something moves (a frame costs about 0.5 ms). To tell the guide session.
+- **Copy all** (2026-12-26, guide §3, `SYNC.md` row 24): the sound, region and reverse, volume, effect, fill, rotation, the
+  four vertices and their movements; not the place on the field nor its movement (the shapes would lie on top of each
+  other), colour, mute, lock or selection. The list was proposed to the owner, who has still to confirm it after trying.
+- **Icons in the top bar, words of the menus** (2026-12-26, guide §3, rows 22 and 24): as the guide.
+- **The field's menus in the guide's white** (2026-12-26): the shape and vertex menus had JUCE's dark colours, as a menu does
+  not take the editor's LookAndFeel by itself. The template does not set `headerTextColourId` (white on white): set in
+  `PluginEditor.cpp`. To tell the guide session.

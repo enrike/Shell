@@ -101,9 +101,7 @@ TopBar::TopBar (ShellProcessor& p)
     playBtn.setIcon (playIcon);
     playBtn.onClick = [this]
     {
-        if (proc.engine.status.synced.load() != 0)
-            proc.model.notifyToast ("Play follows the host's transport (Sync to host in SETTINGS).");
-        else proc.model.togglePlay();
+        proc.model.pressPlay();
         updatePlay();
     };
     addAndMakeVisible (playBtn);
@@ -131,9 +129,9 @@ TopBar::TopBar (ShellProcessor& p)
     recBtn.onClick = [this] { toggleRecording(); };
     helpBtn.setTooltip ("Quick help (H or ?)");
     helpBtn.onClick = [this] { if (onHelp) onHelp(); };
-    panelBtn.setTooltip ("Show or hide the right panel");
+    setPanelButton (panelBtn, true);
     panelBtn.onClick = [this] { if (onToggleInspector) onToggleInspector(); };
-    fullBtn.setTooltip ("Only the field, without the top bar and the panel (V or F11). Esc comes back");
+    setFullScreenButton (fullBtn);
     fullBtn.onClick = [this] { if (onFullScreen) onFullScreen(); };
     for (auto* b : { &recBtn, &helpBtn, &panelBtn, &fullBtn }) addAndMakeVisible (*b);
     updatePeakButtons();
@@ -141,7 +139,7 @@ TopBar::TopBar (ShellProcessor& p)
 
 TopBar::~TopBar() { volAttach.reset(); }
 
-void TopBar::setInspectorVisible (bool on) { panelBtn.setButtonText (on ? "Hide Panel" : "Show Panel"); }
+void TopBar::setInspectorVisible (bool on) { setPanelButton (panelBtn, on); }
 
 void TopBar::toggleRecording()
 {
@@ -254,8 +252,8 @@ void TopBar::layout (bool withFull)
     fullBtn.setVisible (withFull);
     auto r = getLocalBounds().reduced (14, 0).withTrimmedBottom (1);
     auto place = [&] (Component& c, int w, int ch = 26) { c.setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, ch)); r.removeFromRight (8); };
-    if (withFull) place (fullBtn, 84);
-    place (panelBtn, 92);
+    if (withFull) place (fullBtn, kIconButtonWidth);
+    place (panelBtn, kIconButtonWidth);
     place (helpBtn, 52);
     place (recBtn, 128);
     const int mw = 86 + 124 + 2 * 66 + 22 + 76 + 54 + 7 * 6;

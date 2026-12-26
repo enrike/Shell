@@ -220,6 +220,7 @@ public:
     bool isPlaying() const;                        // as the engine plays (the host's transport when synced)
     void setPlaying (bool on);                     // Stop also stops sampling
     void togglePlay() { setPlaying (! flag ("play")); }
+    void pressPlay();   // the Play / Stop button, Space and the field menu: synced to the host, only a toast
     bool isSampling() const { return flag ("sampling"); }
     void setSampling (bool on);                    // on: Play on too
     void toggleSampling() { setSampling (! isSampling()); }
@@ -255,6 +256,10 @@ public:
     /** A shape's sound (its buffer, region and reverse; not its place, volume or pitch) into other shapes, with a
         toast (guide §3). */
     void copySound (int from, std::set<int> to);
+    /** Copy all (guide §3): the sound and what makes it, without the place on the field nor its movement (the two shapes
+        would lie on top of each other): volume, effect, fill, rotation, the vertices and their movements. The other one
+        keeps its place, colour, mute, lock and selection. From an empty shape: all but the sound. */
+    void copyAll (int from, std::set<int> to);
     void copySound (int from, int to) { copySound (from, std::set<int> { to }); }
     /** Who gets the sound of a right-button drag from `from` dropped on `over` (guide §3): a selected shape = the
         whole selection but the source; another shape = it alone; empty space or the source = nobody. */
@@ -297,6 +302,7 @@ public:
     BufferPool pool;
 
 private:
+    bool copyBuffer (int from, const std::set<int>& to);   // the buffer, region and reverse; false: no memory
     void timerCallback() override;
     void pushSequence();
     void ensureCapacities();

@@ -145,7 +145,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 8a02967 (branch `esc-rule`, 2026-12-26; `templates/scripts/check-guide.sh`: in line)
+Guide: 93ff5d6 (branch `esc-rule`, 2026-12-26; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -163,6 +163,9 @@ Same branch (owner: jerky when everything moves): the field was drawn 15 times a
 restarted the timer's wait, so it froze meanwhile. Now 60 Hz while anything moves (`updateFrameRate`, timer restarted only
 on a change; the square in the SHAPE card too). Standalone under Xvfb + JACK dummy, one shape moving, screen captured at
 60 fps: from 16 to 45 changed frames a second, with the mouse moving from 0 to 45; app CPU from 10 % to 19 % of a core.
+Same branch, rows 22 and 24 of `SYNC.md`: Panel and Full Screen are icons; the shape menu has copy all to, stop / play and
+stop all movements; right-drag with Shift copies all, with a label next to the pointer; an Esc that closed a menu and
+stays held does nothing more. Owner still to confirm what "all" copies (DECISIONS).
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 

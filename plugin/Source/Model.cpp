@@ -697,6 +697,12 @@ bool Model::isPlaying() const
     return flag ("play");
 }
 
+void Model::pressPlay()
+{
+    if (engine.status.synced.load() != 0) notifyToast ("Play follows the host's transport (Sync to host in SETTINGS).");
+    else togglePlay();
+}
+
 void Model::setPlaying (bool on)
 {
     setParam ("play", on ? 1.0f : 0.0f);
@@ -958,14 +964,18 @@ void Model::importInto (std::set<int> targets, const File& file)
 
 static String shapeLabel (int i) { return "shape " + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[jlimit (0, NUM_SHAPES - 1, i)] + ")"; }
 
-void Model::copySound (int from, std::set<int> to)
+static std::set<int> copyTargets (int from, std::set<int> to)
 {
-    if (from < 0 || from >= NUM_SHAPES) return;
+    if (from < 0 || from >= NUM_SHAPES) return {};
     to.erase (from);
     for (auto it = to.begin(); it != to.end();) it = (*it < 0 || *it >= NUM_SHAPES) ? to.erase (it) : std::next (it);
-    if (to.empty()) return;
+    return to;
+}
+
+bool Model::copyBuffer (int from, const std::set<int>& to)
+{
     const auto* src = pool.bufferOf (from);
-    if (src == nullptr || src->len.load() <= 0) { notifyToast ("Nothing to copy: that shape's buffer is empty.", true); return; }
+    if (src == nullptr || src->len.load() <= 0) return true;   // nothing recorded: the other ones keep their sound
     const int len = src->len.load();
     const File f = bufferHasFile (from) ? info[(size_t) from].file : File();
     const String name = info[(size_t) from].name.isNotEmpty() ? info[(size_t) from].name : String ("copy");
@@ -980,17 +990,58 @@ void Model::copySound (int from, std::set<int> to)
             b->len = len;
             publishBuffer (k, std::move (b), name, f);
         }
-        catch (const std::bad_alloc&) { notifyToast ("Not enough memory to copy the sound.", true); break; }
+        catch (const std::bad_alloc&) { notifyToast ("Not enough memory to copy the sound.", true); return false; }
         auto& t = shapes[(size_t) k];
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
         pushShape (k);
     }
+    return true;
+}
+
+static String copiedTo (const std::set<int>& to)
+{
+    return " copied to " + (to.size() == 1 ? shapeLabel (*to.begin()) : String ((int) to.size()) + " shapes") + ".";
+}
+
+void Model::copySound (int from, std::set<int> to)
+{
+    to = copyTargets (from, std::move (to));
+    if (to.empty()) return;
+    if (bufferSeconds (from) <= 0) { notifyToast ("Nothing to copy: that shape's buffer is empty.", true); return; }
+    const bool ok = copyBuffer (from, to);
     notifyShapes();
     notifyBuffers();
-    notifyToast ("Sound of " + shapeLabel (from) + " copied to "
-                 + (to.size() == 1 ? shapeLabel (*to.begin()) : String ((int) to.size()) + " shapes") + ".");
+    if (ok) notifyToast ("Sound of " + shapeLabel (from) + copiedTo (to));
+}
+
+void Model::copyAll (int from, std::set<int> to)
+{
+    to = copyTargets (from, std::move (to));
+    if (to.empty()) return;
+    const bool ok = copyBuffer (from, to);
+    const Shape s = shapes[(size_t) from];
+    for (int k : to)
+    {
+        stopVertexPaths (k);
+        auto& t = shapes[(size_t) k];
+        t.volume = s.volume;
+        t.effect = s.effect;
+        t.fill = s.fill;
+        t.rotation = s.rotation;
+        t.regionStart = s.regionStart;
+        t.regionEnd = s.regionEnd;
+        t.reverse = s.reverse;
+        t.quad = s.quad;
+        pushShape (k);
+        for (int v = 0; v < 4; ++v)
+            if (s.vertexPaths[(size_t) v].valid()) setVertexPath (k, v, s.vertexPaths[(size_t) v]);
+        t.stoppedVertexPaths = s.stoppedVertexPaths;
+    }
+    notifyShapes();
+    notifyBuffers();
+    if (ok) notifyToast (shapeLabel (from).replaceSection (0, 1, "S") + copiedTo (to));
 }
 
 std::set<int> Model::soundTargets (int from, int over) const

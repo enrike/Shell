@@ -9,6 +9,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     : AudioProcessorEditor (p), proc (p), topBar (p), field (p.model),
       inspector (p.model, p.apvts)
 {
+    lnf.setColour (PopupMenu::headerTextColourId, ixi::ui::slate900);   // not in the guide's template: white on white
     setLookAndFeel (&lnf);
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
@@ -149,6 +150,9 @@ void ShellEditor::timerCallback()
     if (! fullView) maximise.remember (*this);   // kiosk bounds are not the window's own (guide §3)
     updateExitFullButton();
     keyStateChanged (false);
+    const bool menuNow = Component::getNumCurrentlyModalComponents() > 0;
+    if (menuOpen && ! menuNow && escapeReallyDown()) escDown = true;   // it closed the menu: its auto-repeat does nothing more
+    menuOpen = menuNow;
     if (! focusedOnce && isShowing())   // once: the keys work without clicking first
     {
         focusedOnce = true;
@@ -174,6 +178,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         // Esc never stops the sound nor a movement (guide §3): each press does one thing, the first that applies
         if (escDown) return true;   // held: its auto-repeat does not go on to the next step
         escDown = true;
+        if (menuOpen) { menuOpen = false; return true; }   // the Esc that closed a menu, before the timer saw it
         const bool inTextBox = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
         grabKeyboardFocus();   // not unfocusAllComponents(): the keys would go to the window, not here (guide §10)
         if (field.cancelDrag() || inspector.content.quad.cancelDrag()) return true;   // everything back as it was
@@ -206,8 +211,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         if (! spaceDown)   // auto-repeat does not toggle again
         {
             spaceDown = true;
-            if (proc.engine.status.synced.load() != 0) model.notifyToast ("Play follows the host's transport (Sync to host).");
-            else model.togglePlay();
+            model.pressPlay();
             topBar.tick();
         }
         return true;

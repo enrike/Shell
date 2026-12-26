@@ -562,6 +562,60 @@ struct Runner : private Timer
                     m.setReverse (3, false);
                     m.copySound (3, 7);
                     check (! m.shapes[7].reverse && std::abs (m.shapes[7].regionStart - 0.1f) < 1e-6f, "copy sound to: region and reverse too");
+                    // ---- copy all (guide §3): the menu and the right-drag with Shift
+                    auto itemOf = [] (const PopupMenu& menu, const String& text)
+                    {
+                        for (PopupMenu::MenuItemIterator it (menu, true); it.next();) if (it.getItem().text == text) return it.getItem();
+                        return PopupMenu::Item();
+                    };
+                    {
+                        const bool playWas = m.isPlaying();
+                        m.setPlaying (false);
+                        const auto stopped = field.shapeMenu (3);
+                        m.setPlaying (true);
+                        const auto playingMenu = field.shapeMenu (3);
+                        m.setPlaying (playWas);
+                        check (itemOf (stopped, "play").itemID == 12 && itemOf (playingMenu, "stop").itemID == 12 && itemOf (playingMenu, "copy sound to").subMenu != nullptr
+                                   && itemOf (playingMenu, "copy all to").subMenu != nullptr && ! itemOf (playingMenu, "stop all movements").isEnabled,
+                               "shape menu: play / stop, copy sound to, copy all to, stop all movements (off: nothing moves)");
+                        const Shape was7 = m.shapes[7];
+                        const auto place7 = m.positionOf (7);
+                        PathData walk, bend;
+                        walk.t = { 0.0f, 1.0f }; walk.x = { 0.7f, 0.8f }; walk.y = { 0.2f, 0.2f }; walk.duration = 2.0;
+                        bend.t = { 0.0f, 1.0f }; bend.x = { 10.0f, 60.0f }; bend.y = { 10.0f, 60.0f }; bend.duration = 2.0;
+                        const Shape was3 = m.shapes[3];
+                        m.setVolume (3, 0.41f); m.setEffect (3, 2); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setReverse (3, true);
+                        m.setQuad (3, { 0, 0, 150, 20, 200, 200, 0, 200 });
+                        m.setVertexPath (3, 0, bend);
+                        m.setMovePath (3, walk);
+                        m.setMute (7, true); m.setLock (7, true);
+                        m.setSelection ({ 5 });
+                        const auto from = centre (3);
+                        const ModifierKeys rightShift (ModifierKeys::rightButtonModifier | ModifierKeys::shiftModifier);
+                        field.mouseDown (mouseAt (field, from, right));
+                        field.mouseDrag (dragAt (field, from, centre (7), right));
+                        const String l1 = field.copyLabel();
+                        field.mouseDrag (dragAt (field, from, centre (7), rightShift));
+                        const String l2 = field.copyLabel();
+                        snapshot ("copy_all_drag.png");
+                        field.mouseUp (dragAt (field, from, centre (7), rightShift));
+                        const auto& a = m.shapes[3];
+                        const auto& z = m.shapes[7];
+                        check (l1 == "copy sound" && l2 == "copy all" && toasts.last.startsWith ("Shape 4") && toasts.last.contains ("copied to"),
+                               "right-drag: the label follows Shift (" + l1 + ", " + l2 + "; " + toasts.last + ")");
+                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && z.reverse
+                                   && z.quad == a.quad && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
+                               "copy all: sound, volume, effect, fill, rotation, vertices and their movements");
+                        check (! z.moving() && m.positionOf (7).getDistanceFrom (place7) < 1e-4f && z.mute && z.lock && m.selected == std::set<int> { 5 },
+                               "copy all: place, mute, lock and selection stay, and the movement on the field is not copied");
+                        for (auto* w : { &was3, &was7 })
+                        {
+                            const int k = w->index;
+                            m.stopMovement (k); m.stopVertexPaths (k);
+                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation);
+                            m.setQuad (k, w->quad); m.setMute (k, w->mute); m.setLock (k, w->lock);
+                        }
+                    }
                     for (int k : { 3, 5, 6, 7 }) { m.setRegion (k, 0.0f, 1.0f); m.setReverse (k, false); }
                     m.moveShapes (before);
                     m.selectOnly (1);
@@ -948,6 +1002,7 @@ struct Runner : private Timer
                     check (! editor->isFullView(), "V again comes back");
                     editor->setSize (1180, 800);
                     check (editor->getTopBar().fullScreenButtonShown(), "Full Screen button still there at 1180 px (no site text)");
+                    { int w = 1180; while (w > 700 && editor->getTopBar().fullScreenButtonShown()) editor->setSize (w -= 10, 800); std::cout << "  the full screen button hides at " << w << " px" << std::endl; }
                     editor->setSize (820, 560);
                     check (! editor->getTopBar().fullScreenButtonShown(), "no Full Screen button when the bar has no room");
                     editor->setSize (1280, 960);

@@ -100,11 +100,12 @@ public:
         {
             if (v < 0) return;
             juce::PopupMenu m;
+            m.setLookAndFeel (&getLookAndFeel());   // or it takes JUCE's own dark colours
             m.addSectionHeader ("Vertex " + juce::String (v + 1));
-            m.addItem (1, "Reset (back to its corner)");
+            m.addItem (1, "reset");
             const auto& sh = model.shapes[(size_t) i];
-            m.addItem (3, "Start (its stopped movement)", ! sh.vertexPaths[(size_t) v].valid() && sh.stoppedVertexPaths[(size_t) v].valid());
-            m.addItem (2, "Stop (its recorded movement)", sh.vertexPaths[(size_t) v].valid());
+            m.addItem (3, "start movement", ! sh.vertexPaths[(size_t) v].valid() && sh.stoppedVertexPaths[(size_t) v].valid());
+            m.addItem (2, "stop movement", sh.vertexPaths[(size_t) v].valid());
             juce::Component::SafePointer<QuadEditor> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, i, v] (int r)
             {

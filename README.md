@@ -51,7 +51,7 @@ inside a DAW, on Windows, macOS and Linux.
   output starts at +11.8 dB, so sampling it again and again keeps the level); **Start at** waits for the sound.
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
   its slots start on the song's beats.
-- **Full Screen** (V or F11): only the field, for playing live or projecting; in a plugin the field fills the
+- **Full screen** (V, F11 or the last icon of the top bar): only the field, for playing live or projecting; in a plugin the field fills the
   plugin's window. Esc (or V, F11) comes back without stopping the sound.
 - **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid. There are 16
   scales; Pelog's notes lie between the semitones.
