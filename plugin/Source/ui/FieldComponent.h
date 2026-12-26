@@ -55,8 +55,9 @@ public:
     juce::String getTooltip() override;
 
     void showShapeMenu (int index);
-    /** Esc: cancels a right-button sound drag. True if there was one. */
-    bool cancelSoundDrag();
+    /** Esc: cancels what is being dragged (shapes, box, slot, tempo, a sound), back as it was. True if there was one. */
+    bool cancelDrag();
+    bool cancelSoundDrag() { return drag == Drag::Sound && cancelDrag(); }
     /** Audio files dragged over the field (guide §3): the shapes that will get the sound, ringed, and a label at
         the top ("Drop here: ..."). Empty = none. */
     void showDropTargets (std::set<int> targets, const juce::String& label);
@@ -107,7 +108,8 @@ private:
     bool recordingPath = false;                             // M + drag
     double pathStart = 0;
     std::vector<PathData> paths;                            // one per dragged shape (same order as dragFrom)
-    std::set<int> boxBase;
+    std::set<int> boxBase, selectedBefore;
+    std::vector<std::pair<int, PathData>> stoppedPaths;     // of the grabbed shapes that were moving (Esc brings them back)
     juce::Point<float> lastMouse { -1.0f, -1.0f };
     std::array<float, 10> idleKey {};                        // what the field shows that can change without a notification
     bool needsFrame();                                      // something moves, plays or animates (else no repaint)

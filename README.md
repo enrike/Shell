@@ -40,7 +40,8 @@ inside a DAW, on Windows, macOS and Linux.
   (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
 - **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
   loop, also with the window closed. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
-  when none is selected; Esc stops everything where it is.
+  when none is selected. Esc never stops the sound or a movement: it cancels a drag, closes the help, leaves full
+  screen or clears the selection, one thing per press.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
   `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
@@ -186,7 +187,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 * **Movements** are recorded with their timing and replayed in real time on the audio thread (the original
   stored one point per Director frame), also with the window closed and when rendering offline.
 * **Keys**: Space plays / stops, R starts / stops sampling, M + drag records a movement, Shift + drag keeps one
-  direction, Ctrl / Cmd + A selects all (it toggled the marks before), Esc stops the movements, G hides the
+  direction, Ctrl / Cmd + A selects all (it toggled the marks before), Esc clears the selection (it never stops anything), G hides the
   guides, S the sequence bar, H the help; the mouse wheel sets the volume, Ctrl / Cmd + wheel the rotation.
 * Presets become sessions (`.json` files with the recorded buffers as WAV files next to them).
 * The other bugs of the original listed in `docs/ORIGINAL.md` §6 are fixed (a preset loaded longer slots than

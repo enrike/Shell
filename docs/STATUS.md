@@ -145,7 +145,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 3cbcb46 (branch `esc-keyboard`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
+Guide: 8a02967 (branch `esc-rule`, 2026-12-26; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -156,6 +156,9 @@ The owner tried it on Linux (2026-12-26): Esc, Clear movement, the presets, sess
 (from `main`): the help read against the code and corrected (wrong place of `reset to default`, what `new session`
 resets, "(mixed)", where a removed preset comes from; SESSIONS, SETTINGS and TOP BAR in sections of their own), and the
 Pitch Range tooltip (bottom and top, not left and right). Merged into `main` (2026-12-26).
+Then branch **`esc-rule`** (from `main`; owner, guide §3, `SYNC.md` rows 20 and 21): Esc never stops the sound nor a
+movement, one step back per press (DESIGN §5, DECISIONS); Region says "Select a shape" with none selected. Not pushed:
+ask the owner. When it is pushed to try, and when it is merged, tell the guide session its commit.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 

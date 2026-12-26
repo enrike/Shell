@@ -483,11 +483,13 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
-    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &region, (Component*) &bufferInfo })
+    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &bufferInfo })
     {
         c->setEnabled (! none);
         c->setAlpha (none ? 0.35f : 1.0f);
     }
+    region.setEnabled (! none);
+    region.setHint (none ? "Select a shape" : "");   // it dims itself
     volSlider.setValue (loudest, dontSendNotification);
     rotSlider.setValue (s.rotation, dontSendNotification);
     rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));

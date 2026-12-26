@@ -196,3 +196,6 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Clear movement** (2026-12-25, owner: "a button to clear the movement"): in the SHAPE card, right of the square's
   values (no extra height). Clears the paths of the shapes the card acts on (selected, or all), on the field and of the
   vertices, and leaves them where they are; before, only the shape menu and Esc did it.
+- **Esc never stops anything** (2026-12-26, owner, guide §3 "`Esc` never stops the sound"): pressed by mistake it must not
+  change a concert. Before, it stopped every movement. All at once is now Clear movement with none selected, or "stop
+  all shapes" in the shape menu: no new button needed. With it, Region says "Select a shape" when none is selected.

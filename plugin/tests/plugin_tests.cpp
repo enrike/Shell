@@ -327,7 +327,12 @@ struct Runner : private Timer
                 const auto at = m.positionOf (5);
                 check (std::abs (at.x - 0.5f) < 0.03f, "movement path: replayed in real time (x " + String (at.x, 3) + ")");
                 editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                check (! m.shapes[5].moving() && std::abs (m.positionOf (5).x - at.x) < 0.05f, "Esc stops it where it is");
+                editor->keyStateChanged (false);
+                editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                editor->keyStateChanged (false);
+                check (m.shapes[5].moving(), "Esc does not stop a movement");
+                m.stopMovement (5);
+                check (! m.shapes[5].moving() && std::abs (m.positionOf (5).x - at.x) < 0.05f, "stop movement: it stays where it is");
                 // M + drag records a movement; Alt + drag does not (Linux window managers take it)
                 {
                     const auto anyMoving = [&m] { for (auto& sh : m.shapes) if (sh.moving()) return true; return false; };
@@ -466,6 +471,7 @@ struct Runner : private Timer
                     m.clearSelection();
                     check (c.shapeBadge.getText() == "ALL SHAPES" && ! c.quad.isEnabled() && ! c.region.isEnabled(),
                            "card: none selected = ALL SHAPES; the square and the region are disabled");
+                    check (c.region.editor.getHint() == "Select a shape", "card: Region says that a shape has to be selected");
                     std::array<bool, NUM_SHAPES> muteWas {};
                     for (int k = 0; k < NUM_SHAPES; ++k) muteWas[(size_t) k] = m.shapes[(size_t) k].mute;
                     c.muteBtn.onClick();
@@ -865,14 +871,70 @@ struct Runner : private Timer
                            "Exit Full Screen at the top right, only near the top and not while dragging");
                     snapshot ("full_screen.png");
                     editor->keyPressed (KeyPress ('h', {}, 'h'));
+                    m.selectOnly (4);
+                    m.setPlaying (true);
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
                     check (editor->isFullView() && ! editor->getHelp().isVisible(), "Esc closes the help first");
+                    editor->keyPressed (KeyPress (KeyPress::escapeKey));   // the auto-repeat of a held Esc
+                    check (editor->isFullView(), "Esc held does not go on to the next step");
+                    editor->keyStateChanged (false);
                     editor->keyPressed (KeyPress (KeyPress::escapeKey));
                     editor->keyStateChanged (false);
+                    check (m.selected == std::set<int> { 4 }, "Esc leaves full screen keeping the selection");
                     check (! editor->isFullView() && editor->getTopBar().isVisible() && editor->getInspector().isVisible()
                                && fld.getY() == 44 && fld.getRight() < editor->getInspector().getX(),
                            "Esc leaves full screen: top bar and panel back");
-                    check (m.isPlaying() == playWas && ! toasts.last.startsWith ("Every movement"), "leaving with Esc stops nothing");
+                    PathData loop;
+                    loop.t = { 0.0f, 1.0f }; loop.x = { 0.3f, 0.6f }; loop.y = { 0.5f, 0.5f }; loop.duration = 2.0;
+                    m.setMovePath (4, loop);
+                    m.setVertexPath (4, 0, [] { PathData v; v.t = { 0.0f, 1.0f }; v.x = { 10.0f, 60.0f }; v.y = { 10.0f, 60.0f }; v.duration = 2.0; return v; }());
+                    auto esc = [&] { editor->keyPressed (KeyPress (KeyPress::escapeKey)); editor->keyStateChanged (false); };
+                    esc();
+                    check (m.selected.empty(), "Esc: then it clears the selection");
+                    for (int k = 0; k < 4; ++k) esc();
+                    check (m.isPlaying() && m.shapes[4].moving() && m.shapes[4].vertexMoving(), "Esc, again and again: the sound and the movements go on");
+                    // ---- Esc cancels a drag: everything back as it was, what moved goes on moving
+                    {
+                        auto centreOf = [&] (int i) { const auto p = m.positionOf (i); return Point<float> (p.x * (float) fld.getWidth(), (1.0f - p.y) * (float) fld.getHeight()); };
+                        auto noKey = fld.recordKeyDown;
+                        const auto c4 = centreOf (4);
+                        const int grabbed = fld.shapeAt (c4);
+                        fld.mouseDown (mouseAt (fld, c4));
+                        const auto from = m.positionOf (grabbed);
+                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (60, 40)));
+                        const bool dragged = std::abs (m.positionOf (grabbed).x - from.x) > 0.01f;
+                        const auto selWas = m.selected;
+                        esc();
+                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (90, 40)));   // the button is still down
+                        fld.mouseUp (dragAt (fld, c4, c4 + Point<float> (90, 40)));
+                        check (grabbed == 4 && dragged && m.shapes[4].moving() && m.selected == selWas, "Esc cancels a drag: the shape goes on with its movement");
+                        m.stopMovement (4);
+                        const auto at4 = m.positionOf (4);
+                        const auto q4 = centreOf (4);
+                        fld.recordKeyDown = [] { return true; };
+                        fld.mouseDown (mouseAt (fld, q4));
+                        fld.mouseDrag (dragAt (fld, q4, q4 + Point<float> (50, 30)));
+                        esc();
+                        fld.mouseUp (dragAt (fld, q4, q4 + Point<float> (50, 30)));
+                        fld.recordKeyDown = noKey;
+                        check (! m.shapes[4].moving() && std::abs (m.positionOf (4).x - at4.x) < 1e-4f && std::abs (m.positionOf (4).y - at4.y) < 1e-4f,
+                               "Esc cancels an M + drag: nothing recorded, the shape back in its place");
+                        auto& sq = editor->getInspector().content.quad;
+                        m.selectOnly (4);
+                        m.stopVertexPaths (4);
+                        m.setQuad (4, { 50, 50, 150, 50, 150, 150, 50, 150 });   // with room to move
+                        const auto quadWas = m.shapes[4].quad;
+                        const auto mid = sq.getLocalBounds().getCentre().toFloat();
+                        sq.mouseDown (mouseAt (sq, mid));
+                        sq.mouseDrag (dragAt (sq, mid, mid + Point<float> (9, 9)));
+                        const bool quadMoved = m.shapes[4].quad != quadWas;
+                        esc();
+                        sq.mouseDrag (dragAt (sq, mid, mid + Point<float> (20, 20)));
+                        sq.mouseUp (dragAt (sq, mid, mid + Point<float> (20, 20)));
+                        check (quadMoved && m.shapes[4].quad == quadWas && m.selected == std::set<int> { 4 }, "Esc cancels a drag in the square");
+                        check (m.isPlaying(), "Esc in a drag: the sound goes on");
+                    }
+                    m.setPlaying (playWas);
                     editor->keyPressed (KeyPress (KeyPress::F11Key));
                     check (editor->isFullView(), "F11: full screen");
                     editor->getExitFullButton().onClick();
@@ -1575,10 +1637,17 @@ struct Runner : private Timer
                 check (editor->hasKeyboardFocus (false), "a click on the field takes the keyboard back");
                 // ---- after Esc the shortcuts go on working (guide §10), also from a menu that had the keyboard
                 m.selectOnly (2);   // the click on the field selected none
-                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                auto escape = [&]
+                {
+                    editor->keyStateChanged (false);
+                    peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                    editor->keyStateChanged (false);
+                    m.selectOnly (2);   // Esc selects none
+                };
+                escape();
                 check (arrowsMove(), "Esc: the arrows still move the shape afterwards");
                 c.effectBox.grabKeyboardFocus();
-                peer->handleKeyPress (KeyPress (KeyPress::escapeKey));
+                escape();
                 check (arrowsMove(), "Esc: the same when a menu had the keyboard");
                 editor->removeFromDesktop();
                 finish();

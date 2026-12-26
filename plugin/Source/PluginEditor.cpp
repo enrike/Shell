@@ -161,6 +161,7 @@ bool ShellEditor::keyStateChanged (bool)
 {
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
     if (vDown && ! isKeyReallyDown ('v') && ! isKeyReallyDown ('V')) vDown = false;
+    if (escDown && ! escapeReallyDown()) escDown = false;
     return false;
 }
 
@@ -170,12 +171,17 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     const auto mods = k.getModifiers();
     if (k == KeyPress::escapeKey)
     {
-        if (help.isVisible()) { help.setVisible (false); return true; }
-        if (field.cancelSoundDrag()) return true;   // a right-button sound drag: nothing is copied
-        if (fullView) { setFullView (false); return true; }   // leaving full screen stops nothing (guide §3)
+        // Esc never stops the sound nor a movement (guide §3): each press does one thing, the first that applies
+        if (escDown) return true;   // held: its auto-repeat does not go on to the next step
+        escDown = true;
+        const bool inTextBox = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
         grabKeyboardFocus();   // not unfocusAllComponents(): the keys would go to the window, not here (guide §10)
-        model.stopAllPaths();   // every movement stops where it is
-        model.notifyToast ("Every movement and vertex path stopped.");
+        if (field.cancelDrag() || inspector.content.quad.cancelDrag()) return true;   // everything back as it was
+        if (ModifierKeys::currentModifiers.isAnyMouseButtonDown()) return true;       // a slider being dragged: leave it
+        if (help.isVisible()) { help.setVisible (false); return true; }
+        if (inTextBox) return true;                                                   // left, keeping the selection
+        if (fullView) { setFullView (false); return true; }
+        model.clearSelection();
         return true;
     }
     if (dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr && ! help.isVisible()) return false;

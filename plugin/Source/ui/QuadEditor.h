@@ -124,9 +124,12 @@ public:
         targets.clear();
         for (int k : model.cardTargets())
         {
+            std::array<bool, 4> moved {};
+            for (int n = 0; n < 4; ++n)
+                moved[(size_t) n] = (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
             if (vertex >= 0) model.stopVertexPath (k, vertex);
             else model.stopVertexPaths (k);
-            targets.push_back ({ k, model.shapes[(size_t) k].quad, {} });
+            targets.push_back ({ k, model.shapes[(size_t) k].quad, {}, moved });
         }
         start = e.position;
         recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
@@ -189,6 +192,23 @@ public:
         startTimerHz (15);
     }
 
+    /** Esc: cancels the drag, everything back as it was (a movement being recorded is dropped). True if there was one. */
+    bool cancelDrag()
+    {
+        if (targets.empty()) return false;
+        const auto were = std::move (targets);
+        targets.clear();
+        recording = false;
+        vertex = -1;
+        for (const auto& t : were)
+        {
+            model.setQuad (t.shape, t.from);
+            for (int k = 0; k < 4; ++k) if (t.moved[(size_t) k]) model.startVertexPath (t.shape, k);
+        }
+        repaint();
+        return true;
+    }
+
     void mouseDoubleClick (const juce::MouseEvent&) override { for (int k : model.cardTargets()) model.resetQuad (k); }
 
 private:
@@ -218,7 +238,7 @@ private:
 
     Model& model;
     int vertex = -1;
-    struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; };
+    struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; std::array<bool, 4> moved; };   // moved: the vertices that were moving
     std::vector<Target> targets;   // the shapes a drag moves: the shown one, or every selected one if it is selected
     juce::Point<float> start;
     bool recording = false;

@@ -543,7 +543,7 @@ void FieldComponent::endDrag()
             model.setMovePath (dragFrom[k].first, std::move (p));
         }
         paths.clear();
-        model.notifyToast ("Recorded the movement: it replays in a loop (stop movement in the shape menu, or Esc stops them all).");
+        model.notifyToast ("Recorded the movement: it replays in a loop (Clear movement in the SHAPE card clears it).");
     }
     drag = Drag::None;
     box = {};
@@ -571,11 +571,25 @@ void FieldComponent::paintRings (Graphics& g, const std::set<int>& targets)
     }
 }
 
-bool FieldComponent::cancelSoundDrag()
+bool FieldComponent::cancelDrag()
 {
-    if (drag != Drag::Sound) return false;
+    if (drag == Drag::None) return false;
+    const auto what = drag;
+    const auto from = dragFrom;
+    const auto stopped = std::move (stoppedPaths);
+    recordingPath = false;   // a movement being recorded is dropped
+    paths.clear();
     endDrag();
-    return true;
+    if (what == Drag::Shapes)
+    {
+        std::vector<std::pair<int, Point<float>>> back;
+        for (auto& [index, p] : from) back.push_back ({ index, p });
+        model.moveShapes (back);
+        for (auto& [index, path] : stopped) model.setMovePath (index, path);   // the ones that were moving go on
+    }
+    else if (what == Drag::Box) model.setSelection (selectedBefore);
+    else if (what == Drag::Bpm) model.setParam ("bpm", bpmFrom);
+    return true;   // Slot: its length changes only when it is let go; Sound: nothing is copied
 }
 
 void FieldComponent::showDropTargets (std::set<int> targets, const String& label)
@@ -670,9 +684,14 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         axisLock = mods.isShiftDown();
         axis = -1;
         dragFrom.clear();
+        stoppedPaths.clear();
         for (int i : model.selected)
         {
-            if (model.shapes[(size_t) i].moving()) model.stopMovement (i);   // grabbing a moving shape stops it
+            if (model.shapes[(size_t) i].moving())   // grabbing a moving shape stops it
+            {
+                stoppedPaths.push_back ({ i, model.shapes[(size_t) i].movePath });
+                model.stopMovement (i);
+            }
             dragFrom.push_back ({ i, model.positionOf (i) });
         }
         recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
@@ -688,6 +707,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
     }
 
     boxAdds = mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown();
+    selectedBefore = model.selected;
     boxBase = boxAdds ? model.selected : std::set<int> {};
     if (! boxAdds) model.clearSelection();
     drag = Drag::Box;

@@ -76,7 +76,7 @@ private:
 
     bool inspectorVisible = true, dragging = false, focusedOnce = false, fullView = false;
     ixi::ui::StyledButton exitFullBtn { "Exit Full Screen", ixi::ui::StyledButton::normal(), 12.0f };
-    bool spaceDown = false, vDown = false;   // held keys: auto-repeat does not toggle again
+    bool spaceDown = false, vDown = false, escDown = false;   // held keys: auto-repeat does not toggle again
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ShellEditor)
 };
