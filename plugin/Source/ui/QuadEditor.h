@@ -100,11 +100,12 @@ public:
         {
             if (v < 0) return;
             juce::PopupMenu m;
+            m.setLookAndFeel (&getLookAndFeel());   // or it takes JUCE's own dark colours
             m.addSectionHeader ("Vertex " + juce::String (v + 1));
-            m.addItem (1, "Reset (back to its corner)");
+            m.addItem (1, "reset");
             const auto& sh = model.shapes[(size_t) i];
-            m.addItem (3, "Start (its stopped movement)", ! sh.vertexPaths[(size_t) v].valid() && sh.stoppedVertexPaths[(size_t) v].valid());
-            m.addItem (2, "Stop (its recorded movement)", sh.vertexPaths[(size_t) v].valid());
+            m.addItem (3, "start movement", ! sh.vertexPaths[(size_t) v].valid() && sh.stoppedVertexPaths[(size_t) v].valid());
+            m.addItem (2, "stop movement", sh.vertexPaths[(size_t) v].valid());
             juce::Component::SafePointer<QuadEditor> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, i, v] (int r)
             {
@@ -124,9 +125,12 @@ public:
         targets.clear();
         for (int k : model.cardTargets())
         {
+            std::array<bool, 4> moved {};
+            for (int n = 0; n < 4; ++n)
+                moved[(size_t) n] = (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
             if (vertex >= 0) model.stopVertexPath (k, vertex);
             else model.stopVertexPaths (k);
-            targets.push_back ({ k, model.shapes[(size_t) k].quad, {} });
+            targets.push_back ({ k, model.shapes[(size_t) k].quad, {}, moved });
         }
         start = e.position;
         recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
@@ -189,13 +193,34 @@ public:
         startTimerHz (15);
     }
 
+    /** Esc: cancels the drag, everything back as it was (a movement being recorded is dropped). True if there was one. */
+    bool cancelDrag()
+    {
+        if (targets.empty()) return false;
+        const auto were = std::move (targets);
+        targets.clear();
+        recording = false;
+        vertex = -1;
+        for (const auto& t : were)
+        {
+            model.setQuad (t.shape, t.from);
+            for (int k = 0; k < 4; ++k) if (t.moved[(size_t) k]) model.startVertexPath (t.shape, k);
+        }
+        repaint();
+        return true;
+    }
+
     void mouseDoubleClick (const juce::MouseEvent&) override { for (int k : model.cardTargets()) model.resetQuad (k); }
 
 private:
     void timerCallback() override
     {
-        // the quad repaints when the model changes (setQuad, paths: the SHAPE card's tick); here only the recording
+        // the quad repaints when the model changes (setQuad); here the recording, and the vertices that move by themselves
         if (recording) record();
+        const bool moving = isShowing() && model.shapes[(size_t) model.shown].vertexMoving();
+        if (moving) repaint();
+        const int ms = 1000 / (moving || ! targets.empty() ? 60 : 15);
+        if (getTimerInterval() != ms) startTimer (ms);
     }
 
     void record()
@@ -218,7 +243,7 @@ private:
 
     Model& model;
     int vertex = -1;
-    struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; };
+    struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; std::array<bool, 4> moved; };   // moved: the vertices that were moving
     std::vector<Target> targets;   // the shapes a drag moves: the shown one, or every selected one if it is selected
     juce::Point<float> start;
     bool recording = false;

@@ -49,6 +49,14 @@ inline bool isKeyReallyDown (int keysym)
     return juce::KeyPress::isKeyCurrentlyDown (keysym);
 }
 
+/** Esc, for isKeyReallyDown: its X keysym on Linux, JUCE's code elsewhere. */
+#if JUCE_LINUX || JUCE_BSD
+constexpr int kEscapeKeysym = 0xff1b;
+inline bool escapeReallyDown() { return isKeyReallyDown (kEscapeKeysym); }
+#else
+inline bool escapeReallyDown() { return isKeyReallyDown (juce::KeyPress::escapeKey); }
+#endif
+
 /** The key held while dragging to record a movement (a shape on the field, a vertex in the SHAPE card): M.
     Not Alt: on Linux most window managers take Alt + drag to move the window (owner, 2026-12-21). */
 constexpr int kRecordMovementKey = 'm';

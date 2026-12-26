@@ -26,23 +26,23 @@ THE SEQUENCE BAR (top of the field, as the original)
 SHAPES
 - Click selects a shape (the SHAPE card acts on it); click on empty space: none selected (the card acts on all); Shift / Ctrl / Cmd + click adds or removes; drag on empty space to box-select. Ctrl / Cmd + A selects all. Keys 1 to 8 show and select shape 1 to 8.
 - Drag a shape to move it (the selected shapes move together and stop at the edges); Shift + drag keeps to the main direction (only pitch or only pan). Mouse wheel over a shape: its volume and size; Ctrl / Cmd + mouse wheel: its rotation (over a selected one: every selected shape; Shift: finer). Arrow keys move the selection (Shift: faster). With a pitch Grid, a dragged shape sticks to it.
-- Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it.
+- Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it; so does Clear movement in the SHAPE card.
 - Double-click a shape: back to the square (no effects; its vertices stop moving).
-- Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. Esc cancels.
-- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop all shapes, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
+- Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. With Shift, copy all: the sound and its volume, effect, fill, rotation, square and vertex movements; not its place, its movement on the field, mute or lock. The label next to the pointer says which. Esc cancels.
+- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to or copy all to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop / play, stop all movements, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
 - The card acts on the selected shapes, or on all eight when none is selected. The badge on the right says it: SHAPE 3 GREEN, 3 SHAPES, or ALL SHAPES in amber (none selected, or all eight).
 - The eight buttons select a shape (Shift / Ctrl / Cmd + click adds or removes; right-click: its menu).
-- With several shapes: Mute, Reverse and Lock are lit only when every one is on, and a click sets them all; Volume shows the loudest and moves them all keeping their differences in dB (double-click: all to the default); Effect says (mixed) when they differ; Reset and Random reset or randomise each one; a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer. The square and the region show one of the selected shapes; with none selected they are disabled.
+- With several shapes: Mute, Reverse and Lock are lit only when every one is on, and a click sets them all; Volume shows the loudest and moves them all keeping their differences in dB (double-click: all to the default); Effect says (mixed) when they differ; Reset and Random reset or randomise each one; a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer. The square and the region show one of the selected shapes; with none selected they are disabled (Region says "Select a shape").
 - Effect: what the square drives, per shape. Fill: the colour inside the shape and its opacity (click the swatch; right-click or No fill: none). Its lightness is a tone (dark = low-pass, light = high-pass, mid grey = neutral), its saturation a drive (soft clipping); the more opaque, the stronger. Its hue is the stereo phase of the effect's movement: red = both sides move together, yellow / green = the right side a little behind, cyan = opposite (the tremolo pans, the flanger and the filter turn round you), blue / magenta = the right side a little ahead; in Granular / Stutter it spreads the grains across the stereo. Grey or no fill: no stereo phase; the more saturated and opaque, the stronger.
 - The square: drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its value (1H = vertex 1 across, 1V = vertex 1 up / down...). The values are shown under it; hover the square to see what they do in the shape's effect:
   Flanger + Tremolo: 1H tremolo rate, 1V tremolo depth, 2H flanger delay, 2V feedback, 3H flanger depth, 3V flanger speed, 4H flanger level (4V does nothing, as in the original).
   Filter + Delay: 1H low-pass, 1V resonance, 2H high-pass, 2V filter LFO depth, 3H filter LFO speed, 3V delay time (1/16 to 1 beat), 4H delay level, 4V ping-pong feedback.
   Granular / Stutter: 1H stutter length (beats), 1V stutter amount, 2H grain size, 2V grain density, 3H grain position spread, 3V grain pitch spread, 4H grain level, 4V reversed grains.
   An untouched square is dry in every mode. Hold M and drag to record the vertex (or the four) and replay it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
-- Clear movement: clears the recorded movement of the shapes the card acts on, on the field and of their vertices; they stay where they are now. Off when nothing moves. To clear every shape, select none (or press Esc).
+- Clear movement: clears the recorded movement of the shapes the card acts on, on the field and of their vertices; they stay where they are now. Off when nothing moves. To stop every movement at once, select none (Esc) and click it.
 - Mute, Reverse, Lock, Reset (the square), Random (a random shape). Volume: the shape's volume, also its size on the field (double-click: the default). Rotation: the shape turned, -180 to +180 degrees; the speed of its effect's movement (LFOs, grains), x0.25 to x4 (double-click: 0; also Ctrl / Cmd + mouse wheel).
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
 - Import sound: a file into the buffers of the shapes the card acts on (all eight when none is selected). Files keep their own length.
@@ -66,7 +66,7 @@ SETTINGS
 - Background, Hide Guides (G). Effects off: every buffer plays dry. Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport. reset to default (click twice, the last row): the default settings, keeping the buffers and the shapes.
 
 TOP BAR
-- Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol (double-click: 0 dB); Rec WAV records the master output (24-bit) to Music/Shell; Help; Hide Panel; Full Screen (V or F11, shown when the bar has room): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
+- Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol (double-click: 0 dB); Rec WAV records the master output (24-bit) to Music/Shell; Help; the panel button (hides or shows the panel); the full screen button (V or F11): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
 
 SHORTCUTS
 Space ................. Play / stop
@@ -78,14 +78,16 @@ Shift + drag .......... Move only across or only up / down
 M + drag .............. Record the movement (shape or vertex)
 Double-click .......... Back to the square
 Right click ........... Shape menu / slot on-off / vertex menu
-Right-drag ............ Copy a shape's sound onto another shape (or the selection)
+Right-drag ............ Copy a shape's sound onto another shape (or the selection); + Shift: copy all
 Mouse wheel ........... Volume (size) of the shape under it
 Ctrl / Cmd + wheel .... Rotation (effect speed) of the shape under it
 G ..................... Show / hide guides
 S ..................... Show / hide the sequence bar
 V / F11 ............... Full screen (only the field) / back
-Esc ................... Close this help / cancel a sound drag / leave full screen / stop every movement
+Esc ................... One step back: cancel a drag / close this help / leave a text box / leave full screen / select none
 H / ? ................. This help
+In a narrow window the top bar leaves out the peaks, the value of Vol and the tempo, in that order.
+Esc never stops the sound, a recording or a movement: Space stops the sound.
 
 Shell was first made by ixi software in 2003 (Macromedia Director and Pure Data); this is its JUCE version, by www.ixi-audio.net.
 Shell is free software under the GNU GPL v3 or later.)";

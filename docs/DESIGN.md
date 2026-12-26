@@ -128,11 +128,14 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 - **Top bar** (template): Shell + version + ixi logo link; **Play / Stop** (Space): starts / stops the loops and
   the clock (stopping also stops sampling); master box (badge "REC 3/8" while sampling, L/R meters, Vol); Rec WAV;
-  Help; Hide Panel; Full Screen (only when the bar has room).
+  Help; Panel and Full Screen (icons without text, 32 px). In narrow windows the buttons stay and the
+  numbers go: peaks, value of Vol, tempo badge.
 - **Full screen** (guide §3, V / F11 / Full Screen): only the field; the standalone's window goes kiosk
   (`Desktop::setKioskModeComponent`), a plugin's field fills the plugin's window. "Exit Full Screen" at the top
-  right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after closing Help or
-  cancelling a sound drag) without stopping anything. Not saved.
+  right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after cancelling a
+  drag or closing Help) without stopping anything. Not saved.
+- **Frame rate**: the field and the square are drawn at 60 Hz while a shape or vertex moves or is dragged, 15 Hz otherwise
+  (the guide says 15 Hz for animation: DECISIONS, 2026-12-26).
 - **Field**: background colour, guides (G: the pitch grid, vertical lines), the 8 shapes; hover tooltip
   (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
 - **Side panel cards**:
@@ -174,15 +177,15 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
-  mute / unmute, reverse sound, import sound…, copy sound to → shape n, lock sound, effect → mode — snap to pitch
-  0, stop movement, stop vertex paths, reset shape, random shape — stop all shapes, random places; on a shape
+  mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, lock sound, effect → mode — snap to pitch
+  0, stop movement, stop vertex paths, reset shape, random shape — stop / play (the top bar's button), stop all movements, random places; on a shape
   outside the selection it selects that shape first); **right-drag** (Ctrl + drag on a Mac) from a shape onto
   another = copy its sound (buffer, region, reverse) there, onto a selected shape the whole selection but the
-  source (copy cursor, dotted blue line, targets ringed; < 4 px = the menu; Esc / empty space / the source =
+  source (with Shift, copy all: `Model::copyAll`; a label next to the pointer says "copy sound" or "copy all"; copy cursor, dotted blue line, targets ringed; < 4 px = the menu; Esc / empty space / the source =
   nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
   label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  M (held) + drag record · G guides · S sequence bar · H / ? help · V / F11 full screen · Esc closes the help, then leaves full screen, otherwise stops all movement paths · 1–8 select shape n.
+  M (held) + drag record · G guides · S sequence bar · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
   (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
   Shift + drag and the context menu.)
 

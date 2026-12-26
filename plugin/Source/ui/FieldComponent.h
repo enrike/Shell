@@ -55,19 +55,23 @@ public:
     juce::String getTooltip() override;
 
     void showShapeMenu (int index);
-    /** Esc: cancels a right-button sound drag. True if there was one. */
-    bool cancelSoundDrag();
+    juce::PopupMenu shapeMenu (int index) const;
+    /** Esc: cancels what is being dragged (shapes, box, slot, tempo, a sound), back as it was. True if there was one. */
+    bool cancelDrag();
+    bool cancelSoundDrag() { return drag == Drag::Sound && cancelDrag(); }
     /** Audio files dragged over the field (guide §3): the shapes that will get the sound, ringed, and a label at
         the top ("Drop here: ..."). Empty = none. */
     void showDropTargets (std::set<int> targets, const juce::String& label);
     const std::set<int>& soundDragTargets() const { return soundTo; }   // for the tests
+    int frameInterval() const { return getTimerInterval(); }            // ms, for the tests
+    juce::String copyLabel() const { return copyingAll ? "copy all" : "copy sound"; }   // next to the pointer in that drag
     bool soundDragging() const { return drag == Drag::Sound && soundMoved; }
     const std::set<int>& fileDropTargets() const { return dropTo; }     // for the tests
     const juce::String& fileDropLabel() const { return dropLabel; }
 
 private:
     void timerCallback() override;
-    void shapesChanged() override { repaint(); }
+    void shapesChanged() override { updateFrameRate(); repaint(); }
     void selectionChanged() override { repaint(); }
     void sequenceChanged() override { repaint(); }
     void settingsChanged() override { invalidateGuides(); }
@@ -92,6 +96,7 @@ private:
     enum class Drag { None, Shapes, Box, Slot, Bpm, Sound } drag = Drag::None;
     int soundFrom = -1;                                     // Drag::Sound: the right-button drag's source shape
     bool soundMoved = false;                                // more than 4 px: a copy, not a click (the menu)
+    bool copyingAll = false;                                // Shift: all of the shape, not only its sound
     std::set<int> soundTo;                                  // who gets the sound if it is dropped here
     std::set<int> dropTo;                                   // audio files dragged over a shape: who gets them
     juce::String dropLabel;
@@ -107,9 +112,12 @@ private:
     bool recordingPath = false;                             // M + drag
     double pathStart = 0;
     std::vector<PathData> paths;                            // one per dragged shape (same order as dragFrom)
-    std::set<int> boxBase;
+    std::set<int> boxBase, selectedBefore;
+    std::vector<std::pair<int, PathData>> stoppedPaths;     // of the grabbed shapes that were moving (Esc brings them back)
     juce::Point<float> lastMouse { -1.0f, -1.0f };
     std::array<float, 10> idleKey {};                        // what the field shows that can change without a notification
+    void updateCopyAll (bool shift);
+    void updateFrameRate();
     bool needsFrame();                                      // something moves, plays or animates (else no repaint)
 
     // recording feedback: when each buffer started recording (ms)

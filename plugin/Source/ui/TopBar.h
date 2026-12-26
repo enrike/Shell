@@ -1,5 +1,5 @@
 // Shell — top bar (template from Lauki): title, version, logo (the link to the site), hints, Play / Stop (as Slicer), master box
-// (tempo / sampling badge, L/R meters, Vol), Rec WAV, Help, Hide Panel, Full Screen. SPDX-License-Identifier: GPL-3.0-or-later
+// (tempo / sampling badge, L/R meters, Vol), Rec WAV, Help, the panel and full screen icons. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include <JuceHeader.h>
@@ -32,7 +32,10 @@ public:
     void tick();                       // ~15 Hz from the editor
     void setInspectorVisible (bool on);
     std::function<void()> onHelp, onToggleInspector, onFullScreen;
-    bool fullScreenButtonShown() const { return fullBtn.isVisible(); }   // for the tests
+    // for the tests
+    bool fullScreenButtonShown() const { return fullBtn.isVisible(); }
+    bool buttonsFit() const { return r0Left >= logo.getRight(); }
+    int numbersShown() const { return (int) peakL.isVisible() + (int) volValue.isVisible() + (int) stateBadge.isVisible(); }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -41,7 +44,7 @@ private:
     void toggleRecording();
     void updatePeakButtons();
     void updatePlay();
-    void layout (bool withFull);
+    void layout (int without);   // how many of the numbers are left out
     int r0Left = 0;   // where the right-hand group starts (layout)
 
     ShellProcessor& proc;
@@ -54,8 +57,8 @@ private:
                           peakR { {}, ixi::ui::StyledButton::normal(), 10.0f, true },
                           recBtn { "Rec WAV", ixi::ui::StyledButton::normal(), 12.0f },
                           helpBtn { "Help", ixi::ui::StyledButton::normal(), 12.0f },
-                          panelBtn { "Hide Panel", ixi::ui::StyledButton::normal(), 12.0f },
-                          fullBtn { "Full Screen", ixi::ui::StyledButton::normal(), 12.0f };   // guide §3: after Hide Panel
+                          panelBtn { {}, ixi::ui::StyledButton::normal(), 12.0f },
+                          fullBtn { {}, ixi::ui::StyledButton::normal(), 12.0f };   // guide §3: the last two, icons without text
     ixi::ui::TextItem volLabel { ixi::ui::sans (10.0f), ixi::ui::slate700 },
                       volValue { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     juce::Slider masterVol { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };

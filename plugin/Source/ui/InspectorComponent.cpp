@@ -483,11 +483,13 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
-    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &region, (Component*) &bufferInfo })
+    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &bufferInfo })
     {
         c->setEnabled (! none);
         c->setAlpha (none ? 0.35f : 1.0f);
     }
+    region.setEnabled (! none);
+    region.setHint (none ? "Select a shape" : "");   // it dims itself
     volSlider.setValue (loudest, dontSendNotification);
     rotSlider.setValue (s.rotation, dontSendNotification);
     rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
@@ -636,7 +638,7 @@ void InspectorContent::tick()
 
     // the shown shape moves (paths) and its buffer fills while it records
     const int i = model.shown;
-    if (model.shapes[(size_t) i].vertexMoving()) { quad.repaint(); for (auto& b : shapeButtons) b->repaint(); }
+    if (model.shapes[(size_t) i].vertexMoving()) for (auto& b : shapeButtons) b->repaint();   // the quad repaints itself
     const auto& peaks = model.peaksOf (i);
     region.editor.setPeaks (model.info[(size_t) i].peaksKey, peaks);
     if (model.recSlot() >= 0 || model.isSampling()) for (auto& b : shapeButtons) b->repaint();

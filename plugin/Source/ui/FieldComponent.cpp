@@ -147,13 +147,25 @@ void FieldComponent::timerCallback()
     // a drag whose mouse-up was lost (focus change...) must not stay on
     if (drag != Drag::None && ! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) endDrag();
     if (recordingPath) recordPoint();
+    if (drag == Drag::Sound) updateCopyAll (ModifierKeys::getCurrentModifiersRealtime().isShiftDown());
     const double now = Time::getMillisecondCounterHiRes();
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         const uint32_t s = model.recStarts (i);
         if (s != seenStarts[(size_t) i]) { seenStarts[(size_t) i] = s; startedAt[(size_t) i] = now; }
     }
+    updateFrameRate();
     if (needsFrame()) repaint();
+}
+
+void FieldComponent::updateFrameRate()
+{
+    // 60 frames a second while something moves, 15 otherwise. Only on a change: startTimer begins its wait again, and
+    // the mouse moving over the field would hold every frame back.
+    bool moving = drag != Drag::None;
+    for (const auto& s : model.shapes) moving = moving || s.moving() || s.vertexMoving();
+    const int ms = 1000 / (moving ? 60 : 15);
+    if (getTimerInterval() != ms) startTimer (ms);
 }
 
 bool FieldComponent::needsFrame()
@@ -181,7 +193,7 @@ bool FieldComponent::needsFrame()
 
 void FieldComponent::updateCursor()
 {
-    if (drag == Drag::None) startTimerHz (15);
+    updateFrameRate();
     if (drag == Drag::Sound && soundMoved) setMouseCursor (MouseCursor::CopyingCursor);
     else if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
@@ -495,6 +507,15 @@ void FieldComponent::paint (Graphics& g)
             g.setColour (Colour (0xff2563eb));
             g.fillPath (dashed);
         }
+        // next to the pointer: what letting go does (Shift: all)
+        g.setFont (sans (11.0f));
+        const String text = copyLabel();
+        const int w = (int) GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 14;
+        const auto r = Rectangle<int> ((int) lastMouse.x + 16, (int) lastMouse.y + 18, w, 20).constrainedWithin (getLocalBounds());
+        g.setColour (Colour (0xe60f172a));
+        g.fillRoundedRectangle (r.toFloat(), 4.0f);
+        g.setColour (Colours::white);
+        g.drawText (text, r, Justification::centred);
     }
     // audio files dragged over a shape (the editor sets them): who gets them, and a label at the top
     if (! dropTo.empty())
@@ -543,7 +564,7 @@ void FieldComponent::endDrag()
             model.setMovePath (dragFrom[k].first, std::move (p));
         }
         paths.clear();
-        model.notifyToast ("Recorded the movement: it replays in a loop (stop movement in the shape menu, or Esc stops them all).");
+        model.notifyToast ("Recorded the movement: it replays in a loop (Clear movement in the SHAPE card clears it).");
     }
     drag = Drag::None;
     box = {};
@@ -571,11 +592,31 @@ void FieldComponent::paintRings (Graphics& g, const std::set<int>& targets)
     }
 }
 
-bool FieldComponent::cancelSoundDrag()
+bool FieldComponent::cancelDrag()
 {
-    if (drag != Drag::Sound) return false;
+    if (drag == Drag::None) return false;
+    const auto what = drag;
+    const auto from = dragFrom;
+    const auto stopped = std::move (stoppedPaths);
+    recordingPath = false;   // a movement being recorded is dropped
+    paths.clear();
     endDrag();
-    return true;
+    if (what == Drag::Shapes)
+    {
+        std::vector<std::pair<int, Point<float>>> back;
+        for (auto& [index, p] : from) back.push_back ({ index, p });
+        model.moveShapes (back);
+        for (auto& [index, path] : stopped) model.setMovePath (index, path);   // the ones that were moving go on
+    }
+    else if (what == Drag::Box) model.setSelection (selectedBefore);
+    else if (what == Drag::Bpm) model.setParam ("bpm", bpmFrom);
+    return true;   // Slot: its length changes only when it is let go; Sound: nothing is copied
+}
+
+void FieldComponent::updateCopyAll (bool shift)
+{
+    const bool all = shift || (soundFrom >= 0 && model.bufferSeconds (soundFrom) <= 0);   // without a sound, all is what there is
+    if (all != copyingAll) { copyingAll = all; repaint(); }
 }
 
 void FieldComponent::showDropTargets (std::set<int> targets, const String& label)
@@ -616,7 +657,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         dragSlot = k;
         dragStart = pos;
         slotDragY = yForBeats (model.beats[(size_t) k]);
-        startTimerHz (60);
+        updateFrameRate();
         updateCursor();
         return;
     }
@@ -628,7 +669,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         drag = Drag::Bpm;
         dragStart = pos;
         bpmFrom = model.param ("bpm");
-        startTimerHz (60);
+        updateFrameRate();
         updateCursor();
         return;
     }
@@ -643,9 +684,10 @@ void FieldComponent::mouseDown (const MouseEvent& e)
             drag = Drag::Sound;
             soundFrom = index;
             soundMoved = false;
+            updateCopyAll (mods.isShiftDown());
             soundTo.clear();
             dragStart = pos;
-            startTimerHz (60);
+            updateFrameRate();
         }
         return;
     }
@@ -670,9 +712,14 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         axisLock = mods.isShiftDown();
         axis = -1;
         dragFrom.clear();
+        stoppedPaths.clear();
         for (int i : model.selected)
         {
-            if (model.shapes[(size_t) i].moving()) model.stopMovement (i);   // grabbing a moving shape stops it
+            if (model.shapes[(size_t) i].moving())   // grabbing a moving shape stops it
+            {
+                stoppedPaths.push_back ({ i, model.shapes[(size_t) i].movePath });
+                model.stopMovement (i);
+            }
             dragFrom.push_back ({ i, model.positionOf (i) });
         }
         recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
@@ -683,17 +730,18 @@ void FieldComponent::mouseDown (const MouseEvent& e)
             recordPoint();
         }
         updateCursor();
-        startTimerHz (60);
+        updateFrameRate();
         return;
     }
 
     boxAdds = mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown();
+    selectedBefore = model.selected;
     boxBase = boxAdds ? model.selected : std::set<int> {};
     if (! boxAdds) model.clearSelection();
     drag = Drag::Box;
     dragStart = pos;
     box = {};
-    startTimerHz (60);
+    updateFrameRate();
 }
 
 void FieldComponent::mouseDrag (const MouseEvent& e)
@@ -706,6 +754,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         if (! soundMoved && e.position.getDistanceFrom (dragStart) < 4.0f) return;
         soundMoved = true;
         soundTo = model.soundTargets (soundFrom, slotAt (e.position) >= 0 ? -1 : shapeAt (e.position));
+        updateCopyAll (e.mods.isShiftDown());
         updateCursor();
         repaint();
         return;
@@ -767,7 +816,7 @@ void FieldComponent::mouseUp (const MouseEvent& e)
     if (drag == Drag::Sound)
     {
         const int from = soundFrom;
-        const bool click = ! soundMoved;
+        const bool click = ! soundMoved, all = copyingAll;   // what the label says counts
         const auto to = model.soundTargets (from, slotAt (e.position) >= 0 ? -1 : shapeAt (e.position));
         endDrag();
         if (click)
@@ -778,7 +827,10 @@ void FieldComponent::mouseUp (const MouseEvent& e)
             showShapeMenu (from);
         }
         else if (! to.empty())
-            model.copySound (from, to);
+        {
+            if (all) model.copyAll (from, to);
+            else model.copySound (from, to);
+        }
         return;
     }
     if (drag == Drag::Slot && dragSlot >= 0) model.setBeats (dragSlot, beatsForY (slotDragY));
@@ -809,10 +861,10 @@ void FieldComponent::mouseMove (const MouseEvent& e)
     updateCursor();
 }
 
-void FieldComponent::showShapeMenu (int index)
+PopupMenu FieldComponent::shapeMenu (int index) const
 {
     const auto& s = model.shapes[(size_t) index];
-    PopupMenu m, copy, fx;
+    PopupMenu m, copy, all, fx;
     const auto targetsNow = model.targetsFor (index);
     m.addSectionHeader (targetsNow.size() > 1 ? String ((int) targetsNow.size()) + " shapes"
                                               : String ("Shape ") + String (index + 1) + " (" + SHAPE_COLOUR_NAMES[index] + ")");
@@ -820,9 +872,15 @@ void FieldComponent::showShapeMenu (int index)
     m.addItem (2, "reverse sound", true, s.reverse);
     m.addItem (3, String::fromUTF8 ("import sound\xe2\x80\xa6"));
     for (int k = 0; k < NUM_SHAPES; ++k)
-        if (k != index) copy.addItem (100 + k, String ("shape ") + String (k + 1) + " (" + SHAPE_COLOUR_NAMES[k] + ")", model.bufferSeconds (index) > 0);
+    {
+        if (k == index) continue;
+        const String name = String ("shape ") + String (k + 1) + " (" + SHAPE_COLOUR_NAMES[k] + ")";
+        copy.addItem (100 + k, name);
+        all.addItem (300 + k, name);
+    }
     m.addSubMenu ("copy sound to", copy, model.bufferSeconds (index) > 0);
-    m.addItem (4, "lock sound (no sampling)", true, s.lock);
+    m.addSubMenu ("copy all to", all);
+    m.addItem (4, "lock sound", true, s.lock);
     for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
     m.addSubMenu ("effect", fx);
     m.addSeparator();
@@ -832,10 +890,20 @@ void FieldComponent::showShapeMenu (int index)
     m.addItem (8, "reset shape");
     m.addItem (9, "random shape");
     m.addSeparator();
-    m.addItem (10, "stop all shapes");
+    bool anyMoves = false;
+    for (const auto& sh : model.shapes) anyMoves = anyMoves || sh.moving() || sh.vertexMoving();
+    m.addItem (12, model.isPlaying() ? "stop" : "play");   // the same as the button in the top bar
+    m.addItem (10, "stop all movements", anyMoves);
     m.addItem (11, "random places");
+    return m;
+}
+
+void FieldComponent::showShapeMenu (int index)
+{
     SafePointer<FieldComponent> safe (this);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index] (int r)
+    auto menu = shapeMenu (index);
+    menu.setLookAndFeel (&getLookAndFeel());   // or it takes JUCE's own dark colours
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index] (int r)
     {
         if (safe == nullptr || r == 0) return;
         auto& md = safe->model;
@@ -854,10 +922,12 @@ void FieldComponent::showShapeMenu (int index)
             case 7: for (int k : targets) md.stopVertexPaths (k); break;
             case 8: for (int k : targets) md.resetQuad (k); break;
             case 9: for (int k : targets) md.randomQuad (k); break;
-            case 10: md.stopAllPaths(); md.notifyToast ("Every movement and vertex path stopped."); break;
+            case 10: md.stopAllPaths(); md.notifyToast ("Every movement stopped."); break;
             case 11: md.randomPlaces(); break;
+            case 12: md.pressPlay(); break;
             default:
                 if (r >= 100 && r < 100 + NUM_SHAPES) md.copySound (index, r - 100);
+                if (r >= 300 && r < 300 + NUM_SHAPES) md.copyAll (index, { r - 300 });
                 if (r >= 200 && r < 200 + kNumEffects) for (int k : targets) md.setEffect (k, r - 200);
                 break;
         }
