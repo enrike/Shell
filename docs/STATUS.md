@@ -155,7 +155,7 @@ with a full build of `main` after it.
 The owner tried it on Linux (2026-12-26): Esc, Clear movement, the presets, sessions, all fine. Branch **`help-review`**
 (from `main`): the help read against the code and corrected (wrong place of `reset to default`, what `new session`
 resets, "(mixed)", where a removed preset comes from; SESSIONS, SETTINGS and TOP BAR in sections of their own), and the
-Pitch Range tooltip (bottom and top, not left and right). Not pushed: ask the owner.
+Pitch Range tooltip (bottom and top, not left and right). Pushed with a Linux build; the merge when the owner says so.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
