@@ -299,7 +299,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sessionRow.onNew = [this] { model.newSession(); };
 
     pitchLbl.setText ("Pitch Range");
-    pitchLbl.setTooltip ("Pitch at the left and right edges of the field, in semitones (0 = the buffer as it is)");
+    pitchLbl.setTooltip ("Pitch at the bottom and top edges of the field, in semitones (0 = the buffer as it is)");
     pitchScale.setFont (mono (9.0f));
     pitchScale.setColour (muted);
     pitchRange.setRange (-36, 36, 1);
