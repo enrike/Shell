@@ -638,7 +638,7 @@ void InspectorContent::tick()
 
     // the shown shape moves (paths) and its buffer fills while it records
     const int i = model.shown;
-    if (model.shapes[(size_t) i].vertexMoving()) { quad.repaint(); for (auto& b : shapeButtons) b->repaint(); }
+    if (model.shapes[(size_t) i].vertexMoving()) for (auto& b : shapeButtons) b->repaint();   // the quad repaints itself
     const auto& peaks = model.peaksOf (i);
     region.editor.setPeaks (model.info[(size_t) i].peaksKey, peaks);
     if (model.recSlot() >= 0 || model.isSampling()) for (auto& b : shapeButtons) b->repaint();

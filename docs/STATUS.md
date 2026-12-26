@@ -159,6 +159,10 @@ Pitch Range tooltip (bottom and top, not left and right). Merged into `main` (20
 Then branch **`esc-rule`** (from `main`; owner, guide §3, `SYNC.md` rows 20 and 21): Esc never stops the sound nor a
 movement, one step back per press (DESIGN §5, DECISIONS); Region says "Select a shape" with none selected. Not pushed:
 ask the owner. When it is pushed to try, and when it is merged, tell the guide session its commit.
+Same branch (owner: jerky when everything moves): the field was drawn 15 times a second, and every mouse move over it
+restarted the timer's wait, so it froze meanwhile. Now 60 Hz while anything moves (`updateFrameRate`, timer restarted only
+on a change; the square in the SHAPE card too). Standalone under Xvfb + JACK dummy, one shape moving, screen captured at
+60 fps: from 16 to 45 changed frames a second, with the mouse moving from 0 to 45; app CPU from 10 % to 19 % of a core.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 

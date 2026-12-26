@@ -214,8 +214,12 @@ public:
 private:
     void timerCallback() override
     {
-        // the quad repaints when the model changes (setQuad, paths: the SHAPE card's tick); here only the recording
+        // the quad repaints when the model changes (setQuad); here the recording, and the vertices that move by themselves
         if (recording) record();
+        const bool moving = isShowing() && model.shapes[(size_t) model.shown].vertexMoving();
+        if (moving) repaint();
+        const int ms = 1000 / (moving || ! targets.empty() ? 60 : 15);
+        if (getTimerInterval() != ms) startTimer (ms);
     }
 
     void record()

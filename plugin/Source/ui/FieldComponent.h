@@ -62,13 +62,14 @@ public:
         the top ("Drop here: ..."). Empty = none. */
     void showDropTargets (std::set<int> targets, const juce::String& label);
     const std::set<int>& soundDragTargets() const { return soundTo; }   // for the tests
+    int frameInterval() const { return getTimerInterval(); }            // ms, for the tests
     bool soundDragging() const { return drag == Drag::Sound && soundMoved; }
     const std::set<int>& fileDropTargets() const { return dropTo; }     // for the tests
     const juce::String& fileDropLabel() const { return dropLabel; }
 
 private:
     void timerCallback() override;
-    void shapesChanged() override { repaint(); }
+    void shapesChanged() override { updateFrameRate(); repaint(); }
     void selectionChanged() override { repaint(); }
     void sequenceChanged() override { repaint(); }
     void settingsChanged() override { invalidateGuides(); }
@@ -112,6 +113,7 @@ private:
     std::vector<std::pair<int, PathData>> stoppedPaths;     // of the grabbed shapes that were moving (Esc brings them back)
     juce::Point<float> lastMouse { -1.0f, -1.0f };
     std::array<float, 10> idleKey {};                        // what the field shows that can change without a notification
+    void updateFrameRate();
     bool needsFrame();                                      // something moves, plays or animates (else no repaint)
 
     // recording feedback: when each buffer started recording (ms)

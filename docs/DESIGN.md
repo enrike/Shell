@@ -133,6 +133,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`Desktop::setKioskModeComponent`), a plugin's field fills the plugin's window. "Exit Full Screen" at the top
   right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after cancelling a
   drag or closing Help) without stopping anything. Not saved.
+- **Frame rate**: the field and the square are drawn at 60 Hz while a shape or vertex moves or is dragged, 15 Hz otherwise.
 - **Field**: background colour, guides (G: the pitch grid, vertical lines), the 8 shapes; hover tooltip
   (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
 - **Side panel cards**:

@@ -153,7 +153,18 @@ void FieldComponent::timerCallback()
         const uint32_t s = model.recStarts (i);
         if (s != seenStarts[(size_t) i]) { seenStarts[(size_t) i] = s; startedAt[(size_t) i] = now; }
     }
+    updateFrameRate();
     if (needsFrame()) repaint();
+}
+
+void FieldComponent::updateFrameRate()
+{
+    // 60 frames a second while something moves, 15 otherwise. Only on a change: startTimer begins its wait again, and
+    // the mouse moving over the field would hold every frame back.
+    bool moving = drag != Drag::None;
+    for (const auto& s : model.shapes) moving = moving || s.moving() || s.vertexMoving();
+    const int ms = 1000 / (moving ? 60 : 15);
+    if (getTimerInterval() != ms) startTimer (ms);
 }
 
 bool FieldComponent::needsFrame()
@@ -181,7 +192,7 @@ bool FieldComponent::needsFrame()
 
 void FieldComponent::updateCursor()
 {
-    if (drag == Drag::None) startTimerHz (15);
+    updateFrameRate();
     if (drag == Drag::Sound && soundMoved) setMouseCursor (MouseCursor::CopyingCursor);
     else if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
@@ -630,7 +641,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         dragSlot = k;
         dragStart = pos;
         slotDragY = yForBeats (model.beats[(size_t) k]);
-        startTimerHz (60);
+        updateFrameRate();
         updateCursor();
         return;
     }
@@ -642,7 +653,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         drag = Drag::Bpm;
         dragStart = pos;
         bpmFrom = model.param ("bpm");
-        startTimerHz (60);
+        updateFrameRate();
         updateCursor();
         return;
     }
@@ -659,7 +670,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
             soundMoved = false;
             soundTo.clear();
             dragStart = pos;
-            startTimerHz (60);
+            updateFrameRate();
         }
         return;
     }
@@ -702,7 +713,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
             recordPoint();
         }
         updateCursor();
-        startTimerHz (60);
+        updateFrameRate();
         return;
     }
 
@@ -713,7 +724,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
     drag = Drag::Box;
     dragStart = pos;
     box = {};
-    startTimerHz (60);
+    updateFrameRate();
 }
 
 void FieldComponent::mouseDrag (const MouseEvent& e)

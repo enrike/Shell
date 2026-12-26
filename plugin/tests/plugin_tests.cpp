@@ -1337,6 +1337,21 @@ struct Runner : private Timer
                 }
                 check (allMove, "presets: in 4 Extreme every shape and every vertex moves");
                 {
+                    // everything moving: 60 frames a second, not 15, also while the mouse moves over the field
+                    std::unique_ptr<ShellEditor> moving (static_cast<ShellEditor*> (presetProc->createEditor()));
+                    moving->setSize (1280, 960);
+                    auto& f = moving->getField();
+                    for (int k = 0; k < 5; ++k) f.mouseMove (mouseAt (f, { 20.0f + (float) k, 200.0f }));
+                    check (f.frameInterval() == 1000 / 60, "movements are drawn 60 times a second (" + String (f.frameInterval()) + " ms)");
+                    f.setBounds (0, 0, 1600, 900);
+                    Image frame (Image::RGB, 1600, 900, true);
+                    Graphics fg (frame);
+                    f.paintEntireComponent (fg, true);   // the guides' layer is made once
+                    const double t0 = Time::getMillisecondCounterHiRes();
+                    for (int k = 0; k < 60; ++k) f.paintEntireComponent (fg, true);
+                    std::cout << ("  a frame of the field at 1600 x 900 takes " + String ((Time::getMillisecondCounterHiRes() - t0) / 60.0, 2) + " ms") << std::endl;
+                }
+                {
                     // ---- Clear movement: the selected shapes, or all when none is selected; they stay where they are
                     std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (presetProc->createEditor()));
                     ed->setSize (1280, 960);
