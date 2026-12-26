@@ -145,13 +145,15 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 8bdbc9c (branch `session-presets`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
+Guide: 3cbcb46 (branch `esc-keyboard`, 2026-12-25; `templates/scripts/check-guide.sh`: in line)
 
-Where this stopped (2026-12-25): the owner tried the builds of `session-presets` (last: fb20596, run 51840648916) and
-asked for the merge into `main`: the guide's list, the four presets (`4 Extreme` redone: movement instead of noise) and
-**Clear movement** in the SHAPE card. The next work starts on a new branch from `main`.
-1. No release yet: only when the owner asks (`v0.1.0`; the tag builds the three platforms and runs pluginval). macOS and
-   Windows have not been built or tried since the first version: a manual run of the full build first is a good idea.
+Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
+Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
+§10, found by GrainBox): after Esc the shortcuts were dead until the next click (`unfocusAllComponents`); now the editor
+keeps the keyboard. Merged into `main` (2026-12-26),
+with a full build of `main` after it.
+1. No release yet (`v0.1.0`): the owner tries the macOS and Windows packages first, better those of a full build with
+   this fix.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
 Not covered yet: a host test for LV2 beat counting with a tempo change (guide §6); an example session with
