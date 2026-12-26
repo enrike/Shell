@@ -150,7 +150,8 @@ Guide: 3cbcb46 (branch `esc-keyboard`, 2026-12-25; `templates/scripts/check-guid
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
 §10, found by GrainBox): after Esc the shortcuts were dead until the next click (`unfocusAllComponents`); now the editor
-keeps the keyboard. The branch is pushed; next, when the owner says so: merge it into `main` and run the full build.
+keeps the keyboard. Merged into `main` (2026-12-26),
+with a full build of `main` after it.
 1. No release yet (`v0.1.0`): the owner tries the macOS and Windows packages first, better those of a full build with
    this fix.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
