@@ -172,9 +172,10 @@ OK, and merged (2026-12-29).
 Then branch **`white-slots`** (from `main`, 2026-12-29): the sequence's squares solid white, and Detune and Speed in the SHAPE card (DECISIONS).
 Pushed (ed2e05f), Linux build 52533027159. On top of it, branch **`first-sounds`**: the original's eight sounds the first time
 (row 26; DECISIONS). With it every row of `SYNC.md` is done.
-Detune there is drawn again at every start and every pass (as Lauki and Clinamen); `white-slots` alone still has the fixed one.
+Detune there is drawn again at every start and every pass (as Lauki and Clinamen).
+Merged into `main` on the owner's word (2026-12-29, Linux build 52550905420), `white-slots` with it.
 Fixed with it: Rotation with several shapes gave the new value only to the first ones (the slider was read again after a refresh).
-Not yet tried by the owner.
+Pending from the guide (914ee94, after this): `Limiter.h` sums exactly, and `enableMenu` keeps the shortcuts.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
