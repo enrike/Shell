@@ -36,7 +36,7 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
-    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2, rateProc;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2, rateProc, firstBack, firstOdd;
     File imgPng, imgBig, imgDark, imgBad;
     int imgRowsH = 0;
     Colour imgBgWas;
@@ -1415,6 +1415,69 @@ struct Runner : private Timer
             case 14:
             {
                 // ---- the four presets (guide §5 "Presets")
+                {
+                    // ---- the first time it is opened (guide §4): the original's eight sounds, stopped, and Play sounds
+                    const double t0 = Time::getMillisecondCounterHiRes();
+                    ShellProcessor fresh;
+                    const double ms = Time::getMillisecondCounterHiRes() - t0;
+                    auto& f = fresh.model;
+                    fresh.prepareToPlay (48000, 512);
+                    bool all = true;
+                    for (int i = 0; i < NUM_SHAPES; ++i) all = all && f.bufferIsBuiltIn (i) && f.info[(size_t) i].name == "newset0_" + String (i) && f.bufferSeconds (i) > 2.4;
+                    const float quiet = render (10, fresh, 0.0f);
+                    f.setPlaying (true);
+                    const float rms = render (100, fresh, 0.0f);
+                    check (all && ! (quiet > 0) && rms > 0.005f, "first time: the eight sounds are in, stopped, and Play sounds (rms " + String (rms, 4) + ", " + String (ms, 0) + " ms to open)");
+                    // in the state and in a session by name, no WAV written
+                    MemoryBlock st0;
+                    fresh.getStateInformation (st0);
+                    const var js = f.toSessionJson (dir.getChildFile ("first"), "x-", false);
+                    check (js["shapes"][3]["buffer"]["path"].toString() == "builtin:newset0_3" && ! dir.getChildFile ("first").exists(), "first time: sessions keep the sounds inside by name, without WAV files");
+                    f.copySound (3, { 0 });
+                    check (f.bufferIsBuiltIn (0) && f.info[0].builtIn == "newset0_3", "a copy of a sound inside is one too");
+                    // recorded over it is a recording; the state goes to another instance (checked in the next step)
+                    fresh.model.stateDir = dir.getChildFile ("state-first");
+                    f.setSlotOn (0, false);
+                    f.setRecSource (RecSource::Input12);
+                    f.setSampling (true);
+                    for (int k = 0; k < 300 && f.recSlot() != 2; ++k) render (1, fresh);
+                    check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
+                    fresh.getStateInformation (st0);
+                    firstBack = std::make_unique<ShellProcessor>();
+                    firstBack->prepareToPlay (48000, 512);
+                    firstBack->setStateInformation (st0.getData(), (int) st0.getSize());
+                    // cleared, they do not come back; a sound that this version does not have is told, and is an empty buffer
+                    ShellProcessor cleared, again;
+                    cleared.model.clearAllBuffers();
+                    cleared.getStateInformation (st0);
+                    again.setStateInformation (st0.getData(), (int) st0.getSize());
+                    bool none = true;
+                    for (int i = 0; i < NUM_SHAPES; ++i) none = none && again.model.bufferSeconds (i) <= 0;
+                    check (none && ! again.model.isLoading(), "first time: cleared, the sounds inside do not come back with the state");
+                    var odd = JSON::parse (JSON::toString (js));
+                    odd["shapes"][2]["buffer"].getDynamicObject()->setProperty ("path", "builtin:nothing");
+                    firstOdd = std::make_unique<ShellProcessor>();
+                    firstOdd->model.applySessionJson (odd, {});
+                    check (firstOdd->model.lastSessionNote.contains ("missing: nothing") && firstOdd->model.bufferSeconds (2) <= 0, "a sound inside that is not there is told (" + firstOdd->model.lastSessionNote + ")");
+                }
+                {
+                    // the peak of the first Play, limiter off, over many random places
+                    float worst = 0;
+                    StringArray peaks;
+                    const int tries = SystemStats::getEnvironmentVariable ("SHELL_LEVELS", "4").getIntValue();
+                    for (int t = 0; t < tries; ++t)
+                    {
+                        ShellProcessor q;
+                        q.prepareToPlay (48000, 512);
+                        q.model.setParam ("limiter", 0.0f);
+                        q.model.setPlaying (true);
+                        float peak = 0;
+                        for (int b = 0; b < 48000 * 8 / 512; ++b) { render (1, q, 0.0f); peak = std::max (peak, buf.getMagnitude (0, 512)); }
+                        peaks.add (String (Decibels::gainToDecibels (peak), 1));
+                        worst = std::max (worst, peak);
+                    }
+                    check (worst < 1.0f, "first time: Play stays under 0 dBFS, limiter off (" + peaks.joinIntoString (" ") + ")");
+                }
                 presetProc = std::make_unique<ShellProcessor>();
                 presetProc->prepareToPlay (48000, 512);
                 auto& pm = presetProc->model;
@@ -1426,6 +1489,7 @@ struct Runner : private Timer
                 bool allThere = true;
                 for (auto& n : names) allThere = allThere && pm.store.displayNames().contains (n);
                 check (allThere && pm.store.selectedIndex() < 0, "presets: the four in the Session menu from the first start, none picked");
+                pm.clearAllBuffers();
                 const String first = pm.selectSession (pm.store.displayNames().indexOf ("1 Calm"));
                 check (first == "Preset \"1 Calm\" loaded. Load a sample to hear it.", "presets: with nothing loaded the toast says so (" + first + ")");
                 bool clean = true, sameBack = true;
@@ -1509,6 +1573,16 @@ struct Runner : private Timer
             }
             case 15:
             {
+                if (firstBack != nullptr)
+                {
+                    if (! waitFor (! firstBack->model.isLoading() && ! firstOdd->model.isLoading(), "the sounds inside come back")) return;
+                    auto& b = firstBack->model;
+                    check (b.bufferIsBuiltIn (0) && b.info[0].name == "newset0_3" && b.bufferIsBuiltIn (5) && b.bufferSeconds (5) > 3.4 && ! b.bufferIsBuiltIn (1) && b.bufferSeconds (1) > 0.4
+                               && firstOdd->model.bufferIsBuiltIn (3),
+                           "first time: the state brings back the sounds inside by name, and what was recorded over them");
+                    firstBack.reset();
+                    firstOdd.reset();
+                }
                 auto& pm = presetProc->model;
                 if (! waitFor (! pm.isLoading() && pm.bufferSeconds (7) > 0 && ! pm.isLoadingImage(), "preset sounds and image load")) return;
                 // the user's background image stays too (loaded in the step before)

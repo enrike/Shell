@@ -89,6 +89,7 @@ struct BufferInfo
 {
     juce::String name;                  // file name, "recorded", "copy of 3"...
     juce::File file;                    // a file with this content (imported, loaded or written), if `bufferId` / `version` still match
+    juce::String builtIn;               // or a sound inside the app ("newset0_3"), under the same condition
     uint64_t bufferId = 0;              // BufferData::id (0 = none)
     uint32_t version = 0;
     int peaksKey = 0;
@@ -274,6 +275,7 @@ public:
         whole selection but the source; another shape = it alone; empty space or the source = nobody. */
     std::set<int> soundTargets (int from, int over) const;
     void clearAllBuffers();
+    bool bufferIsBuiltIn (int i) const;            // its sound is one of those inside the app, not recorded over
     bool isLoading() const { return loadingJobs > 0; }
 
     // ---- sessions (ixi::SessionStore) and plugin state ----
@@ -316,7 +318,10 @@ private:
     void pushSequence();
     void ensureCapacities();
     void resetShapes (bool randomPlaces);
-    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file);
+    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file, const juce::String& builtIn = {});
+    std::unique_ptr<BufferData> readAudio (juce::AudioFormatReader& reader, const juce::String& name, juce::String& error) const;
+    std::unique_ptr<BufferData> readBuiltIn (const juce::String& name, juce::String& error) const;   // nullptr: no such sound
+    void loadBuiltInSounds();                      // the first time: the eight of the original
     bool bufferHasFile (int i) const;
     std::unique_ptr<BufferData> readFile (const juce::File& f, juce::String& error) const;
     /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */

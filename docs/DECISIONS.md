@@ -214,7 +214,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   the sampler's state. The sampler works 3 ms late with everything, so that the limiter does not shift what is recorded.
 - **SHELL is a live sampler** (2026-12-29, owner): no list of imported sounds and no `sound` menu. Its centre is the round of
   sampling over eight buffers; shapes with sounds of their own is what Lauki does. Import stays as a way to fill a buffer: the
-  next round records over it, and Lock keeps it. Still to ask: row 26, what sounds the first time it is opened.
+  next round records over it, and Lock keeps it. What sounds the
+  first time: below.
 - **Loops keep their length** (2026-12-29, owner: "fix the loops"): the 5 ms crossfade took its time from the pass, so a loop of
   whole beats ran ahead of the beat by 5 ms a pass. Now it comes after the loop point. Sessions made before sound a little
   different: their loops no longer drift from each other. What is left: a slot is a whole number of samples, so at a tempo whose
@@ -226,3 +227,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Detune** (2026-12-29, owner): random, per shape, up to ±100 cents. First as Lauki, another at every repetition; the owner prefers
   **the same in every loop until Detune is changed**. The card shows the cents it got. Not the guide's pending "global detune". A
   detuned loop leaves the beat, as tape style ties pitch and length.
+- **The first time it is opened: the original's eight sounds** (2026-12-29, owner, guide §4, `SYNC.md` row 26): `newset0_0..7`, FLAC in the
+  binary, 1.9 MB (more than the guide's 1 MB: eight buffers). Turned down 6 dB, as they peak at 0 dBFS: the first Play peaks at about
+  -7 to -10 dBFS with the limiter off. Sessions and the plugin state name them (`builtin:newset0_3`), without writing WAV files. A state
+  that exists wins, so they never appear for somebody who already used Shell, and cleared ones stay cleared. That they may be
+  distributed is to be confirmed by the owner before the release.

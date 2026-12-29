@@ -300,6 +300,7 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
     store.addPreset ("2 Rhythm.json", BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize);
     store.addPreset ("3 Melody.json", BinaryData::_3_Melody_json, BinaryData::_3_Melody_jsonSize);
     store.addPreset ("4 Extreme.json", BinaryData::_4_Extreme_json, BinaryData::_4_Extreme_jsonSize);
+    loadBuiltInSounds();
     startTimerHz (15);
 }
 
@@ -865,12 +866,17 @@ std::unique_ptr<BufferData> Model::readFile (const File& f, String& error) const
 {
     std::unique_ptr<AudioFormatReader> reader (const_cast<AudioFormatManager&> (formats).createReaderFor (f));
     if (reader == nullptr) { error = "cannot read " + f.getFileName(); return nullptr; }
-    const double sr = reader->sampleRate > 0 ? reader->sampleRate : 44100.0;
+    return readAudio (*reader, f.getFileName(), error);
+}
+
+std::unique_ptr<BufferData> Model::readAudio (AudioFormatReader& reader, const String& name, String& error) const
+{
+    const double sr = reader.sampleRate > 0 ? reader.sampleRate : 44100.0;
     const int64 maxLen = (int64) (MAX_IMPORT_S * sr);
-    const int len = (int) jlimit ((int64) 0, maxLen, reader->lengthInSamples);
-    if (len <= 0) { error = f.getFileName() + " is empty"; return nullptr; }
+    const int len = (int) jlimit ((int64) 0, maxLen, reader.lengthInSamples);
+    if (len <= 0) { error = name + " is empty"; return nullptr; }
     // longer files are cut (MAX_IMPORT_S), so a damaged header claiming hours never decodes more than that
-    if (reader->lengthInSamples > maxLen) error = f.getFileName() + " cut to " + String ((int) MAX_IMPORT_S) + " s";
+    if (reader.lengthInSamples > maxLen) error = name + " cut to " + String ((int) MAX_IMPORT_S) + " s";
     // an exception on the loader thread would end the app (or the host): out of memory is a message instead
     try
     {
@@ -887,9 +893,9 @@ std::unique_ptr<BufferData> Model::readFile (const File& f, String& error) const
             }
             const int k = std::min (chunk, len - pos);
             tmp.clear();
-            reader->read (&tmp, 0, k, pos, true, true);
+            reader.read (&tmp, 0, k, pos, true, true);
             const float* l = tmp.getReadPointer (0);
-            const float* r = reader->numChannels == 1 ? l : tmp.getReadPointer (1);
+            const float* r = reader.numChannels == 1 ? l : tmp.getReadPointer (1);
             std::copy (l, l + k, b->L.begin() + pos);
             std::copy (r, r + k, b->R.begin() + pos);
         }
@@ -898,9 +904,46 @@ std::unique_ptr<BufferData> Model::readFile (const File& f, String& error) const
     }
     catch (const std::bad_alloc&)
     {
-        error = "not enough memory for " + f.getFileName();
+        error = "not enough memory for " + name;
         return nullptr;
     }
+}
+
+// ---------------------------------------------------------------- the sounds inside the app (guide §4)
+static const String BUILT_IN_PREFIX { "builtin:" };   // their path in the sessions, with the name: do not change either after a release
+
+std::unique_ptr<BufferData> Model::readBuiltIn (const String& name, String& error) const
+{
+    int size = 0;
+    const char* bytes = BinaryData::getNamedResource ((name + "_flac").toRawUTF8(), size);
+    if (bytes == nullptr) { error = "no sound " + name; return nullptr; }
+    std::unique_ptr<AudioFormatReader> reader (const_cast<AudioFormatManager&> (formats).createReaderFor (std::make_unique<MemoryInputStream> (bytes, (size_t) size, false)));
+    if (reader == nullptr) { error = "cannot read " + name; return nullptr; }
+    auto b = readAudio (*reader, name, error);
+    // they peak at 0 dBFS and the eight sound at once: 6 dB less, a moderate level for the first Play
+    if (b != nullptr) for (auto* ch : { &b->L, &b->R }) for (float& v : *ch) v *= 0.5f;
+    return b;
+}
+
+void Model::loadBuiltInSounds()
+{
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        const String name = "newset0_" + String (i);
+        String error;
+        auto b = readBuiltIn (name, error);
+        jassert (b != nullptr);
+        if (b == nullptr) continue;
+        b->imported = true;
+        publishBuffer (i, std::move (b), name, {}, name);
+    }
+}
+
+bool Model::bufferIsBuiltIn (int i) const
+{
+    const auto* b = pool.bufferOf (i);
+    const auto& in = info[(size_t) i];
+    return b != nullptr && b->len.load() > 0 && in.builtIn.isNotEmpty() && in.bufferId == b->id && b->version.load() == in.version;
 }
 
 bool Model::writeWav (const BufferData& b, int len, const File& f) const
@@ -925,11 +968,12 @@ bool Model::writeWav (const BufferData& b, int len, const File& f) const
     return tmp.moveFileTo (f);
 }
 
-void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& name, const File& file)
+void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& name, const File& file, const String& builtIn)
 {
     auto& in = info[(size_t) i];
     in.name = name;
     in.file = file;
+    in.builtIn = builtIn;
     in.bufferId = b->id;
     in.version = b->version.load();
     pool.publish (i, std::move (b));
@@ -1000,6 +1044,7 @@ bool Model::copyBuffer (int from, const std::set<int>& to)
     if (src == nullptr || src->len.load() <= 0) return true;   // nothing recorded: the other ones keep their sound
     const int len = src->len.load();
     const File f = bufferHasFile (from) ? info[(size_t) from].file : File();
+    const String builtIn = bufferIsBuiltIn (from) ? info[(size_t) from].builtIn : String();
     const String name = info[(size_t) from].name.isNotEmpty() ? info[(size_t) from].name : String ("copy");
     const auto& s = shapes[(size_t) from];
     for (int k : to)
@@ -1010,7 +1055,7 @@ bool Model::copyBuffer (int from, const std::set<int>& to)
             std::copy (src->L.begin(), src->L.begin() + len, b->L.begin());
             std::copy (src->R.begin(), src->R.begin() + len, b->R.begin());
             b->len = len;
-            publishBuffer (k, std::move (b), name, f);
+            publishBuffer (k, std::move (b), name, f, builtIn);
         }
         catch (const std::bad_alloc&) { notifyToast ("Not enough memory to copy the sound.", true); return false; }
         auto& t = shapes[(size_t) k];
@@ -1144,7 +1189,14 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         auto* b = pool.bufferOf (i);
         auto& in = info[(size_t) i];
         const int len = b != nullptr ? b->len.load() : 0;
-        if (len > 0)
+        if (bufferIsBuiltIn (i))
+        {
+            auto bo = std::make_unique<DynamicObject>();
+            bo->setProperty ("path", BUILT_IN_PREFIX + in.builtIn);
+            bo->setProperty ("name", in.builtIn);
+            buf = var (bo.release());
+        }
+        else if (len > 0)
         {
             File f = bufferHasFile (i) ? in.file : File();
             const bool recordingNow = b != nullptr && (b->version.load() & 1u) != 0;
@@ -1227,7 +1279,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (restoringState) applyLook (data["settings"], preset, sessionFile);   // the parameters come from the APVTS part of the plugin state
     else applySettingsJson (data["settings"], preset, sessionFile);
 
-    struct Load { int shape; File file; };
+    struct Load { int shape; File file; String builtIn; };
     std::vector<Load> toLoad;
     StringArray missing;
     for (auto& s : shapes)
@@ -1270,8 +1322,18 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         const var buf = v["buffer"];
         const String path = buf["path"].toString();
         String name;
+        if (path.startsWith (BUILT_IN_PREFIX))
+        {
+            // a sound inside the app
+            name = path.substring (BUILT_IN_PREFIX.length());
+            int size = 0;
+            if (BinaryData::getNamedResource ((name + "_flac").toRawUTF8(), size) != nullptr) { toLoad.push_back ({ i, {}, name }); continue; }
+            missing.add (name);
+            publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+            continue;
+        }
         const File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
-        if (f != File()) toLoad.push_back ({ i, f });
+        if (f != File()) toLoad.push_back ({ i, f, {} });
         else
         {
             if (name.isNotEmpty() || path.isNotEmpty()) missing.add (name.isNotEmpty() ? name : path);
@@ -1301,14 +1363,14 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         WeakReference<Model> weak (this);
         loader.addJob ([weak, toLoad, this]
         {
-            struct Got { int shape; File file; std::shared_ptr<BufferData> data; String error; };
+            struct Got { int shape; File file; String builtIn; std::shared_ptr<BufferData> data; String error; };
             auto got = std::make_shared<std::vector<Got>>();
             for (auto& l : toLoad)
             {
                 if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit()) return;   // the model is going away
                 String error;
-                std::shared_ptr<BufferData> d (readFile (l.file, error).release());
-                got->push_back ({ l.shape, l.file, d, error });
+                std::shared_ptr<BufferData> d ((l.builtIn.isNotEmpty() ? readBuiltIn (l.builtIn, error) : readFile (l.file, error)).release());
+                got->push_back ({ l.shape, l.file, l.builtIn, d, error });
             }
             MessageManager::callAsync ([weak, got]
             {
@@ -1318,16 +1380,16 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                 StringArray bad;
                 for (auto& g : *got)
                 {
-                    if (g.data == nullptr) { bad.add (g.file.getFileName()); continue; }
+                    if (g.data == nullptr) { bad.add (g.builtIn.isNotEmpty() ? g.builtIn : g.file.getFileName()); continue; }
                     auto b = std::make_unique<BufferData> (0, g.data->sr);   // takes the loaded samples (no copy)
                     b->capacity = g.data->capacity;
                     b->L = std::move (g.data->L);
                     b->R = std::move (g.data->R);
                     b->len = g.data->len.load();
                     b->fromState = true;
-                    String name = g.file.getFileName();
+                    String name = g.builtIn.isNotEmpty() ? g.builtIn : g.file.getFileName();
                     if (name.containsIgnoreCase ("buffer") && name.endsWithIgnoreCase (".wav")) name = "recorded";
-                    m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File());
+                    m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File(), g.builtIn);
                 }
                 m->notifyBuffers();
                 if (! bad.isEmpty()) m->notifyToast ("Could not read: " + bad.joinIntoString (", ") + ".", true);

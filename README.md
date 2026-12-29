@@ -38,6 +38,8 @@ inside a DAW, on Windows, macOS and Linux.
   effect's movement (red: both sides together, cyan: opposite, so the tremolo pans and the flanger turns round you;
   in Granular it spreads the grains). Turning a shape
   (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
+- **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
+  them; once cleared they do not come back by themselves.
 - **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
   round of sampling records over it; **Lock** keeps it.
 - **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, the same in every repetition until the slider is moved.
@@ -171,7 +173,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
 | `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, background image, sessions, pitch grid and scales, toasts, region editor, limiter, sound card, standalone window), copied unchanged |
 | `presets/`, `scripts/make-presets.py` | The four presets and the script that writes them |
-| `plugin/tests/` | Engine tests, processor + editor tests, VST3 / LV2 test host; `data/newset0_*.wav` are the original's demo sounds |
+| `plugin/tests/` | Engine tests, processor + editor tests, VST3 / LV2 test host; `data/newset0_*.wav` are the original's demo sounds (in the app as FLAC, `plugin/Resources/sounds/`) |
 | `docs/` | `ORIGINAL.md` (analysis of the Director + Pd app), `DESIGN.md`, `DECISIONS.md`, `STATUS.md` (read first), `macos-signing.md` |
 
 ## Differences from the original

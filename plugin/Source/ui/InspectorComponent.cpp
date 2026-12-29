@@ -557,7 +557,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     bufferInfo.setText (secs > 0 ? formatSeconds (secs) + (in.name.isNotEmpty() ? String::fromUTF8 (" \xc2\xb7 ") + in.name : String())
                                  : String ("buffer empty"));
     bufferInfo.setTooltip ("Buffer " + String (i + 1) + ": "
-                           + (in.file != File() ? in.file.getFullPathName() : String ("in memory (written next to the session when you save it)")));
+                           + (model.bufferIsBuiltIn (i) ? "the sound " + in.builtIn + " of the first Shell, inside the app. Recording, importing or Clear all buffers replaces it"
+                              : in.file != File() ? in.file.getFullPathName() : String ("in memory (written next to the session when you save it)")));
 
     bgBtn.setStyle ({ model.background, model.background.brighter (0.1f), line, slate700 });
     bgBtn.setTooltip ("Field colour #" + model.background.toDisplayString (false).toLowerCase() + ". Click to change it");

@@ -211,6 +211,8 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 - Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
   quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, `detune`, `detuneDraw`, `moveSpeed`, mute,
   reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
+- **The sounds inside** (guide §4): a buffer whose content is one of the app's is written as `{ path: "builtin:<name>", name }`
+  (`Model::bufferIsBuiltIn`, `readBuiltIn`); an unknown name is told as missing. `Model::loadBuiltInSounds` in the constructor.
 - **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
   next to the session as `<session>-buffer<n>.wav` (32-bit float stereo); imported files are referenced by their
   path. Loading reads them back (missing ones reported in a toast).
