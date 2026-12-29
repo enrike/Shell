@@ -70,6 +70,8 @@ struct Shape
     int effect = 0;                     // EffectMode: what the quad's eight values drive
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
     float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: the effect's speed (drawn rotated)
+    float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
+    float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
     std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
     bool mute = false, reverse = false, lock = false;
     float regionStart = 0.0f, regionEnd = 1.0f;
@@ -187,6 +189,8 @@ public:
     void setEffect (int i, int mode);                  // EffectMode
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION
+    void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
+    void setMoveSpeed (int i, float speed);            // clamped to 0..MAX_MOVE_SPEED
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
     /** The targets of an edit in the SHAPE card or the wheel over shape i: every selected shape when i is one of them. */
     std::set<int> targetsFor (int i) const { return selected.count (i) > 0 ? selected : std::set<int> { i }; }

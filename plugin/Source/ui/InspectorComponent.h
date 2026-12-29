@@ -118,6 +118,8 @@ public:
     std::array<bool, 3> togglesLit {};   // Mute, Reverse, Lock lit (all of the card's shapes on)   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
     std::map<int, float> volBase, volSet;
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
+    juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
+    juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
     juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
@@ -168,6 +170,8 @@ private:
     Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
     Txt volLbl, volVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt detuneLbl, detuneVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt speedLbl, speedVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt rotLbl, rotVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt effectLbl, fillLbl;
     int shownRegionShape = -1;

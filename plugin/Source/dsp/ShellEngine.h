@@ -74,6 +74,8 @@ constexpr double HISTORY_S = 2.2;      // per voice: the delay line of Filter + 
 constexpr double STUTTER_S = 1.1;      // per voice: the slice a stutter repeats (half a beat at 30 bpm)
 constexpr int MAX_GRAINS = 12;
 constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
+constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents (as Lauki)
+constexpr float MAX_MOVE_SPEED = 10.0f;   // how fast a shape's movements replay: 0 (still) .. 10, 1 as recorded
 
 /** The effect a shape's quad drives: three modes, eight values each (owner, 2026-12-18). */
 enum class EffectMode { FlangerTremolo = 0, FilterDelay = 1, GranularStutter = 2 };
@@ -141,6 +143,8 @@ struct ShapeTable
     std::array<std::atomic<int32_t>, NUM_SHAPES> effect {};                 // EffectMode
     std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
+    std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
+    std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
     std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees, MIN_ROTATION..MAX_ROTATION
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
@@ -261,7 +265,7 @@ public:
     static void pathAt (const PathData& path, double t, float& x, float& y) noexcept;
 
 private:
-    struct Head { double pos = 0; float amp = 0, step = 0; bool on = false; };
+    struct Head { double pos = 0, rate = 0; float amp = 0, step = 0; bool on = false; };
     /** State-variable filter (TPT): low-pass and high-pass outputs. */
     struct Svf
     {
@@ -286,7 +290,9 @@ private:
         int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
         float g = 0, gT = 0;            // volume and mute, glides to gT
         float pl = 1, pr = 1, plT = 1, prT = 1;   // balance (x), glides to plT / prT
-        double rate = 1, rateT = 1;
+        double rate = 1, rateT = 1;     // rateT = baseRate with this pass's detune
+        double baseRate = 1;            // the pitch on the grid; negative: reversed
+        float detune = 0, detuneDraw = 0;   // semitones, and what this pass got of them (-1..1)
         int mode = 0, modeT = 0;        // EffectMode now / wanted (the switch fades out and in)
         float sw = 1;                   // the switch's fade
         float fx[8] {}, fxT[8] {};      // Flanger + Tremolo: the Fx fields; the others: the quad's values 0..1
@@ -324,6 +330,8 @@ private:
     void control (const Params& p) noexcept;
     void fxTargets (Voice& v, int n) noexcept;      // the targets of v's current mode
     void clearEffect (Voice& v) noexcept;           // effect state back to silence (mode switch)
+    static double detuned (const Voice& v) noexcept;   // baseRate with this pass's detune
+    void drawDetune (Voice& v) noexcept;               // a new pass: another detune, at once (no glide)
     void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
     void effectFilterDelay (Voice& v, float& l, float& r) noexcept;
     void effectGranular (Voice& v, float& l, float& r) noexcept;

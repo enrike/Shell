@@ -169,6 +169,9 @@ stays held does nothing more. What "all" copies: DECISIONS (owner's OK).
 Then branch **`guide-commons`** (from `main`, 2026-12-29): `SYNC.md` rows 27 to 37 without 26 (DECISIONS, DESIGN §3), and the
 loops (DECISIONS): a pass was 5 ms shorter than its sound, now it is exact. Tried by the owner on Linux (build 52494229074), all
 OK, and merged (2026-12-29).
+Then branch **`white-slots`** (from `main`, 2026-12-29): the sequence's squares solid white, and Detune and Speed in the SHAPE card (DECISIONS).
+Fixed with it: Rotation with several shapes gave the new value only to the first ones (the slider was read again after a refresh).
+Not yet tried by the owner.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 

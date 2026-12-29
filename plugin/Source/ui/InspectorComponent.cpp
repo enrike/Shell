@@ -171,7 +171,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn, &clearMoveBtn,
-           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
     effectBox.setTooltip ("What the shape's square drives. Each mode gives the eight values another meaning: hover the square "
@@ -198,7 +198,32 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     rotSlider.onValueChange = [this]
     {
         if (updating) return;
-        for (int k : model.cardTargets()) model.setRotation (k, (float) rotSlider.getValue());
+        const float deg = (float) rotSlider.getValue();   // read once: the first change refreshes the slider with the shown shape's
+        for (int k : model.cardTargets()) model.setRotation (k, deg);
+    };
+    detuneLbl.setText ("Detune");
+    detuneSlider.setRange (0.0, DETUNE_MAX_ST * 100.0, 0.0);   // cents
+    detuneSlider.setDoubleClickReturnValue (true, 0.0);
+    detuneSlider.setTooltip ("Random detune, up to +/- 100 cents around the shape's pitch: a new one at every repetition of its loop. With the Scale and Harmonic "
+                             "grids, around the note that sounds. The loop then lasts a little more or less each time, so it leaves the beat. "
+                             "Acts on the selected shapes, or on all of them when none is selected. Double-click: off");
+    detuneSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        const float st = (float) detuneSlider.getValue() / 100.0f;
+        for (int k : model.cardTargets()) model.setDetune (k, st);
+    };
+    speedLbl.setText ("Speed");
+    speedSlider.setRange (0.0, MAX_MOVE_SPEED, 0.0);
+    speedSlider.setSkewFactorFromMidPoint (1.0);   // slower on the left half, faster on the right one
+    speedSlider.setDoubleClickReturnValue (true, 1.0);
+    speedSlider.setTooltip ("How fast the shape's recorded movements replay, on the field and of its vertices: x0 (still) to x10, x1 as recorded. "
+                            "The loop's sound keeps its speed. Acts on the selected shapes, or on all of them when none is selected. Double-click: x1");
+    speedSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        const float times = (float) speedSlider.getValue();
+        for (int k : model.cardTargets()) model.setMoveSpeed (k, times);
     };
     volLbl.setText ("Volume");
     volSlider.setRange (0.0, 1.0, 0.0);
@@ -500,6 +525,10 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     region.setHint (none ? "Select a shape" : "");   // it dims itself
     volSlider.setValue (loudest, dontSendNotification);
     rotSlider.setValue (s.rotation, dontSendNotification);
+    speedSlider.setValue (s.moveSpeed, dontSendNotification);
+    detuneSlider.setValue (s.detune * 100.0f, dontSendNotification);
+    detuneVal.setText (s.detune <= 0 ? String ("off") : String::fromUTF8 ("\xc2\xb1") + String (roundToInt (s.detune * 100.0f)) + " ct");
+    speedVal.setText ("x" + String (s.moveSpeed, 2));
     rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
     rotVal.setTooltip ("Effect speed x" + String (ShellEngine::speedFor (s.rotation), 2));
     if (sameEffect) effectBox.setSelectedItemIndex (jlimit (0, kNumEffects - 1, s.effect), dontSendNotification);
@@ -815,7 +844,11 @@ void InspectorContent::resized()
     y += 4;
     labelled (volLbl, volSlider, &volVal, 52, 56, 20);
     y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
+    labelled (detuneLbl, detuneSlider, &detuneVal, 52, 56, 20);
+    y += 1;
     labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
+    y += 1;
+    labelled (speedLbl, speedSlider, &speedVal, 52, 56, 20);
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;

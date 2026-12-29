@@ -150,6 +150,7 @@ ShellEngine::ShellEngine()
         shapes.x[(size_t) n] = 0.5f;
         shapes.y[(size_t) n] = 0.5f;
         shapes.volume[(size_t) n] = DEFAULT_VOLUME;
+        shapes.moveSpeed[(size_t) n] = 1.0f;
         const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
         for (int k = 0; k < 8; ++k) { shapes.quad[(size_t) n][(size_t) k] = sq[k]; status.quad[(size_t) n][(size_t) k] = sq[k]; }
         shapes.regionStart[(size_t) n] = 0.0f;
@@ -309,12 +310,13 @@ void ShellEngine::control (const Params& p) noexcept
         const size_t i = (size_t) n;
 
         float px = shapes.x[i].load (std::memory_order_relaxed), py = shapes.y[i].load (std::memory_order_relaxed);
+        const double step = dt * (double) clampf (shapes.moveSpeed[i].load (std::memory_order_relaxed), 0.0f, MAX_MOVE_SPEED);
         const PathData* mp = shapes.movePath[i].load (std::memory_order_acquire);
         if (mp != v.lastMove) { v.lastMove = mp; v.moveT = 0; }
         if (mp != nullptr && mp->valid())
         {
             pathAt (*mp, v.moveT, px, py);
-            v.moveT = std::fmod (v.moveT + dt, mp->duration);
+            v.moveT = std::fmod (v.moveT + step, mp->duration);
         }
         v.px = clampf (px, 0.0f, 1.0f);
         v.py = clampf (py, 0.0f, 1.0f);
@@ -328,7 +330,7 @@ void ShellEngine::control (const Params& p) noexcept
             if (vp != nullptr && vp->valid())
             {
                 pathAt (*vp, v.vertexT[k], qx, qy);
-                v.vertexT[k] = std::fmod (v.vertexT[k] + dt, vp->duration);
+                v.vertexT[k] = std::fmod (v.vertexT[k] + step, vp->duration);
             }
             v.quad[2 * k] = qx;
             v.quad[2 * k + 1] = qy;
@@ -338,7 +340,9 @@ void ShellEngine::control (const Params& p) noexcept
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
         if (shapes.reverse[i].load (std::memory_order_relaxed) != 0) rate = -rate;
-        v.rateT = rate;
+        v.baseRate = rate;
+        v.detune = p.pitchOn ? clampf (shapes.detune[i].load (std::memory_order_relaxed), 0.0f, DETUNE_MAX_ST) : 0.0f;   // after the grid
+        v.rateT = detuned (v);
         v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (shapes.volume[i].load (std::memory_order_relaxed));
         panFor (v.px, v.plT, v.prT);
 
@@ -579,6 +583,18 @@ void ShellEngine::region (const Voice& v, int len, int& s0, int& s1) const noexc
     if (s1 - s0 < 2) { s0 = 0; s1 = len; }
 }
 
+double ShellEngine::detuned (const Voice& v) noexcept
+{
+    return v.detune > 0 ? v.baseRate * std::exp2 ((double) (v.detuneDraw * v.detune) / 12.0) : v.baseRate;
+}
+
+void ShellEngine::drawDetune (Voice& v) noexcept
+{
+    if (v.detune <= 0) return;
+    v.detuneDraw = nextRandom (v) * 2.0f - 1.0f;
+    v.rate = v.rateT = detuned (v);
+}
+
 void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
 {
     const double span = (double) (s1 - s0), pos = v.main.pos;
@@ -590,6 +606,7 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     if (v.buf == recBuf) fade = std::min (fade, 0.45 * latency());
     fade = std::max (1.0, fade);
     v.tail = v.main;
+    v.tail.rate = v.rate;   // it ends at its own pitch
     v.tail.step = -v.tail.amp / (float) fade;
     v.tail.on = v.tail.amp > 0;
     double p = std::fmod (pos - s0, span);
@@ -597,6 +614,7 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     v.main.pos = s0 + p;
     v.main.amp = 0;
     v.main.step = (float) (1.0 / fade);
+    drawDetune (v);
 }
 
 void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
@@ -618,6 +636,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         if (! v.started)
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
+            drawDetune (v);
             v.main = {};
             const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
             v.main.pos = v.rate >= 0 ? (double) s0 + ahead : (double) s1 - 1.0 - ahead;
@@ -637,7 +656,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         {
             aL += readAt (*b, b->L, v.tail.pos) * v.tail.amp;
             aR += readAt (*b, b->R, v.tail.pos) * v.tail.amp;
-            v.tail.pos += v.rate;
+            v.tail.pos += v.tail.rate;
             v.tail.amp += v.tail.step;
             if (v.tail.amp <= 0) v.tail.on = false;
         }

@@ -218,3 +218,9 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   whole beats ran ahead of the beat by 5 ms a pass. Now it comes after the loop point. Sessions made before sound a little
   different: their loops no longer drift from each other. What is left: a slot is a whole number of samples, so at a tempo whose
   beat is not one, a pass is up to half a sample off (about 1 ms in 100 passes at most).
+- **The sequence's squares are solid white** (2026-12-29, owner), an off one too: nothing shows through.
+- **Speed of the movements** (2026-12-29, owner: "a speed slider in each object, 0 to 10"): in the SHAPE card, for the field and the
+  vertices together. ×1 in the middle of the slider, or everything slower would fit in its first tenth. Copy all copies it (it
+  copies the vertices' movements); Clear movement and Random leave it.
+- **Detune** (2026-12-29, owner: "as in the others"): Lauki's, per shape and random, up to ±100 cents, new at every repetition; not
+  the guide's pending "global detune". A detuned loop leaves the beat, as tape style ties pitch and length.

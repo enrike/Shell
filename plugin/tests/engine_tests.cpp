@@ -418,6 +418,56 @@ struct SamplerRig : Rig
     }
 };
 
+void testDetune()
+{
+    // a ramp per pass: its slope is that pass's rate. Another one at every pass, constant within it, inside +/- the detune
+    const int len = (int) (SR * 0.1);
+    auto rates = [len] (float detune, bool pitchOn, bool reverse)
+    {
+        Rig r;
+        r.p.pitchOn = pitchOn;
+        r.e->shapes.detune[0] = detune;
+        r.e->shapes.reverse[0] = reverse ? 1 : 0;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [len] (int i) { return (float) i / (float) len; }));
+        r.run (r.frames (8.0));
+        std::vector<double> cents;
+        const float sign = reverse ? -1.0f : 1.0f;
+        const int w = len / 4;
+        for (size_t i = (size_t) (5 * len); i + (size_t) len < r.L.size();)   // the volume has settled
+        {
+            // the middle of the pass, away from the loop point
+            const float v = r.L[i] * 2.0f;
+            if ((reverse ? 1.0f - v : v) > 0.3f && (reverse ? 1.0f - v : v) < 0.32f)
+            {
+                const double a = (double) (r.L[i + (size_t) w] - r.L[i]) * sign, b = (double) (r.L[i + (size_t) (2 * w)] - r.L[i + (size_t) w]) * sign;
+                const double unit = 0.5 * w / len;
+                if (a > 0 && b > 0 && std::abs (a - b) < 0.002 * unit)
+                {
+                    cents.push_back (1200.0 * std::log2 ((a + b) / (2 * unit)));
+                    i += (size_t) (len / 2);
+                }
+                else ++i;   // the fall of the crossfade
+            }
+            else ++i;
+        }
+        return cents;
+    };
+    for (bool reverse : { false, true })
+    {
+        const auto c = rates (0.5f, true, reverse);
+        const auto lo = std::min_element (c.begin(), c.end()), hi = std::max_element (c.begin(), c.end());
+        int same = 0;
+        for (size_t i = 1; i < c.size(); ++i) if (std::abs (c[i] - c[i - 1]) < 0.01) ++same;
+        check (c.size() > 60 && *lo >= -51 && *hi <= 51 && *lo < -30 && *hi > 30 && same < 3,
+               std::string ("detune +/-50 ct") + (reverse ? ", reversed: " : ": ") + std::to_string (c.size()) + " passes, " + (c.empty() ? "" : std::to_string (*lo) + " to " + std::to_string (*hi)) + " ct, a new one each");
+    }
+    for (double x : rates (0.0f, true, false)) if (std::abs (x) > 0.5) { check (false, "detune off: the pitch as it is"); break; }
+    const auto off = rates (1.0f, false, false);
+    bool flat = ! off.empty();
+    for (double x : off) flat = flat && std::abs (x) < 0.5;
+    check (flat, "Pitch off: no detune either");
+}
+
 /** The biggest step from one sample to the next, after the start. */
 float maxStep (const Rig& r, double fromS)
 {
@@ -440,6 +490,7 @@ void testLoopClick()
         r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
         r.e->shapes.regionStart[0] = c.from;
         r.e->shapes.regionEnd[0] = c.to;
+        if (c.from > 0) r.e->shapes.detune[0] = 1.0f;   // and with another pitch at each pass
         r.run (r.frames (1.0));
         const float step = maxStep (r, 0.05);
         check (step < 0.9 / (LOOP_XFADE_S * SR) * 1.5, std::string ("no click at the loop point, ") + c.name + " (" + std::to_string (step) + ")");
@@ -1005,6 +1056,40 @@ void testPaths()
     r.pool.setVertexPath (0, 0, std::move (vp));
     r.run (r.frames (0.5));
     check (near (r.e->status.quad[0][0].load(), 50, 1.0), "vertex path replayed");
+
+    // Speed: the paths of the field and of the vertices, 0 (still) to 10
+    auto speedRig = [] (float speed, double seconds)
+    {
+        auto s = std::make_unique<Rig>();
+        s->shape (0, 0.9f, 0.9f, makeBuffer (s->frames (0.5), SR, [] (int) { return 0.5f; }), 0.1f);
+        auto a = std::make_unique<PathData>(), b = std::make_unique<PathData>();
+        a->t = b->t = { 0.0f, 4.0f };
+        a->x = { 0.0f, 1.0f };
+        b->x = { 0.0f, 100.0f };
+        a->y = { 0.5f, 0.5f };
+        b->y = { 0.0f, 0.0f };
+        a->duration = b->duration = 5.0;
+        s->pool.setMovePath (0, std::move (a));
+        s->pool.setVertexPath (0, 0, std::move (b));
+        s->e->shapes.moveSpeed[0] = speed;
+        s->run (s->frames (seconds));
+        return s;
+    };
+    struct Case { float speed; double seconds, at; };
+    for (const Case c : { Case { 1, 2, 0.5 }, Case { 0.25f, 2, 0.125 }, Case { 10, 0.2, 0.5 }, Case { 10, 0.7, 0.5 }, Case { 0, 1, 0 }, Case { 50, 0.2, 0.5 } })
+    {
+        const auto s = speedRig (c.speed, c.seconds);
+        check (near (s->e->status.x[0].load(), c.at, 0.01) && near (s->e->status.quad[0][0].load(), 100 * c.at, 1.0),
+               "movement at x" + std::to_string (c.speed) + ": " + std::to_string (s->e->status.x[0].load()) + " for " + std::to_string (c.at));
+    }
+    const auto held = speedRig (1, 2);   // still at once where it was, and on from there
+    const float was = held->e->status.x[0].load();
+    held->e->shapes.moveSpeed[0] = 0;
+    held->run (held->frames (1.0));
+    const float stays = held->e->status.x[0].load();
+    held->e->shapes.moveSpeed[0] = 1;
+    held->run (held->frames (0.4));
+    check (near (stays, was, 0.001) && near (held->e->status.x[0].load(), was + 0.1, 0.005), "movement at x0 holds its place, and goes on from there");
 }
 
 void testPool()
@@ -1202,6 +1287,7 @@ int main (int argc, char** argv)
     testLoopSeamless();
     testLoopLength();
     testLoopClick();
+    testDetune();
     testEffects();
     testEffectModes();
     testStereoPhase();
