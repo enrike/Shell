@@ -63,7 +63,7 @@ constexpr float EDIT_SIZE = 199.0f;    // the quad's square: corners (0,0) .. (1
 constexpr float MIN_BPM = 30.0f, MAX_BPM = 300.0f, DEFAULT_BPM = 120.0f;
 constexpr int MIN_BEATS = 1, MAX_BEATS = 12, DEFAULT_BEATS = 2;
 
-constexpr double LOOP_XFADE_S = 0.005; // crossfade at the loop point
+constexpr double LOOP_XFADE_S = 0.005; // crossfade after the loop point (it takes no time from the pass)
 constexpr double GLIDE_S = 0.020;      // gain and pitch glide (time constant)
 constexpr double FX_GLIDE_S = 0.100;   // effect parameters glide (the original's 100 ms line~)
 constexpr double STOP_S = 0.030;       // stop: 30 ms fade-out (ixi-juce-guide §6)

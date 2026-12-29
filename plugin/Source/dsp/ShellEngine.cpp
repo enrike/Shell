@@ -550,7 +550,19 @@ float ShellEngine::readAt (const BufferData& b, const std::vector<float>& ch, do
     const int len = b.len.load (std::memory_order_relaxed);
     const int i = (int) std::floor (pos);
     const float t = (float) (pos - i);
-    auto at = [&] (int k) { return k >= 0 && k < len ? ch[(size_t) k] : 0.0f; };
+    // past an end it reads back from it, as in a mirror: the pass that ends fades out over that, without a step
+    auto at = [&] (int k)
+    {
+        if (k < 0 || k >= len)
+        {
+            if (len < 2) return 0.0f;
+            const int period = 2 * (len - 1);
+            k %= period;
+            if (k < 0) k += period;
+            if (k >= len) k = period - k;
+        }
+        return ch[(size_t) k];
+    };
     return hermite (at (i - 1), at (i), at (i + 1), at (i + 2), t);
 }
 
@@ -569,31 +581,22 @@ void ShellEngine::region (const Voice& v, int len, int& s0, int& s1) const noexc
 
 void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
 {
-    const double span = (double) (s1 - s0);
-    const double pos = v.main.pos;
-    const bool fwd = v.rate >= 0;
-    const double fade = xfadeN * std::abs (v.rate);   // buffer samples the crossfade takes
-    if (pos >= s0 && pos < s1)
-    {
-        // near the loop point: the ending pass fades out over its last 5 ms while the next one fades in from the start
-        const double left = fwd ? (double) s1 - pos : pos - (double) s0;
-        if (v.tail.on || left > fade || span <= 2.0 * fade) return;
-        v.tail = v.main;
-        v.tail.step = -v.tail.amp / (float) xfadeN;
-        v.main.pos = fwd ? (double) s0 + (fade - left) : (double) s1 - 1.0 - (fade - left);
-    }
-    else
-    {
-        // outside the region (it is too short for a crossfade before the end, or the region or the buffer changed)
-        v.tail = v.main;
-        v.tail.step = -v.tail.amp / (float) xfadeN;
-        double p = std::fmod (pos - s0, span);
-        if (p < 0) p += span;
-        v.main.pos = s0 + p;
-    }
+    const double span = (double) (s1 - s0), pos = v.main.pos;
+    if (pos >= s0 && pos < s1) return;
+    // The end of a pass (or the region or the buffer changed). The next one starts exactly there, so a pass lasts the region
+    // divided by the rate; the one that ends fades out under it over what comes after its end (readAt).
+    double fade = std::min (xfadeN, 0.5 * span / std::max (1.0e-6, std::abs (v.rate)));   // over before the next end
+    // a slot recorded in step with its loop: the write head comes `latency` behind and meets what is read back half way
+    if (v.buf == recBuf) fade = std::min (fade, 0.45 * latency());
+    fade = std::max (1.0, fade);
+    v.tail = v.main;
+    v.tail.step = -v.tail.amp / (float) fade;
     v.tail.on = v.tail.amp > 0;
+    double p = std::fmod (pos - s0, span);
+    if (p < 0) p += span;
+    v.main.pos = s0 + p;
     v.main.amp = 0;
-    v.main.step = (float) (1.0 / xfadeN);
+    v.main.step = (float) (1.0 / fade);
 }
 
 void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept

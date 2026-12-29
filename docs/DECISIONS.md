@@ -214,3 +214,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   the sampler's state. The sampler works 3 ms late with everything, so that the limiter does not shift what is recorded.
 - **Undecided: what SHELL is** (owner, 2026-12-26: to think about): sounds can be imported, but there is no list of them. Only a
   sampler, or also shapes with sounds of their own as Lauki? Row 26 (a sound inside the app) waits for it.
+- **Loops keep their length** (2026-12-29, owner: "fix the loops"): the 5 ms crossfade took its time from the pass, so a loop of
+  whole beats ran ahead of the beat by 5 ms a pass. Now it comes after the loop point. Sessions made before sound a little
+  different: their loops no longer drift from each other. What is left: a slot is a whole number of samples, so at a tempo whose
+  beat is not one, a pass is up to half a sample off (about 1 ms in 100 passes at most).

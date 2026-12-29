@@ -167,8 +167,8 @@ Same branch, rows 22 and 24 of `SYNC.md`: Panel and Full Screen are icons; the s
 stop all movements; right-drag with Shift copies all, with a label next to the pointer; an Esc that closed a menu and
 stays held does nothing more. What "all" copies: DECISIONS (owner's OK).
 Then branch **`guide-commons`** (from `main`, 2026-12-29): `SYNC.md` rows 27 to 37 without 26 (DECISIONS, DESIGN §3). Not yet
-tried by the owner. Seen on the way, not changed: each pass of a loop is 5 ms shorter than its buffer (the crossfade at the
-loop point), so a loop of whole beats runs ahead of the beat by 5 ms a pass.
+tried by the owner. Pushed (f75e329), Linux build 52485275077. On top of it, the loops (DECISIONS): a pass was
+5 ms shorter than its sound, now it is exact.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
