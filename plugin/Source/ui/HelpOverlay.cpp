@@ -29,7 +29,7 @@ SHAPES
 - Hold M and drag a shape to record its movement: let go and the shape replays it in a loop, also with the editor closed. Grabbing it again stops it; so does Clear movement in the SHAPE card.
 - Double-click a shape: back to the square (no effects; its vertices stop moving).
 - Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. With Shift, copy all: the sound and its volume, effect, fill, detune, rotation, speed, square and vertex movements; not its place, its movement on the field, mute or lock. The label next to the pointer says which. Esc cancels.
-- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to or copy all to another shape, lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop / play, stop all movements, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
+- Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to or copy all to another shape, clear sound (empties its buffer), lock sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop / play, stop all movements, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
 - A muted shape is faint; a locked one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
@@ -46,6 +46,7 @@ THE SHAPE CARD
 - Mute, Reverse, Lock, Reset (the square), Random (a random shape). Volume: the shape's volume, also its size on the field (double-click: the default). Detune: at random, up to +/-100 cents, another at every start and every repetition (so the loop leaves the beat). Rotation: the shape turned, -180 to +180 degrees; the speed of its effect's movement (LFOs, grains), x0.25 to x4 (double-click: 0; also Ctrl / Cmd + mouse wheel). Speed: how fast its recorded movements replay, x0 (still) to x2 (double-click: x1, as recorded).
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
 - Import sound: a file into the buffers of the shapes the card acts on (all eight when none is selected). Files keep their own length. The next round of sampling records over them; Lock keeps them.
+- Clear sound: empties the buffers of the shapes the card acts on; the shape, its effect and its movements stay (all eight when none is selected: click twice).
 
 SAMPLING
 - Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.

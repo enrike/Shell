@@ -159,7 +159,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`)
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
      Mute / Reverse / Lock / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
-     guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
+     guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
+     `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
   3. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the

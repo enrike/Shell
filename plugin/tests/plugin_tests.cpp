@@ -1276,6 +1276,41 @@ struct Runner : private Timer
                 }
                 m.background = DEFAULT_BACKGROUND;
                 m.notifySettings();
+                {
+                    // ---- clear sound: the shape's buffer, in the menu and in the card
+                    auto& c = editor->getInspector().content;
+                    auto clearItem = [&] (int k)
+                    {
+                        const auto menu = field.shapeMenu (k);
+                        for (PopupMenu::MenuItemIterator it (menu); it.next();) if (it.getItem().text == "clear sound") return it.getItem().itemID == 13 ? (it.getItem().isEnabled ? 1 : 0) : -1;
+                        return -1;
+                    };
+                    auto count = [&] { int n = 0; for (int k = 0; k < NUM_SHAPES; ++k) n += m.bufferSeconds (k) > 0 ? 1 : 0; return n; };
+                    for (int k = 0; k < NUM_SHAPES; ++k) if (m.bufferSeconds (k) <= 0) m.copySound (3, k);
+                    const Shape was = m.shapes[1];
+                    const bool sound = count() == NUM_SHAPES && clearItem (1) == 1;
+                    m.setSelection ({ 1 });
+                    c.syncFromModel();
+                    const bool on = c.clearSoundBtn.isEnabled();
+                    c.clearSoundBtn.onClick();
+                    c.syncFromModel();
+                    check (sound && on && m.bufferSeconds (1) <= 0 && count() == NUM_SHAPES - 1 && clearItem (1) == 0 && ! c.clearSoundBtn.isEnabled()
+                               && m.shapes[1].quad == was.quad && m.shapes[1].effect == was.effect && toasts.last == "Cleared the sound of shape 2 (red).",
+                           "clear sound: only the selected shape's buffer, at once; off when it is empty (" + toasts.last + ")");
+                    m.setSelection ({ 2, 5 });
+                    m.clearSound (m.targetsFor (5));
+                    check (m.bufferSeconds (2) <= 0 && m.bufferSeconds (5) <= 0 && count() == NUM_SHAPES - 3, "clear sound: every selected shape (" + toasts.last + ")");
+                    m.setSelection ({});
+                    c.syncFromModel();
+                    const int gap = std::exchange (c.clearSoundBtn.minGapMs, 0);   // the test clicks at once
+                    c.clearSoundBtn.onClick();
+                    c.clearSoundBtn.minGapMs = gap;
+                    const bool asked = c.clearSoundBtn.isArmed() && count() == NUM_SHAPES - 3;
+                    m.setSelection ({ 6 });
+                    c.syncFromModel();
+                    check (asked && ! c.clearSoundBtn.isArmed() && count() == NUM_SHAPES - 3, "clear sound: with none selected it asks, and a selection takes the question back");
+                    snapshot ("clear_sound@2x.png", 2.0f);
+                }
                 // ---- clear everything while it plays; then drop a wav onto two selected shapes
                 m.clearAllBuffers();
                 render (10, *proc);

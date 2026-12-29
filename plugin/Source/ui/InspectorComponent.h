@@ -120,6 +120,7 @@ public:
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
+    ixi::ui::ConfirmButton clearSoundBtn { "Clear sound", ixi::ui::StyledButton::danger(), 11.0f };   // enabled while a shape of the card has sound
     juce::ComboBox scaleBox;   // SETTINGS: on only with the Scale grid
     juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;

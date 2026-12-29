@@ -273,6 +273,8 @@ public:
         whole selection but the source; another shape = it alone; empty space or the source = nobody. */
     std::set<int> soundTargets (int from, int over) const;
     void clearAllBuffers();
+    void clearSound (const std::set<int>& targets);   // empties their buffers; the rest of each shape stays
+    bool anySound (const std::set<int>& targets) const;
     bool bufferIsBuiltIn (int i) const;            // its sound is one of those inside the app, not recorded over
     bool isLoading() const { return loadingJobs > 0; }
 

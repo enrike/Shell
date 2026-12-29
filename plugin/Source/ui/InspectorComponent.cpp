@@ -170,7 +170,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -248,6 +248,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     lockBtn.onClick = [this] { toggleOnCard (2); };
     importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is locked (Lock). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
     importBtn.onClick = [this] { if (onImport) onImport (model.cardTargets()); };
+    clearSoundBtn.setTooltip ("Empty the shape's buffer; the shape, its effect and its movements stay. Acts on the selected shapes, or on all of them when none is selected (then it asks: click twice).");
+    clearSoundBtn.asks = [this] { return model.cardActsOnAll(); };
+    clearSoundBtn.minGapMs = 600;
+    clearSoundBtn.onConfirm = [this] { model.clearSound (model.cardTargets()); };
     resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). Acts on the selected shapes, or on all of them when none is selected.");
     resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
     randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
@@ -511,6 +515,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
     togglesLit = { allMute, allReverse, allLock };
     clearMoveBtn.setEnabled (anyMoves);
+    clearSoundBtn.setEnabled (model.anySound (targets));
+    if (clearSoundBtn.isArmed() && (! model.cardActsOnAll() || ! clearSoundBtn.isEnabled())) clearSoundBtn.disarm();   // "Sure?" never stays over another target
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
@@ -853,11 +859,11 @@ void InspectorContent::resized()
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;
     {
-        // the buffer and Import on one row
-        const int iwBtn = 104;
-        bufferInfo.setBounds (ix, y, iw - iwBtn - 6, btnH);
-        importBtn.setBounds (ix + iw - iwBtn, y, iwBtn, btnH);
-        y += btnH + cardPad;
+        // the buffer: what it has, and under it Import and Clear sound
+        bufferInfo.setBounds (ix, y, iw, 13);
+        y += 13 + 3;
+        rowOf ({ &importBtn, &clearSoundBtn }, btnH);
+        y += cardPad;
     }
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;

@@ -882,6 +882,7 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     }
     m.addSubMenu ("copy sound to", copy, model.bufferSeconds (index) > 0);
     m.addSubMenu ("copy all to", all);
+    m.addItem (13, "clear sound", model.anySound (targetsNow));
     m.addItem (4, "lock sound", true, s.lock);
     for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
     m.addSubMenu ("effect", fx);
@@ -918,6 +919,7 @@ void FieldComponent::showShapeMenu (int index)
             case 1: for (int k : targets) md.setMute (k, mute); break;
             case 2: for (int k : targets) md.setReverse (k, reverse); break;
             case 3: if (safe->onImport) safe->onImport (targets); break;
+            case 13: md.clearSound (targets); break;
             case 4: for (int k : targets) md.setLock (k, lock); break;
             case 5: for (int k : targets) md.snapToPitch0 (k); break;
             case 6: for (int k : targets) md.stopMovement (k); break;

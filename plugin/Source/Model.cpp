@@ -1114,6 +1114,21 @@ std::set<int> Model::soundTargets (int from, int over) const
     return t;
 }
 
+bool Model::anySound (const std::set<int>& targets) const
+{
+    for (int i : targets) if (bufferSeconds (i) > 0) return true;
+    return false;
+}
+
+void Model::clearSound (const std::set<int>& targets)
+{
+    if (! anySound (targets)) return;
+    if ((int) targets.size() == NUM_SHAPES) { clearAllBuffers(); return; }
+    for (int i : targets) publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+    notifyBuffers();
+    notifyToast ("Cleared the sound of " + (targets.size() == 1 ? shapeLabel (*targets.begin()) : String ((int) targets.size()) + " shapes") + ".");
+}
+
 void Model::clearAllBuffers()
 {
     for (int i = 0; i < NUM_SHAPES; ++i) publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});

@@ -233,3 +233,6 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   -7 to -10 dBFS with the limiter off. Sessions and the plugin state name them (`builtin:newset0_3`), without writing WAV files. A state
   that exists wins, so they never appear for somebody who already used Shell, and cleared ones stay cleared. The owner confirmed
   that they may be distributed (2026-12-29).
+- **Clear sound** (2026-12-29, owner: for each shape, in its menu and in the card): empties the buffer; region, effect, place and
+  movements stay. On the selected shapes, as everything in the card and the menu; only over all eight the card asks "Sure?" (guide
+  §3). A locked shape is cleared too: Lock keeps it from sampling, as with Clear all buffers.
