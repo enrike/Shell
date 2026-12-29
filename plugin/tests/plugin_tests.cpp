@@ -1206,6 +1206,22 @@ struct Runner : private Timer
                 m.notifySettings();
                 snapshot ("editor_dark.png");
                 {
+                    auto& f = editor->getField();
+                    const bool samplingWas = m.isSampling(), slotWas = m.slotOn[3];
+                    m.setSampling (false);
+                    m.setSlotOn (3, false);
+                    const auto img = f.createComponentSnapshot (f.getLocalBounds());
+                    bool white = true;
+                    for (int k = 0; k < NUM_SHAPES; ++k)
+                    {
+                        const auto c = f.slotArea (k).getCentre().roundToInt();
+                        white = white && (m.recSlot() == k || img.getPixelAt (c.x, c.y) == Colours::white);
+                    }
+                    check (white, "the sequence's squares are solid white on a dark background, an off one too");
+                    m.setSlotOn (3, slotWas);
+                    if (samplingWas) m.setSampling (true);
+                }
+                {
                     // a 1-semitone pitch range: the numbered references go down to 10 cents (guide §3)
                     const float pMin = m.param ("pitchMin"), pMax = m.param ("pitchMax"), pGrid = m.param ("pitchGrid"), pOn = m.param ("pitchOn");
                     const bool guidesWere = m.guidesVisible;

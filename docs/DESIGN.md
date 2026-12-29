@@ -31,7 +31,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (guide): a ring when its buffer starts a new recording.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
   left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
-  original); then the eight slots: 13-unit grey squares, each dragged vertically inside a band of 105 units
+  original); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
   (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
   original's drag), the number of beats above it; right-click = slot off (30 %) / on; the slot that has just
   recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; the whole

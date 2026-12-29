@@ -371,6 +371,8 @@ void FieldComponent::paintBar (Graphics& g)
         g.setFont (mono (10.0f));
         g.drawText (String (beats), Rectangle<float> (r.getX() - 6.0f * u, (NUMBER_Y - 8.0f) * u, r.getWidth() + 12.0f * u, 16.0f * u),
                     Justification::centred, false);
+        g.setColour (Colours::white);   // solid (owner): the guides, the background and the shapes do not show through
+        g.fillRect (r);
         if (sampling && k == last && rec != k) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
         g.setColour (rec == k ? Colour (0xffff0000) : Colour (0xff808080).withAlpha (a));
         g.drawRect (r, rec == k ? 2.0f : 1.0f);
