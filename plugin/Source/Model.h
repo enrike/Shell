@@ -36,6 +36,7 @@ inline constexpr ParamDef PARAMS[] = {
     { "scale",        "Scale",           0.0f,    (float) (kNumScales - 1), (float) kDefaultScale, 1.0f, "", ParamDef::Choice },
     { "pitchOn",      "Pitch",           0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "effectsOn",    "Effects",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+    { "limiter",      "Limiter",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
 };
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -220,6 +221,8 @@ public:
     bool isPlaying() const;                        // as the engine plays (the host's transport when synced)
     void setPlaying (bool on);                     // Stop also stops sampling
     void togglePlay() { setPlaying (! flag ("play")); }
+    std::atomic<int> recordingCut { 0 };   // set by prepareToPlay: another sample rate ended Rec WAV (1) or a slot (2)
+    float takeReductionDb() { return engine.takeReductionDb(); }   // the limiter; read by the panel only
     void pressPlay();   // the Play / Stop button, Space and the field menu: synced to the host, only a toast
     bool isSampling() const { return flag ("sampling"); }
     void setSampling (bool on);                    // on: Play on too

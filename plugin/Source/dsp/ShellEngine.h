@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "../ixi/snippets/PitchGrid.h"
+#include "../ixi/source/Limiter.h"
 
 namespace shell
 {
@@ -177,6 +178,7 @@ struct Params
     float thresholdDb = kRecThresholdOff;
     float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
+    bool limiter = true;               // the limiter at the output (its delay is there also when it is off)
     bool monoOut = false;              // a mono output: outL gets the downmix (also metered); outR is scratch
 };
 
@@ -213,9 +215,15 @@ public:
     BufferSlots buffers;
     Status status;
     double sampleRate() const noexcept { return sr.load (std::memory_order_relaxed); }
+    /** How late the output is, in samples: the limiter's 3 ms. */
+    int latency() const noexcept { return ixi::Limiter::latency (sampleRate()); }
+    /** How much the limiter has turned the output down since the last call, in dB (0 or less). One reader. */
+    float takeReductionDb() noexcept { return limiter.takeReductionDb(); }
 
     // --- audio thread ---
-    void prepare (double sampleRate);   // allocates the delay lines: call from prepareToPlay
+    /** Allocates the delay lines: call from prepareToPlay. True if another sample rate cut a slot that was being recorded:
+        sampling then waits until it is switched off and on again. */
+    bool prepare (double sampleRate);
     void process (const float* inL, const float* inR, float* outL, float* outR, int n, const Params& p) noexcept;
     void reset() noexcept;              // silence, positions back to the start (no fade)
 
@@ -225,7 +233,7 @@ public:
     /** The height y (0..1) of a pitch in semitones in the range. */
     static float yForPitch (double st, const Params& p) noexcept;
     /** Gain of a shape's volume (0..1): volume cubed. */
-    static float gainFor (float volume) noexcept { return volume <= 0 ? 0.0f : (volume >= 1 ? 1.0f : volume * volume * volume); }
+    static float gainFor (float volume) noexcept { return ! (volume > 0) ? 0.0f : (volume >= 1 ? 1.0f : volume * volume * volume); }
     /** Balance of a shape at x (0..1) that keeps the stereo image: both 1 in the middle, the far side fades out. */
     static void panFor (float x, float& left, float& right) noexcept;
     /** The eight values of a quad (1H 1V 2H 2V 3H 3V 4H 4V): each vertex's distance inward from its own corner. */
@@ -275,6 +283,7 @@ private:
         BufferData* buf = nullptr;
         Head main, tail;                // tail: the previous pass, fading out after the loop point
         bool started = false;           // positioned at the start of the region
+        int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
         float g = 0, gT = 0;            // volume and mute, glides to gT
         float pl = 1, pr = 1, plT = 1, prT = 1;   // balance (x), glides to plT / prT
         double rate = 1, rateT = 1;
@@ -315,6 +324,7 @@ private:
     void control (const Params& p) noexcept;
     void fxTargets (Voice& v, int n) noexcept;      // the targets of v's current mode
     void clearEffect (Voice& v) noexcept;           // effect state back to silence (mode switch)
+    void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
     void effectFilterDelay (Voice& v, float& l, float& r) noexcept;
     void effectGranular (Voice& v, float& l, float& r) noexcept;
     float nextRandom (Voice& v) noexcept;           // 0..1
@@ -347,6 +357,13 @@ private:
     int nextSlot = 0, recSlot = -1, recPos = 0, recLen = 0;
     BufferData* recBuf = nullptr;
     float inPkL = 0, inPkR = 0;
+    // The limiter gives the output `latency` samples late, so the sampler works that much late with everything: the input and
+    // the beats wait here as long. Each slot then holds the same as without a limiter, from its beat on.
+    ixi::Limiter limiter;
+    std::vector<float> lateL, lateR;
+    std::vector<uint8_t> lateEdge;
+    size_t latePos = 0;
+    bool samplingHeld = false;          // a slot was cut by another sample rate: until sampling is switched off
     float recG = -1.0f;                 // the sampler source's gain, gliding to Params::recGainDb (< 0: not set yet)
 };
 

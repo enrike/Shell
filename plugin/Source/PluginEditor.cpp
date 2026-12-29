@@ -44,6 +44,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
         w = jmin (w, (int) d->userBounds.getWidth() - 40);
         h = jmin (h, (int) d->userBounds.getHeight() - 60);
     }
+    ixi::ui::wheelOnlyScrolls (*this);   // over a slider the wheel scrolls the panel, it never changes a value (guide §3)
     setSize (jmax (820, w), jmax (560, h));
     startTimerHz (15);
 }
@@ -165,6 +166,7 @@ bool ShellEditor::keyStateChanged (bool)
     if (spaceDown && ! isKeyReallyDown (' ')) spaceDown = false;
     if (vDown && ! isKeyReallyDown ('v') && ! isKeyReallyDown ('V')) vDown = false;
     if (escDown && ! escapeReallyDown()) escDown = false;
+    if (rDown && ! isKeyReallyDown ('r') && ! isKeyReallyDown ('R')) rDown = false;
     return false;
 }
 
@@ -225,7 +227,9 @@ bool ShellEditor::keyPressed (const KeyPress& k)
             return true;
         case 's': toggleSequence(); return true;
         case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
-        case 'r': model.toggleSampling(); return true;
+        case 'r':
+            if (! rDown) { rDown = true; model.toggleSampling(); }   // held: it does not start and stop again and again
+            return true;
         default: break;
     }
     return false;

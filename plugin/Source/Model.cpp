@@ -360,6 +360,7 @@ Params Model::engineParams() const
     p.scale = clampScale ((int) std::lround (param ("scale")));
     p.pitchOn = flag ("pitchOn");
     p.effectsOn = flag ("effectsOn");
+    p.limiter = flag ("limiter");
     p.source = recSource();
     p.thresholdDb = recThresholdDb();
     p.recGainDb = recGainDb();
@@ -813,6 +814,12 @@ void Model::timerCallback()
 {
     pool.collect();
     ensureCapacities();
+    if (const int cut = recordingCut.exchange (0); cut != 0)
+    {
+        if ((cut & 2) != 0) { setParam ("sampling", 0.0f); notifySampling(); }
+        notifyToast (cut == 1 ? "The sample rate changed: Rec WAV ended, the file holds what came before."
+                              : cut == 2 ? "The sample rate changed: sampling ended." : "The sample rate changed: Rec WAV and sampling ended.", true);
+    }
     // a recording that has finished: the buffer is now "recorded" (its file, if any, no longer matches)
     bool changed = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
@@ -1079,6 +1086,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("scale", kScales[clampScale ((int) std::lround (param ("scale")))].id);
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("effectsOn", flag ("effectsOn"));
+    settings->setProperty ("limiter", flag ("limiter"));
     settings->setProperty ("backgroundColor", colourToHex (background));
     if (bgImage.has()) settings->setProperty ("image", imageToJson());   // linked, like the buffers (guide §3)
     settings->setProperty ("guides", guidesVisible);
@@ -1181,6 +1189,7 @@ void Model::applySettingsJson (const var& g, bool keepImage, const File& session
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
+    setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // an older session: on
     applyLook (g, keepImage, sessionFile);
 }
 

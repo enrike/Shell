@@ -27,6 +27,7 @@ ShellProcessor::ShellProcessor()
     pScale = apvts.getRawParameterValue ("scale");
     pPitchOn = apvts.getRawParameterValue ("pitchOn");
     pEffectsOn = apvts.getRawParameterValue ("effectsOn");
+    pLimiter = apvts.getRawParameterValue ("limiter");
     writerThread.startThread();
     if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
         refreshStateCache();
@@ -46,10 +47,16 @@ ShellProcessor::~ShellProcessor()
 
 void ShellProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    if (! (sampleRate > 0)) sampleRate = 44100.0;
+    // another rate (the sound card was changed): what is being recorded ends, or it would go on at another pitch (guide §6)
+    const bool wavCut = isRecording() && std::abs (sampleRate - currentSampleRate) > 0.5;
+    if (wavCut) stopRecording();
     currentSampleRate = sampleRate;
     inScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
     outScratch.setSize (2, std::max (1, samplesPerBlock) * 2, false, true, false);
-    engine.prepare (sampleRate);
+    const bool slotCut = engine.prepare (sampleRate);
+    setLatencySamples (engine.latency());
+    if (wavCut || slotCut) model.recordingCut.fetch_or ((wavCut ? 1 : 0) | (slotCut ? 2 : 0));   // told by the model's timer
 }
 
 bool ShellProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -85,6 +92,7 @@ void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     p.scale = shell::clampScale ((int) std::lround (ld (pScale)));
     p.pitchOn = ld (pPitchOn) >= 0.5f;
     p.effectsOn = ld (pEffectsOn) >= 0.5f;
+    p.limiter = ld (pLimiter) >= 0.5f;
     p.source = (shell::RecSource) jlimit (0, shell::kNumRecSources - 1, model.source.load (std::memory_order_relaxed));
     p.thresholdDb = model.thresholdDb.load (std::memory_order_relaxed);
     p.recGainDb = model.recGains[(size_t) p.source].load (std::memory_order_relaxed);
@@ -236,24 +244,42 @@ void ShellProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto mm = ixi::TimedMessageLock::ifNeeded();
     if (mm == nullptr || mm->isLocked())
     {
-        { const ScopedLock sl (stateCacheLock); hasPendingState = false; pendingState.reset(); }
+        uint32 mine;
+        {   // pending while it is applied, here too: another thread that asks meanwhile must not get the old cache
+            const ScopedLock sl (stateCacheLock);
+            mine = ++stateCounter;
+            pendingState.replaceAll (data, (size_t) sizeInBytes);
+            hasPendingState = true;
+        }
         readState (data, sizeInBytes);
         refreshStateCache();
+        forgetPendingState (mine);
         return;
     }
-    { const ScopedLock sl (stateCacheLock); pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
+    { const ScopedLock sl (stateCacheLock); ++stateCounter; pendingState.replaceAll (data, (size_t) sizeInBytes); hasPendingState = true; }
     triggerAsyncUpdate();
 }
 
 void ShellProcessor::handleAsyncUpdate()
 {
-    MemoryBlock mb;
+    MemoryBlock mb;   // a copy: until the cache is new, getState needs the pending one
+    uint32 mine;
     {
         const ScopedLock sl (stateCacheLock);
-        if (hasPendingState) { mb = std::move (pendingState); pendingState.reset(); hasPendingState = false; }
+        if (hasPendingState) mb = pendingState;
+        mine = stateCounter;
     }
     if (mb.getSize() > 0) readState (mb.getData(), (int) mb.getSize());
     refreshStateCache();
+    forgetPendingState (mine);
+}
+
+void ShellProcessor::forgetPendingState (uint32 applied)   // only after refreshStateCache()
+{
+    const ScopedLock sl (stateCacheLock);
+    if (applied != stateCounter) return;   // another state came meanwhile, with its own async update
+    hasPendingState = false;
+    pendingState.reset();
 }
 
 AudioProcessorEditor* ShellProcessor::createEditor() { return new ShellEditor (*this); }

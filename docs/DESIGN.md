@@ -94,10 +94,15 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
   Vertex values in units of the 200 px edit square, as the original. Effects off → dry.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
-  moves) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
+  moves) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
   counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
   the sampler keeps Shell's stereo output); the other channels of the buffer are cleared. Host bypass = silence
   (`processBlockBypassed`).
+- **The limiter's 3 ms** (`ShellEngine::latency`, told to the host; the same with it off): the meters, Rec WAV and what
+  SAMPLING takes from the output come after it. The input and the beats wait as long before the sampler (`lateL`, `lateR`,
+  `lateEdge`), so a slot holds the same as without it, from its beat on; a buffer that starts then starts `startAhead` in.
+- **Another sample rate** (the sound card is changed): Rec WAV and the slot being recorded end, with a red toast.
+- **Not a number**: values from outside are checked at the start of `process`; a voice that gives one starts again.
 
 ## 4. Model (`Model`, message thread)
 
@@ -155,7 +160,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      badge then names the session ("None selected", "No sessions").
   4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
      with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host
-     on / off; `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
+     on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
   **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
   key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
@@ -191,7 +196,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 6. Host parameters (APVTS, automatable)
 
-play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off.
+play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off, limiter.
 Shape positions, quads, paths, regions and slots are **state, not parameters** (guide §6: they move by themselves).
 
 ## 7. Sessions and state

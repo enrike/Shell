@@ -60,6 +60,8 @@ inside a DAW, on Windows, macOS and Linux.
 - **Sessions** store the shapes (with their effect, fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
   as WAV files next to the session, imported sounds and the background image are referenced by path. Four presets
   (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start: they keep your sounds.
+- **Limiter** (SETTINGS, on at first): the output never goes over 0 dBFS. An amber label says how much it takes off; a
+  lower Vol makes it go. The output is 3 ms late, on or off (a DAW compensates it).
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Sampling, BPM, Volume…) are
   automatable parameters.
 
@@ -97,7 +99,8 @@ records that track's sound; what you hear from it is the loops, never the input 
   (on macOS 15 Sequoia and later, right-click > Open no longer opens an unsigned app: use the command above, or
   *Open Anyway* in *System Settings → Privacy & Security* after the first try).
 
-In the Standalone, choose the audio input in *Options > Audio/MIDI Settings* to sample it.
+The Standalone uses the system's default sound card and microphone until you choose others in *Options > Audio/MIDI
+Settings* (on Linux, JACK if a server runs).
 
 ## Building
 
@@ -163,7 +166,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 | `plugin/Source/ui/InspectorComponent.*` | Right panel: SHAPE / SAMPLING / SESSIONS / SETTINGS (with the background image rows) |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, state, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
-| `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, background image, sessions, pitch grid and scales, toasts, region editor, standalone window), copied unchanged |
+| `plugin/Source/ixi/` | Shared parts from [ixi-juce-guide](https://github.com/enrike/ixi-juce-guide) (look, background image, sessions, pitch grid and scales, toasts, region editor, limiter, sound card, standalone window), copied unchanged |
 | `presets/`, `scripts/make-presets.py` | The four presets and the script that writes them |
 | `plugin/tests/` | Engine tests, processor + editor tests, VST3 / LV2 test host; `data/newset0_*.wav` are the original's demo sounds |
 | `docs/` | `ORIGINAL.md` (analysis of the Director + Pd app), `DESIGN.md`, `DECISIONS.md`, `STATUS.md` (read first), `macos-signing.md` |

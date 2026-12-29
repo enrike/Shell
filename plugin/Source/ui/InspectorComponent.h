@@ -133,6 +133,9 @@ public:
     juce::Slider imgAmount { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     ixi::ui::SegmentedToggle imgFit { "Stretch", "Crop", juce::Colour (0xff2563eb) };
     void openFillPicker();
+    void updateLimiterBadge (float db, double now);
+    const ixi::ui::Badge& getLimiterBadge() const { return limiterBadge; }   // for the tests
+    ixi::ui::RangeSlider& getPitchRange() { return pitchRange; }
 
 private:
     void shapesChanged() override { syncFromModel(); }
@@ -194,13 +197,16 @@ private:
     std::vector<juce::Colour> chipColours;
     void placeShapeHead();
     Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
-    juce::Slider pitchRange { juce::Slider::TwoValueHorizontal, juce::Slider::NoTextBox };
+    ixi::ui::RangeSlider pitchRange;
     Txt gridLbl;
     juce::ComboBox gridBox, scaleBox;
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     bool laidOutImage = false;
-    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) };
+    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) }, limiterRow { juce::Colour (0xff059669) };
+    ixi::ui::Badge limiterBadge;      // how much it takes off, the most of the last second
+    float limiterMost = 0;
+    double limiterWhen = 0;
 
     std::vector<juce::Rectangle<int>> cards;
     std::vector<std::pair<int, int>> separators;   // card index, y

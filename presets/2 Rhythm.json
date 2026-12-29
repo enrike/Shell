@@ -12,6 +12,7 @@
     "scale": "minpenta",
     "pitchOn": true,
     "effectsOn": true,
+    "limiter": true,
     "backgroundColor": "#ffffff",
     "guides": true,
     "sequenceVisible": true

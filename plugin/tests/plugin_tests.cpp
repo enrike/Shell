@@ -3,6 +3,7 @@
 // Usage: shell_plugin_tests [screenshot_folder]
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "BinaryData.h"
+#include <thread>
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
@@ -35,7 +36,7 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
-    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2, rateProc;
     File imgPng, imgBig, imgDark, imgBad;
     int imgRowsH = 0;
     Colour imgBgWas;
@@ -55,7 +56,7 @@ struct Runner : private Timer
         String last;
         bool lastIsError = false;
         void toast (const String& t, bool isError) override { last = t; lastIsError = isError; }
-    } toasts;
+    } toasts, rateToasts;
 
     /** Renders blocks with a 330 Hz sine on the input; returns the output rms. */
     float render (int blocks, ShellProcessor& p, float inputLevel = 0.3f)
@@ -217,7 +218,11 @@ struct Runner : private Timer
                 editor->keyStateChanged (false);
                 editor->keyPressed (KeyPress ('r', {}, 'r'));
                 check (m.isSampling(), "R: sampling on");
+                editor->keyPressed (KeyPress ('r', {}, 'r'));   // the auto-repeat of a held R
+                check (m.isSampling(), "R held: counts once");
+                editor->keyStateChanged (false);
                 editor->keyPressed (KeyPress ('r', {}, 'r'));
+                editor->keyStateChanged (false);
                 check (! m.isSampling(), "R: sampling off");
                 editor->keyPressed (KeyPress ('5', {}, '5'));
                 check (m.shown == 4 && m.selected == std::set<int> { 4 }, "5: shape 5 shown and selected");
@@ -899,6 +904,87 @@ struct Runner : private Timer
                     proc->startRecording (none, err);
                     check (proc->stopRecording() == 0 && ! none.existsAsFile(), "Robustness: Rec WAV with nothing rendered leaves no file");
                 }
+                {
+                    // another sample rate ends Rec WAV and the sampling (told in the next step, by the model's timer)
+                    rateProc = std::make_unique<ShellProcessor>();
+                    rateProc->prepareToPlay (48000, 512);
+                    check (rateProc->getLatencySamples() == ixi::Limiter::latency (48000), "limiter: the host is told its latency (" + String (rateProc->getLatencySamples()) + ")");
+                    rateProc->recordDir = dir.getChildFile ("rec");
+                    rateProc->model.addListener (&rateToasts);
+                    File cutFile;
+                    check (rateProc->startRecording (cutFile, err), "Rec WAV starts");
+                    render (20, *rateProc);
+                    rateProc->prepareToPlay (48000, 512);
+                    check (rateProc->isRecording(), "Rec WAV: the same sample rate again does not end it");
+                    rateProc->prepareToPlay (96000, 512);
+                    std::unique_ptr<AudioFormatReader> rd (m.formats.createReaderFor (cutFile));
+                    check (! rateProc->isRecording() && rd != nullptr && rd->lengthInSamples == 20 * 512 && std::abs (rd->sampleRate - 48000.0) < 0.5
+                               && rateProc->getLatencySamples() == ixi::Limiter::latency (96000),
+                           "Rec WAV: another sample rate ends it, with what came before");
+                    rateProc->model.setSampling (true);
+                    rateProc->model.recordingCut.fetch_or (2);
+                }
+                {
+                    // the pending state (guide §6): who asks from another thread while a state is being applied gets the new one
+                    auto p = std::make_unique<ShellProcessor>();
+                    p->model.setParam ("bpm", 77.0f);
+                    MemoryBlock newer, got;
+                    p->getStateInformation (newer);
+                    p->model.setParam ("bpm", 120.0f);
+                    struct Asks : AudioProcessorValueTreeState::Listener
+                    {
+                        std::function<void()> f;
+                        void parameterChanged (const String&, float) override { if (f) { auto g = std::move (f); f = nullptr; g(); } }
+                    } asks;
+                    asks.f = [&] { std::thread t ([&] { p->getStateInformation (got); }); t.join(); };
+                    p->apvts.addParameterListener ("bpm", &asks);
+                    p->setStateInformation (newer.getData(), (int) newer.getSize());
+                    p->apvts.removeParameterListener ("bpm", &asks);
+                    check (got == newer && std::abs (p->model.param ("bpm") - 77.0f) < 0.01f, "state asked for while another is applied: the new one");
+                }
+                {
+                    // the panel: the wheel changes no value, the whole Pitch Range by dragging between its thumbs, the limiter's label
+                    auto& c = editor->getInspector().content;
+                    auto wheel = [] (Component& comp)
+                    {
+                        MouseWheelDetails w; w.deltaX = 0; w.deltaY = 0.5f; w.isReversed = w.isInertial = false; w.isSmooth = false;
+                        comp.mouseWheelMove (mouseAt (comp, comp.getLocalBounds().getCentre().toFloat()), w);
+                    };
+                    const bool openWas = m.settingsOpen;
+                    m.settingsOpen = true;
+                    m.notifySettings();
+                    c.resized();
+                    const double vol = c.volSlider.getValue();
+                    const float lo = m.param ("pitchMin"), hi = m.param ("pitchMax");
+                    wheel (c.volSlider);
+                    wheel (c.getPitchRange());
+                    check (std::abs (c.volSlider.getValue() - vol) < 1e-9 && std::abs (m.param ("pitchMin") - lo) + std::abs (m.param ("pitchMax") - hi) < 1e-6f,
+                           "the wheel over a slider changes nothing");
+                    m.setParam ("pitchMin", -12.0f);
+                    m.setParam ("pitchMax", 12.0f);
+                    m.notifySettings();
+                    auto& pr = c.getPitchRange();
+                    const auto mid = pr.getLocalBounds().getCentre().toFloat();
+                    auto drag = [&] (float dx) { pr.mouseDown (mouseAt (pr, mid)); pr.mouseDrag (dragAt (pr, mid, mid + Point<float> (dx, 0))); pr.mouseUp (dragAt (pr, mid, mid + Point<float> (dx, 0))); };
+                    drag (30.0f);
+                    const float lo1 = m.param ("pitchMin"), hi1 = m.param ("pitchMax");
+                    drag (2000.0f);
+                    check (lo1 > -12.0f && std::abs (hi1 - lo1 - 24.0f) < 1e-4f && std::abs (m.param ("pitchMax") - 36.0f) < 1e-4f && std::abs (m.param ("pitchMin") - 12.0f) < 1e-4f,
+                           "Pitch Range: dragged between the thumbs it moves whole and stops at the end (" + String (lo1) + " to " + String (hi1) + ")");
+                    m.setParam ("pitchMin", lo);
+                    m.setParam ("pitchMax", hi);
+                    m.notifySettings();
+                    const double t0 = Time::getMillisecondCounterHiRes() + 2000.0;   // past what really played
+                    c.updateLimiterBadge (0.0f, t0 - 1.0);
+                    c.updateLimiterBadge (-3.24f, t0);
+                    c.updateLimiterBadge (-0.5f, t0 + 500.0);
+                    check (c.getLimiterBadge().isVisible() && c.getLimiterBadge().getText() == "-3.2 dB", "limiter: the most of the last second (" + c.getLimiterBadge().getText() + ")");
+                    snapshot ("limiter@2x.png", 2.0f);
+                    c.updateLimiterBadge (0.0f, t0 + 1100.0);
+                    check (! c.getLimiterBadge().isVisible(), "limiter: the label goes away");
+                    m.settingsOpen = openWas;
+                    m.notifySettings();
+                }
                 // host bypass: silence, the input is not passed through
                 {
                     for (int i = 0; i < buf.getNumSamples(); ++i) { buf.setSample (0, i, 0.3f); buf.setSample (1, i, -0.3f); }
@@ -1152,6 +1238,13 @@ struct Runner : private Timer
             }
             case 11:
             {
+                if (rateProc != nullptr)
+                {
+                    if (! waitFor (rateToasts.last.isNotEmpty(), "the toast of another sample rate")) return;
+                    check (rateToasts.lastIsError && rateToasts.last.contains ("Rec WAV and sampling ended") && ! rateProc->model.isSampling(), "another sample rate is told in red (" + rateToasts.last + ")");
+                    rateProc->model.removeListener (&rateToasts);
+                    rateProc.reset();
+                }
                 if (! waitFor (m.bufferSeconds (2) > 0 && m.bufferSeconds (4) > 0, "dropped sound")) return;
                 check (std::abs (m.bufferSeconds (2) - 5.0) < 0.01 && m.bufferSeconds (0) <= 0, "dropped wav: into the selected shapes only (" + String (m.bufferSeconds (2)) + ", " + String (m.bufferSeconds (0)) + ")");
                 // audio files dropped on a shape (guide §3): it alone, or its selection; the selection does not change
@@ -1358,7 +1451,7 @@ struct Runner : private Timer
                 std::array<double, NUM_SHAPES> soundLens {};
                 for (int i = 0; i < NUM_SHAPES; ++i) soundLens[(size_t) i] = pm.bufferSeconds (i);
                 pm.store.addPreset ("2 Rhythm.json", BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize);   // back, as after importing it
-                bool keeps = true, playKept = true, imageKept = true;
+                bool keeps = true, playKept = true, imageKept = true, limiterOn = true;
                 String peaks;
                 float worst = 0;
                 int k = 0;
@@ -1372,6 +1465,8 @@ struct Runner : private Timer
                     imageKept = imageKept && pm.bgImage.valid() && pm.bgImage.id == imgId && std::abs (pm.bgImage.amount - 0.6f) < 1e-6f && pm.bgImage.crop;
                     // the output of each with eight sounds, 10 s
                     pm.setPlaying (true);
+                    limiterOn = limiterOn && pm.flag ("limiter");
+                    pm.setParam ("limiter", 0.0f);   // or the peaks would always pass
                     float peak = 0;
                     std::unique_ptr<AudioFormatWriter> wav;   // to listen to or measure, next to the snapshots
                     if (shots != File())
@@ -1393,6 +1488,16 @@ struct Runner : private Timer
                     peaks << n << " " << String (Decibels::gainToDecibels (peak), 1) << " dBFS  ";
                 }
                 check (keeps, "presets: every shape keeps its sound");
+                check (limiterOn, "presets: with the limiter on");
+                {
+                    const var saved = pm.toSessionJson();
+                    auto* o = saved.getDynamicObject();
+                    check (! (bool) o->getProperty ("settings")["limiter"], "session: the limiter's switch is saved");
+                    o->getProperty ("settings").getDynamicObject()->removeProperty ("limiter");
+                    pm.applySessionJson (saved, File());
+                    check (pm.flag ("limiter"), "session: an older one, without the limiter, opens with it on");
+                    pm.selectSession (pm.store.displayNames().indexOf ("4 Extreme"));
+                }
                 bool allMove = true;   // 4 Extreme is the one still loaded
                 for (auto& sh : pm.shapes)
                 {

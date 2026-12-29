@@ -826,7 +826,7 @@ void testSampler()
         SamplerRig r (60);
         r.prepareBuffers();
         r.p.sampling = true;
-        r.run (100);
+        r.run (100 + r.e->latency());   // a slot starts that late, with the input from its beat on
         const auto* first = r.pool.bufferOf (0);
         check (first->len.load() == ShellEngine::slotSamples (2, 60, SR), "length at 60 bpm");
         r.e->shapes.beats[1] = 5;   // grows before its turn
@@ -965,6 +965,122 @@ void testNoAllocation()
     check (after == before, "process() never allocates");
 }
 
+void testLimiter()
+{
+    // the same sound with it on and off while nothing goes over 0 dBFS, `latency` late, and never over 0 dBFS when it is on
+    auto rig = [] (bool on, float level)
+    {
+        auto r = std::make_unique<Rig>();
+        r->p.limiter = on;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (r->frames (0.5), SR, [level] (int i) { return level * (float) std::sin (i * 0.05); }));
+        r->run (r->frames (0.8));
+        return r;
+    };
+    const auto a = rig (true, 0.9f), b = rig (false, 0.9f), loud = rig (true, 6.0f), open = rig (false, 6.0f);
+    bool same = true;
+    for (size_t i = 0; i < a->L.size(); ++i) same = same && a->L[i] == b->L[i];
+    check (same, "limiter: under 0 dBFS on = off, sample for sample");
+    check (a->e->latency() == ixi::Limiter::latency (SR) && a->peak (0, (size_t) a->e->latency()) == 0.0f && a->e->latency() > 100,
+           "limiter: its 3 ms of latency (" + std::to_string (a->e->latency()) + ")");
+    check (loud->peak (0, loud->L.size()) <= 1.0001f && open->peak (0, open->L.size()) > 2.0f, "limiter: never over 0 dBFS, off it is");
+    check (loud->e->takeReductionDb() < -6.0f && open->e->takeReductionDb() == 0.0f && a->e->takeReductionDb() == 0.0f, "limiter: says how much it takes off");
+    check (loud->e->status.peakL.load() <= 1.0001f, "limiter: before the meters");
+
+    // the slots hold the same as without the delay (testSampler: from the beat's own frame), and what is recorded plays on the beat
+    SamplerRig r;
+    r.prepareBuffers();
+    for (int n = 1; n < NUM_SHAPES; ++n) r.e->shapes.slotOn[(size_t) n] = 0;
+    r.shape (0, 0.5f, 1.0f, nullptr);
+    r.p.sampling = true;
+    const int len = ShellEngine::slotSamples (2, 120, SR);
+    r.run (10 + r.e->latency());
+    r.p.sampling = false;
+    r.run (len * 4);
+    const int fade = (int) std::lround (LOOP_XFADE_S * SR);   // each pass of a loop starts that much before the last one ends
+    const size_t round = (size_t) (len * 3 + r.e->latency() + len / 2);
+    const float want = r.pool.bufferOf (0)->L[(size_t) (len / 2 + 3 * fade)];
+    check (r.firstFrame (0) == 0 && near (r.L[round], 0.5 * want, 2e-6),
+           "limiter: a recorded slot plays on the beat (" + std::to_string (r.L[round] * 2e6) + " for " + std::to_string (want * 1e6) + ")");
+
+    // the output recorded from the beat: sample for sample what the shape plays from the beat on
+    Rig o;
+    o.p.source = RecSource::Output;
+    o.p.recGainDb = 0;
+    const int one = ShellEngine::slotSamples (1, 120, SR);
+    o.shape (0, 0.5f, 1.0f, makeBuffer (one, SR, [] (int i) { return (float) (i + 1) * 1e-5f; }));
+    for (int n = 0; n < NUM_SHAPES; ++n) { o.e->shapes.beats[(size_t) n] = 1; o.e->shapes.slotOn[(size_t) n] = n == 1 ? 1 : 0; }
+    o.pool.ensureCapacity (1, one, SR);
+    o.run (one / 2);
+    o.p.sampling = true;
+    o.run (one * 2);
+    const auto* rec = o.pool.bufferOf (1);
+    check (near (rec->L[(size_t) one / 2], 0.5e-5 * (one / 2 + fade + 1), 2e-5), "limiter: the output is sampled from the beat, without delay ("
+           + std::to_string (rec->L[(size_t) one / 2] * 2e5) + " for " + std::to_string (one / 2 + fade + 1) + ")");
+}
+
+void testNotANumber()
+{
+    const float nan = std::nanf ("");
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
+    r.e->shapes.effect[0] = 1;
+    const Params good = r.p;
+    r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = r.p.thresholdDb = nan;
+    r.p.syncToHost = r.p.hostValid = r.p.hostPlaying = true;
+    r.p.hostBpm = r.p.hostPpq = (double) nan;
+    r.e->shapes.volume[0] = nan;
+    r.e->shapes.y[0] = nan;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = nan;
+    r.input = [nan] (long) { return nan; };
+    r.run (r.frames (0.3));
+    r.p = good;
+    r.e->shapes.volume[0] = 1.0f;
+    r.e->shapes.y[0] = 0.5f;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = 0.0f;
+    r.run (r.frames (0.6));
+    bool finite = true;
+    for (float v : r.L) finite = finite && std::isfinite (v);
+    check (finite && r.peak ((size_t) r.frames (0.6), r.L.size()) > 0.1f, "not a number in every value: no NaN comes out and it sounds again after");
+
+    Rig h;   // a float WAV with values like 1e30, then a normal one
+    h.shape (0, 0.5f, 1.0f, makeBuffer (h.frames (0.2), SR, [] (int i) { return i % 2 ? 1e30f : -3e38f; }));
+    h.e->shapes.quad[0][0] = 150;
+    h.e->shapes.quad[0][3] = 150;
+    h.e->shapes.quad[0][6] = 150;
+    h.run (h.frames (0.4));
+    h.pool.publish (0, makeBuffer (h.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
+    h.run (h.frames (8.0));
+    finite = true;
+    for (float v : h.L) finite = finite && std::isfinite (v);
+    const float after = h.peak ((size_t) h.frames (7.5), h.L.size());
+    check (finite && after > 0.05f && after <= 1.0001f, "a sound with values of 1e30: finite, and a normal one sounds after it (" + std::to_string (after) + ")");
+
+    Rig z;
+    z.e->prepare (0.0);
+    z.run (1000);
+    check (z.peak (0, z.L.size()) == 0.0f && near (z.e->sampleRate(), 44100, 1e-9), "prepare with 0 Hz");
+}
+
+void testRateChange()
+{
+    SamplerRig r;
+    r.prepareBuffers();
+    r.p.sampling = true;
+    r.run ((int) SR / 4);
+    const auto v = r.pool.bufferOf (0)->version.load();
+    check (r.e->status.recSlot.load() == 0 && r.e->prepare (SR * 2), "another sample rate cuts the slot being recorded, and says so");
+    check (r.pool.bufferOf (0)->version.load() > v && r.e->status.recSlot.load() == -1, "the cut slot counts as recorded");
+    for (int n = 0; n < NUM_SHAPES; ++n) r.pool.ensureCapacity (n, ShellEngine::slotSamples (2, 120, SR * 2), SR * 2);
+    r.run ((int) SR * 2);
+    check (r.e->status.recStarts[0].load() == 1 && r.e->status.samplerState.load() == (int) SamplerState::Idle, "sampling waits, it does not record over the slots");
+    r.p.sampling = false;
+    r.run (512);
+    r.p.sampling = true;
+    r.run ((int) SR * 2);
+    check (r.e->status.recStarts[0].load() == 2, "switched off and on, it samples again");
+    check (! r.e->prepare (SR * 2), "the same rate again is not a cut");
+}
+
 void testStress()
 {
     Rig r;
@@ -1004,6 +1120,9 @@ int main (int argc, char** argv)
     testPaths();
     testPool();
     testNoAllocation();
+    testLimiter();
+    testNotANumber();
+    testRateChange();
     testStress();
     std::printf ("%s: %d checks, %d failures (%.0f Hz)\n", failures ? "FAILED" : "OK", checks, failures, SR);
     return failures ? 1 : 0;

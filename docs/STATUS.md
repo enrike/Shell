@@ -145,7 +145,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 9ef1b94 (branch `esc-rule`, 2026-12-26; `templates/scripts/check-guide.sh`: in line)
+Guide: 63278e5 (branch `guide-commons`, 2026-12-29; without row 26, see DECISIONS; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -166,6 +166,9 @@ on a change; the square in the SHAPE card too). Standalone under Xvfb + JACK dum
 Same branch, rows 22 and 24 of `SYNC.md`: Panel and Full Screen are icons; the shape menu has copy all to, stop / play and
 stop all movements; right-drag with Shift copies all, with a label next to the pointer; an Esc that closed a menu and
 stays held does nothing more. What "all" copies: DECISIONS (owner's OK).
+Then branch **`guide-commons`** (from `main`, 2026-12-29): `SYNC.md` rows 27 to 37 without 26 (DECISIONS, DESIGN §3). Not yet
+tried by the owner. Seen on the way, not changed: each pass of a loop is 5 ms shorter than its buffer (the crossfade at the
+loop point), so a loop of whole beats runs ahead of the beat by 5 ms a pass.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
