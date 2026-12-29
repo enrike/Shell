@@ -231,5 +231,5 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **The first time it is opened: the original's eight sounds** (2026-12-29, owner, guide §4, `SYNC.md` row 26): `newset0_0..7`, FLAC in the
   binary, 1.9 MB (more than the guide's 1 MB: eight buffers). Turned down 6 dB, as they peak at 0 dBFS: the first Play peaks at about
   -7 to -10 dBFS with the limiter off. Sessions and the plugin state name them (`builtin:newset0_3`), without writing WAV files. A state
-  that exists wins, so they never appear for somebody who already used Shell, and cleared ones stay cleared. That they may be
-  distributed is to be confirmed by the owner before the release.
+  that exists wins, so they never appear for somebody who already used Shell, and cleared ones stay cleared. The owner confirmed
+  that they may be distributed (2026-12-29).
