@@ -421,7 +421,7 @@ the effects cannot really be switched off in Pd.
    longer match (recordings cut short or with a gap).
 6. **Locked buffers / slots that are off make the slot and buffer counters drift**: slot i then records into
    buffer j, whose length is `seq[j]`, not `seq[i]`; the next recording starts and retargets `tabwrite~` before the
-   previous one is full, or leaves a gap.
+   previous one is full, or leaves a gap. (The two counters are meant to be independent, owner 2026-12-29; only the lengths are the bug.)
 7. After a recording or an import that changes the length, the **region length resets but its start does not**.
 8. **Pitch off** puts every shape at the middle of the pitch range, which is the original speed only if the range is
    centred (it is not with the default bar 3…97: rate ≈ 1, but not with e.g. `220 to 275`).

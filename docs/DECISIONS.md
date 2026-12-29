@@ -22,7 +22,7 @@ Decisions taken with the owner while building Shell. Shared ones go to
   lengths in **beats** (1–12), as the original.
 - **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
 - **(5) Sampling**: as proposed — R (and the SAMPLING card) starts and stops it (see 11), round the eight buffers, locked buffers skipped,
-  slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in
+  slot n always records into buffer n (fixes §6.6; **undone 2026-12-29**, see the end), input source as the guide's SAMPLING card; recordings live in
   memory and are written as WAV files when a session is saved (a deliberate difference from the guide's SAMPLING
   card, which writes one file per recording). **Buffers are stereo.**
 - **(6) Pitch**: as the guide: semitones, linear across the field (x), between Pitch Range min / max (default
@@ -56,8 +56,8 @@ Decisions taken with the owner while building Shell. Shared ones go to
 - **Guide checklist (§12)**: what applies and how is in `docs/DESIGN.md` §8. In short: everything applies except
   the sample library row (each shape has its own buffer); the SAMPLING card is adapted (it is the app's core:
   round the eight buffers on the beat, recordings in memory, no time limit); MIDI is declared and unused.
-- **Session keys** (guide): the field colour is `backgroundColor`; the SAMPLING card's Source and Start at are plugin
-  state (`recSource`, `startAtDb`, `recGainDb_<source>` on the model's ValueTree), not session data.
+- **Session keys** (guide): the field colour is `backgroundColor`; the SAMPLING card's Source and Gain are plugin
+  state (`recSource`, `recGainDb_<source>` on the model's ValueTree), not session data.
 - **SHAPE card, compact**: the five shape buttons (Mute, Reverse, Lock, Reset, Random) in one row and the quad
   editor at 186 px, so the whole panel fits at the default 1280 × 960 without a scroll bar.
 - **Vertex menu Start** (decision 13): Stop keeps the vertex's path, Start replays it; Reset (vertex or shape)
@@ -233,3 +233,17 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   -7 to -10 dBFS with the limiter off. Sessions and the plugin state name them (`builtin:newset0_3`), without writing WAV files. A state
   that exists wins, so they never appear for somebody who already used Shell, and cleared ones stay cleared. The owner confirmed
   that they may be distributed (2026-12-29).
+- **Clear sound** (2026-12-29, owner: for each shape, in its menu and in the card): empties the buffer; region, effect, place and
+  movements stay. On the selected shapes, as everything in the card and the menu; only over all eight the card asks "Sure?" (guide
+  §3). A locked shape is cleared too: Lock keeps it from sampling, as with Clear all buffers.
+- **Slots and shapes are independent** (2026-12-29, owner: "there can be 8 sequences and one active object, or two sequences and 8
+  active objects"): as in the original, one round over the slots that are on and another over the shapes that are not locked. The
+  port had tied slot n to buffer n, taking the original's drift for a bug, so a locked shape also took its slot away. What was a
+  bug there, a buffer with the length of another slot, stays fixed: the slot that records gives the length. A slot that has just
+  recorded is green for 0.4 s, not until the next one finishes. Always **one slot on and one shape unprotected** at least (owner):
+  the last one cannot be changed, and a toast says so. The recording goes straight into the shape, as before (the owner: into memory
+  first and then to the shape, or straight in, both are fine).
+- **Protect** instead of Lock (2026-12-29, owner: "maybe better protect?"): it says what it does, keep the sound from sampling, and in the
+  other apps Lock fixes the pan or the pitch. A small umbrella marks it, not a padlock nor the shield tried first (owner). Only the UI changes: sessions keep the key `lock`, the code too.
+- **No Start at** (2026-12-29, owner: "it makes no sense in this app"): sampling always starts on the beat and goes on round the slots, so
+  a threshold for the first one adds nothing. An exception to the guide's SAMPLING card. An older state's `startAtDb` is ignored.

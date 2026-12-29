@@ -111,7 +111,7 @@ public:
         virtual void buffersChanged() {}        // a buffer was imported, copied, cleared, loaded or recorded
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
-        virtual void samplingChanged() {}       // source, Start at
+        virtual void samplingChanged() {}       // source, Gain
         virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
@@ -184,7 +184,9 @@ public:
     void randomQuad (int i);
     void setMute (int i, bool on);
     void setReverse (int i, bool on);
-    void setLock (int i, bool on);
+    void setLock (int i, bool on) { setLocks ({ i }, on); }
+    /** Protect in the UI: sampling skips these shapes. One always stays without it, or sampling would have nowhere to go: false (and a toast) if not. */
+    bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
     void setEffect (int i, int mode);                  // EffectMode
@@ -234,10 +236,7 @@ public:
     void toggleSampling() { setSampling (! isSampling()); }
     RecSource recSource() const { return (RecSource) source.load(); }
     void setRecSource (RecSource s);
-    float recThresholdDb() const { return thresholdDb.load(); }
-    void setRecThresholdDb (float db);
     std::atomic<int> source { (int) RecSource::Input12 };
-    std::atomic<float> thresholdDb { kRecThresholdOff };
     /** SAMPLING's Gain, one per source (dB, kRecGainMinDb..kRecGainMaxDb, 0.1 steps; defaults kRecGainDefaultDb). */
     float recGainDb (RecSource s) const { return recGains[(size_t) juce::jlimit (0, kNumRecSources - 1, (int) s)].load(); }
     float recGainDb() const { return recGainDb (recSource()); }
@@ -251,6 +250,8 @@ public:
     float playPosOf (int i) const { return engine.status.playPos[(size_t) i].load (std::memory_order_relaxed); }
     SamplerState samplerState() const { return (SamplerState) engine.status.samplerState.load(); }
     int recSlot() const { return engine.status.recSlot.load(); }
+    int recBuffer() const { return engine.status.recBuffer.load(); }           // the buffer it records into
+    int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot that recorded into buffer i last
     float recProgress() const { return engine.status.recProgress.load(); }
     int lastRecorded() const { return engine.status.lastRecorded.load(); }
     uint32_t recStarts (int i) const { return engine.status.recStarts[(size_t) i].load(); }
@@ -273,6 +274,8 @@ public:
         whole selection but the source; another shape = it alone; empty space or the source = nobody. */
     std::set<int> soundTargets (int from, int over) const;
     void clearAllBuffers();
+    void clearSound (const std::set<int>& targets);   // empties their buffers; the rest of each shape stays
+    bool anySound (const std::set<int>& targets) const;
     bool bufferIsBuiltIn (int i) const;            // its sound is one of those inside the app, not recorded over
     bool isLoading() const { return loadingJobs > 0; }
 

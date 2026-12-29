@@ -26,7 +26,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
-  (25 %). Locked: a small padlock. Selected: the guide's selection frame. While its buffer records: the original's
+  (25 %). Protected (`lock`): a small umbrella. Selected: the guide's selection frame. While its buffer records: the original's
   green frame, and a green line from its slot to the shape for 200 ms when the recording starts. Trigger feedback
   (guide): a ring when its buffer starts a new recording.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
@@ -71,12 +71,15 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Buffers**: 8 **stereo** buffers. Memory is never allocated on the audio thread: buffers are prepared on the
   message thread (size = the slot's length at the current BPM, or an imported file) and handed over with the
   guide's `AudioBridge`; the old one is freed on the message thread.
-- **Sampler** (original §3.3, bugs fixed): Sampling on → slot 1 starts on the next beat; slot n records as many beats
-  as it is long into **buffer n** (fixes §6.6), then slot n+1, round the eight, overwriting, until Sampling off (the slot
-  being recorded finishes). Slots that are off and locked buffers are skipped without taking time. Writing is in
+- **Sampler** (original §3.3, bugs fixed): Sampling on → the first slot starts on the next beat and records as many beats
+  as it is long, overwriting, then the next one, until Sampling off (the slot being recorded finishes). **Two rounds, independent**
+  (owner, 2026-12-29, as the original): the slots that are on (`nextSlot`) and the buffers that are not locked (`nextBuffer`); each
+  recording takes the next of each, so 8 slots can feed 1 buffer, or 2 slots the 8. The slot gives the length, without the
+  original's gaps (§6.6). Skipped ones take no time. The model keeps at least one
+  slot on and one shape unlocked (`setSlotOn`, `setLocks`, also when a session is read). Every unlocked buffer has room for the longest slot (`Model::ensureCapacities`). Writing is in
   place, so a buffer keeps looping while it is recorded (decision 14) and the new sound is heard as the write head
   passes. Changing a slot's length or the BPM affects the **next** recording of that buffer only; imported sounds
-  keep their own length (fixes §6.1, §6.4, §6.5). Input source, **Gain** (per source) and **Start at** threshold as the guide's SAMPLING
+  keep their own length (fixes §6.1, §6.4, §6.5). Input source, and **Gain** (per source) as the guide's SAMPLING
   card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
@@ -121,7 +124,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   selected (`Model::cardTargets`). Badge `SHAPE 3 GREEN` / `3 SHAPES` / `ALL SHAPES` (solid amber, white text,
   `Badge::Tone::all`, when none or all eight are selected; the card stays white). Volume of several is relative
   (the slider shows the loudest; the others keep their dB differences, remembered while nothing else moves them;
-  double-click: all to the default). Mute / Reverse / Lock are lit only when all are on; a click sets them all.
+  double-click: all to the default). Mute / Reverse / Protect are lit only when all are on; a click sets them all.
   Effect shows nothing when they differ. The square, its values, the region and the buffer line need one shape:
   disabled (faded) with none selected; with several they show one of them (`shown` is kept in the selection).
   Import with none selected (or a file dropped off the shapes) goes into all eight.
@@ -158,9 +161,10 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
      menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`)
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
-     Mute / Reverse / Lock / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
-     guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
-  2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
+     Mute / Reverse / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
+     guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
+     `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
+  2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, badge READY / NEXT BEAT / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
   3. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the
      menu from the start: shapes without `buffer`, so they keep the user's sounds and background image. Folds (guide §3): closed at first, its
@@ -189,7 +193,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
-  mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, lock sound, effect → mode — snap to pitch
+  mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch
   0, stop movement, stop vertex paths, reset shape, random shape — stop / play (the top bar's button), stop all movements, random places; on a shape
   outside the selection it selects that shape first); **right-drag** (Ctrl + drag on a Mac) from a shape onto
   another = copy its sound (buffer, region, reverse) there, onto a selected shape the whole selection but the

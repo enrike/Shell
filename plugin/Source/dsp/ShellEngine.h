@@ -1,9 +1,9 @@
 // Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
-// its pitch, its y its volume and its quad (the four vertices pulled in from the corners of a square) a flanger and
-// a tremolo. The sampler records the input round the eight buffers, each for as many beats as its slot in the
-// sequence bar is long (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
+// its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) a flanger and
+// a tremolo. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
+// it is long, and records into the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
 // everything works with the editor closed and when a host renders offline.
 //
 // Does not depend on JUCE: it is tested with a plain executable (plugin/tests/engine_tests.cpp).
@@ -95,13 +95,12 @@ constexpr int kNumRecSources = 5;
 inline constexpr const char* kRecSourceNames[kNumRecSources] = {
     "Input 1", "Input 2", "Input 1+2 (stereo)", "Shell output", "Input + Shell output" };
 inline constexpr const char* kRecSourceIds[kNumRecSources] = { "in1", "in2", "in12", "out", "inout" };
-/** SAMPLING's Gain (dB), one value per source, applied before the meter and Start at (owner, 2026-12-24, from
+/** SAMPLING's Gain (dB), one value per source, applied before the meter (owner, 2026-12-24, from
     Circles). The output's default makes up what a shape loses when it plays a buffer at the default volume in the
     middle: the mix x 0.5 (-6.0 dB) and 0.8³ (-5.8 dB), so sampling the output again and again keeps the level. */
 constexpr float kRecGainMinDb = -24.0f, kRecGainMaxDb = 24.0f;
 constexpr float kRecGainOutputDb = 11.8f;
 inline constexpr float kRecGainDefaultDb[kNumRecSources] = { 0.0f, 0.0f, 0.0f, kRecGainOutputDb, kRecGainOutputDb };   // by RecSource
-constexpr float kRecThresholdOff = -61.0f;   // "Start at" slider minimum = off (start on the next beat)
 
 float dbToGain (float db) noexcept;
 
@@ -179,14 +178,13 @@ struct Params
     int scale = kDefaultScale;
     bool pitchOn = true, effectsOn = true;
     RecSource source = RecSource::Input12;
-    float thresholdDb = kRecThresholdOff;
     float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
     bool limiter = true;               // the limiter at the output (its delay is there also when it is off)
     bool monoOut = false;              // a mono output: outL gets the downmix (also metered); outR is scratch
 };
 
-enum class SamplerState { Idle = 0, WaitingInput = 1, WaitingBeat = 2, Recording = 3 };
+enum class SamplerState { Idle = 0, WaitingBeat = 1, Recording = 2 };
 
 /** Published by the audio thread at the end of every block. */
 struct Status
@@ -197,7 +195,9 @@ struct Status
     std::array<std::atomic<float>, NUM_SHAPES> playPos {};                  // 0..1 in the buffer
     std::array<std::atomic<uint32_t>, NUM_SHAPES> recStarts {};             // +1 when a recording into buffer n starts
     std::atomic<int32_t> samplerState { 0 };                                // SamplerState
-    std::atomic<int32_t> recSlot { -1 };                                    // slot / buffer being recorded
+    std::array<std::atomic<int32_t>, NUM_SHAPES> recFrom {};                // the slot that recorded into buffer n last
+    std::atomic<int32_t> recSlot { -1 };                                    // the slot whose turn it is, -1 = none
+    std::atomic<int32_t> recBuffer { -1 };                                  // and the buffer it records into (not always the same number)
     std::atomic<float> recProgress { 0 };                                   // 0..1 of that recording
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
     std::atomic<uint8_t> playing { 0 };
@@ -362,7 +362,9 @@ private:
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen
     bool wasSyncedPlaying = false;
     SamplerState sState = SamplerState::Idle;
-    int nextSlot = 0, recSlot = -1, recPos = 0, recLen = 0;
+    int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...
+    int nextBuffer = 0, recBuffer = -1;  // ...and the buffers that are not locked
+    int recPos = 0, recLen = 0;
     BufferData* recBuf = nullptr;
     float inPkL = 0, inPkR = 0;
     // The limiter gives the output `latency` samples late, so the sampler works that much late with everything: the input and

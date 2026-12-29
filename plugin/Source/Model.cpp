@@ -365,7 +365,6 @@ Params Model::engineParams() const
     p.effectsOn = flag ("effectsOn");
     p.limiter = flag ("limiter");
     p.source = recSource();
-    p.thresholdDb = recThresholdDb();
     p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();
     return p;
@@ -568,7 +567,18 @@ void Model::randomQuad (int i)
 
 void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute = on; pushShape (i); notifyShapes(); } }
 void Model::setReverse (int i, bool on) { if (auto* s = getShape (i)) { s->reverse = on; pushShape (i); notifyShapes(); } }
-void Model::setLock (int i, bool on)    { if (auto* s = getShape (i)) { s->lock = on; pushShape (i); notifyShapes(); } }
+bool Model::setLocks (const std::set<int>& targets, bool on)
+{
+    if (on)
+    {
+        bool oneLeft = false;
+        for (const auto& s : shapes) oneLeft = oneLeft || (! s.lock && targets.count (s.index) == 0);
+        if (! oneLeft) { notifyToast ("One shape at least must stay unprotected, or sampling has nowhere to go.", true); return false; }
+    }
+    for (int i : targets) if (auto* s = getShape (i)) { s->lock = on; pushShape (i); }
+    notifyShapes();
+    return true;
+}
 void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volume = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 
 void Model::setEffect (int i, int mode)  { if (auto* s = getShape (i)) { s->effect = jlimit (0, kNumEffects - 1, mode); pushShape (i); notifyShapes(); } }
@@ -693,6 +703,11 @@ void Model::setBeats (int slot, int b)
 void Model::setSlotOn (int slot, bool on)
 {
     if (slot < 0 || slot >= NUM_SHAPES) return;
+    if (! on && slotOn[(size_t) slot] && std::count (slotOn.begin(), slotOn.end(), true) == 1)
+    {
+        notifyToast ("One slot at least must stay on.", true);
+        return;
+    }
     slotOn[(size_t) slot] = on;
     pushSequence();
     ensureCapacities();
@@ -748,12 +763,6 @@ void Model::setRecGainDb (RecSource s, float db)
     notifySampling();
 }
 
-void Model::setRecThresholdDb (float db)
-{
-    thresholdDb = jlimit (kRecThresholdOff, 0.0f, db);
-    notifySampling();
-}
-
 void Model::takePeaks (float& l, float& r)
 {
     l = engine.status.peakL.exchange (0.0f);
@@ -778,7 +787,7 @@ const std::vector<float>& Model::peaksOf (int i)
     auto& in = info[(size_t) i];
     const auto* b = pool.bufferOf (i);
     const uint32_t v = b != nullptr ? b->version.load() : 0;
-    const bool recording = recSlot() == i;
+    const bool recording = recBuffer() == i;
     const uint64_t id = b != nullptr ? b->id : 0;
     if (id != in.peaksId || v != in.peaksVersion || recording)
     {
@@ -808,14 +817,14 @@ void Model::ensureCapacities()
 {
     const double sr = engine.sampleRate();
     const double bpmA = param ("bpm"), bpmB = engine.status.bpm.load();
+    // any slot can record into any buffer that is not locked: room for the longest slot in each
+    int longest = 0;
+    for (int k = 0; k < NUM_SHAPES; ++k) if (slotOn[(size_t) k]) longest = std::max (longest, beats[(size_t) k]);
+    if (longest == 0) return;
+    int need = ShellEngine::slotSamples (longest, bpmA, sr);
+    if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr));
     for (int i = 0; i < NUM_SHAPES; ++i)
-    {
-        if (shapes[(size_t) i].lock || ! slotOn[(size_t) i]) continue;
-        const int b = beats[(size_t) i];
-        int need = ShellEngine::slotSamples (b, bpmA, sr);
-        if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (b, bpmB, sr));
-        pool.ensureCapacity (i, need, sr);
-    }
+        if (! shapes[(size_t) i].lock) pool.ensureCapacity (i, need, sr);
 }
 
 void Model::timerCallback()
@@ -1114,6 +1123,21 @@ std::set<int> Model::soundTargets (int from, int over) const
     return t;
 }
 
+bool Model::anySound (const std::set<int>& targets) const
+{
+    for (int i : targets) if (bufferSeconds (i) > 0) return true;
+    return false;
+}
+
+void Model::clearSound (const std::set<int>& targets)
+{
+    if (! anySound (targets)) return;
+    if ((int) targets.size() == NUM_SHAPES) { clearAllBuffers(); return; }
+    for (int i : targets) publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+    notifyBuffers();
+    notifyToast ("Cleared the sound of " + (targets.size() == 1 ? shapeLabel (*targets.begin()) : String ((int) targets.size()) + " shapes") + ".");
+}
+
 void Model::clearAllBuffers()
 {
     for (int i = 0; i < NUM_SHAPES; ++i) publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
@@ -1336,6 +1360,9 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         beats[(size_t) i] = (int) num (v["beats"], MIN_BEATS, MAX_BEATS, DEFAULT_BEATS);
         slotOn[(size_t) i] = v["on"].isVoid() || (bool) v["on"];
     }
+    // always one slot on and one shape unprotected, also from a file that says otherwise
+    if (std::count (slotOn.begin(), slotOn.end(), true) == 0) slotOn[0] = true;
+    if (std::all_of (shapes.begin(), shapes.end(), [] (const Shape& s) { return s.lock; })) { shapes[0].lock = false; pushShape (0); }
     pushSequence();
     selected.clear();
     if (const auto* sel = data["selected"].getArray())
@@ -1517,7 +1544,6 @@ ValueTree Model::toValueTree()
     v.setProperty ("session", JSON::toString (toSessionJson (dir, {}, true), true), nullptr);   // the image linked, no data
     // the SAMPLING card's settings are plugin state, not session data (guide)
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
-    v.setProperty ("startAtDb", recThresholdDb(), nullptr);
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
@@ -1530,7 +1556,6 @@ void Model::fromValueTree (const ValueTree& v)
     if (! v.hasType ("MODEL")) return;
     for (int i = 0; i < kNumRecSources; ++i)
         if (v.getProperty ("recSource").toString() == kRecSourceIds[i]) setRecSource ((RecSource) i);
-    setRecThresholdDb ((float) stateNum (v.getProperty ("startAtDb", kRecThresholdOff), kRecThresholdOff, 0, kRecThresholdOff));
     for (int i = 0; i < kNumRecSources; ++i)
         setRecGainDb ((RecSource) i, (float) stateNum (v.getProperty (String ("recGainDb_") + kRecSourceIds[i], kRecGainDefaultDb[i]),
                                                   kRecGainMinDb, kRecGainMaxDb, kRecGainDefaultDb[i]));

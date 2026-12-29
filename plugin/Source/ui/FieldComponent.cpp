@@ -17,6 +17,7 @@ static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };
+static constexpr double FINISHED_MS = 400.0;   // a slot that has just recorded is green this long
 
 /** " (stereo phase n°)" for a fill whose hue moves the right channel's effect, else empty. */
 static String stereoText (Colour fill)
@@ -154,6 +155,7 @@ void FieldComponent::timerCallback()
         const uint32_t s = model.recStarts (i);
         if (s != seenStarts[(size_t) i]) { seenStarts[(size_t) i] = s; startedAt[(size_t) i] = now; }
     }
+    if (const int rec = model.recSlot(); rec != seenRec) { if (seenRec >= 0) finishedAt = now; seenRec = rec; }
     updateFrameRate();
     if (needsFrame()) repaint();
 }
@@ -182,6 +184,7 @@ bool FieldComponent::needsFrame()
         const auto& s = model.shapes[(size_t) i];
         if (s.moving() || s.vertexMoving() || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0)) return true;
     }
+    if (now - finishedAt < FINISHED_MS + 100.0) return true;
     // host automation and the host's tempo change these without a notification
     const auto p = model.engineParams();
     const std::array<float, 10> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
@@ -373,7 +376,7 @@ void FieldComponent::paintBar (Graphics& g)
                     Justification::centred, false);
         g.setColour (Colours::white);   // solid (owner): the guides, the background and the shapes do not show through
         g.fillRect (r);
-        if (sampling && k == last && rec != k) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
+        if (sampling && k == last && rec != k && Time::getMillisecondCounterHiRes() - finishedAt < FINISHED_MS) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
         g.setColour (rec == k ? Colour (0xffff0000) : Colour (0xff808080).withAlpha (a));
         g.drawRect (r, rec == k ? 2.0f : 1.0f);
         if (rec == k)
@@ -398,7 +401,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const double now = Time::getMillisecondCounterHiRes();
     const double since = now - startedAt[(size_t) i];
     paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
-    if (model.recSlot() == i)
+    if (model.recBuffer() == i)
     {
         // the original's green frame while its buffer records
         g.setColour (REC_GREEN);
@@ -414,19 +417,31 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
     if (startedAt[(size_t) i] > 0 && since < 200.0 && barVisible())
     {
-        // and the original's green line from its slot to the shape
+        // and the original's green line from the slot that records into it to the shape
         g.setColour (REC_GREEN);
-        g.drawLine (Line<float> (slotArea (i).getCentre(), c), 1.0f);
+        g.drawLine (Line<float> (slotArea (jlimit (0, NUM_SHAPES - 1, model.recFrom (i))).getCentre(), c), 1.0f);
     }
     if (s.lock)
     {
-        // a small padlock: excluded from sampling
-        const auto lr = Rectangle<float> (8.0f, 7.0f).withPosition (drawn.getRight() - 2.0f, drawn.getY() - 6.0f);
+        // a small umbrella: protected from sampling
+        const auto r = Rectangle<float> (13.0f, 12.0f).withPosition (drawn.getRight() - 3.0f, drawn.getY() - 11.0f);
+        const float cx = r.getCentreX(), rim = r.getY() + 6.5f, w = r.getWidth() / 3.0f;
+        Path dome, stem;
+        dome.startNewSubPath (r.getX(), rim);
+        dome.cubicTo (r.getX(), r.getY() - 1.6f, r.getRight(), r.getY() - 1.6f, r.getRight(), rim);
+        for (int k = 0; k < 3; ++k)   // the scalloped edge, right to left
+        {
+            const float x = r.getRight() - w * (float) k;
+            dome.quadraticTo (x - w * 0.5f, rim - 2.0f, x - w, rim);
+        }
+        dome.closeSubPath();
+        stem.startNewSubPath (cx, rim - 1.5f);
+        stem.lineTo (cx, r.getBottom() - 1.8f);
+        stem.quadraticTo (cx, r.getBottom(), cx + 1.5f, r.getBottom());
+        stem.quadraticTo (cx + 3.0f, r.getBottom(), cx + 3.0f, r.getBottom() - 1.8f);
         g.setColour (ink() == Colours::black ? slate700 : Colour (0xffcbd5e1));
-        g.fillRoundedRectangle (lr.withTrimmedTop (3.0f), 1.0f);
-        Path arc;
-        arc.addCentredArc (lr.getCentreX(), lr.getY() + 3.0f, 2.5f, 3.0f, 0.0f, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
-        g.strokePath (arc, PathStrokeType (1.2f));
+        g.fillPath (dome);
+        g.strokePath (stem, PathStrokeType (1.3f));
     }
     if (model.selected.count (i) > 0)
     {
@@ -882,7 +897,8 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     }
     m.addSubMenu ("copy sound to", copy, model.bufferSeconds (index) > 0);
     m.addSubMenu ("copy all to", all);
-    m.addItem (4, "lock sound", true, s.lock);
+    m.addItem (13, "clear sound", model.anySound (targetsNow));
+    m.addItem (4, "protect sound", true, s.lock);
     for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
     m.addSubMenu ("effect", fx);
     m.addSeparator();
@@ -918,7 +934,8 @@ void FieldComponent::showShapeMenu (int index)
             case 1: for (int k : targets) md.setMute (k, mute); break;
             case 2: for (int k : targets) md.setReverse (k, reverse); break;
             case 3: if (safe->onImport) safe->onImport (targets); break;
-            case 4: for (int k : targets) md.setLock (k, lock); break;
+            case 13: md.clearSound (targets); break;
+            case 4: md.setLocks (targets, lock); break;
             case 5: for (int k : targets) md.snapToPitch0 (k); break;
             case 6: for (int k : targets) md.stopMovement (k); break;
             case 7: for (int k : targets) md.stopVertexPaths (k); break;
@@ -942,10 +959,10 @@ String FieldComponent::getTooltip()
     if (lastMouse.x >= 0)
     {
         if (const int k = slotAt (lastMouse); k >= 0)
-            return String ("Slot ") + String (k + 1) + ": buffer " + String (k + 1) + " (" + SHAPE_COLOUR_NAMES[k] + ") records "
+            return String ("Slot ") + String (k + 1) + ": records "
                  + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
-                 + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
-        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input round the eight buffers, slot by slot";
+                 + " into the next shape that is not protected" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
+        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not protected";
         if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm)";
     }
     if (hoverIndex < 0) return {};
@@ -957,7 +974,7 @@ String FieldComponent::getTooltip()
     const float pan = pos.x * 2.0f - 1.0f;
     const auto v = ShellEngine::quadValues (model.quadOf (i).data());
     String t;
-    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", locked" : "")
+    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", protected" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"

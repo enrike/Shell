@@ -14,7 +14,7 @@ float RecMeter::xOf (float db) const
     return 1.0f + (jlimit (RM_MIN, RM_MAX, db) - RM_MIN) / (RM_MAX - RM_MIN) * ((float) getWidth() - 2.0f);
 }
 
-void RecMeter::update (float pl, float pr, bool st, float thr, double dt)
+void RecMeter::update (float pl, float pr, bool st, double dt)
 {
     const double now = Time::getMillisecondCounterHiRes();
     const float lv[2] = { pl > 0 ? 20.0f * std::log10 (pl) : RM_FLOOR, pr > 0 ? 20.0f * std::log10 (pr) : RM_FLOOR };
@@ -26,9 +26,9 @@ void RecMeter::update (float pl, float pr, bool st, float thr, double dt)
         if (v >= c.hold) { c.hold = v; c.holdUntil = now + 1500; }
         else if (now > c.holdUntil) c.hold = std::max (c.disp, c.hold - RM_FALL * (float) dt);
     }
-    stereo = st; threshold = thr;
+    stereo = st;
     String key;
-    key << (int) st << roundToInt (xOf (thr)) << "|";
+    key << (int) st << "|";
     for (auto& c : chans) key << roundToInt (xOf (c.disp)) << ":" << roundToInt (xOf (c.hold)) << "|";
     if (key != lastKey) { lastKey = key; repaint(); }
 }
@@ -56,11 +56,6 @@ void RecMeter::paint (Graphics& g)
     }
     g.setColour (Colours::white.withAlpha (0.25f));
     g.fillRect (xOf (0), 1.0f, 1.0f, h - 2);
-    if (threshold > kRecThresholdOff + 0.5f)
-    {
-        g.setColour (Colour (0xfffbbf24));
-        g.fillRect (xOf (threshold) - 1.0f, 0.0f, 2.0f, h);
-    }
 }
 
 // ---------------------------------------------------------------- ShapeButton
@@ -81,7 +76,7 @@ void ShapeButton::paint (Graphics& g)
         g.setColour (Colour (0xff2563eb));
         g.fillRect (r.getX() + 4, r.getBottom() - 3, r.getWidth() - 8, 2.0f);
     }
-    if (model.recSlot() == index)
+    if (model.recBuffer() == index)
     {
         g.setColour (Colour (0xff00c000));
         g.drawRoundedRectangle (r.reduced (1.5f), 3.0f, 1.5f);
@@ -170,7 +165,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -244,10 +239,14 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     muteBtn.onClick = [this] { toggleOnCard (0); };
     reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
     reverseBtn.onClick = [this] { toggleOnCard (1); };
-    lockBtn.setTooltip ("Lock the sound: sampling skips the buffer (without taking time); lit when every one is locked. Acts on the selected shapes, or on all of them when none is selected.");
+    lockBtn.setTooltip ("Protect the sound: sampling does not record over it, it goes on to the next shape (one at least always stays unprotected); lit when every one is protected. Acts on the selected shapes, or on all of them when none is selected.");
     lockBtn.onClick = [this] { toggleOnCard (2); };
-    importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is locked (Lock). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
+    importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is protected (Protect). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
     importBtn.onClick = [this] { if (onImport) onImport (model.cardTargets()); };
+    clearSoundBtn.setTooltip ("Empty the shape's buffer; the shape, its effect and its movements stay. Acts on the selected shapes, or on all of them when none is selected (then it asks: click twice).");
+    clearSoundBtn.asks = [this] { return model.cardActsOnAll(); };
+    clearSoundBtn.minGapMs = 600;
+    clearSoundBtn.onConfirm = [this] { model.clearSound (model.cardTargets()); };
     resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). Acts on the selected shapes, or on all of them when none is selected.");
     resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
     randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
@@ -270,30 +269,26 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SAMPLING
     add ({ &samplingHead, &recBadge, &recMeter });
-    recMeter.setTooltip ("Level of the chosen source (the amber mark is the Start at level)");
+    recMeter.setTooltip ("Level of the chosen source");
     recSourceLbl.setText ("Source");
     for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
     recSourceBox.setTooltip ("What to sample: an input of the sound card (in a plugin, of the host), Shell's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
     recGainLbl.setText ("Gain");
     recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.0);   // pixel by pixel (guide §3); shown to 0.1 dB
-    recGain.setTooltip ("The level of what is sampled, before the meter and Start at, one value per source. For Shell's output "
+    recGain.setTooltip ("The level of what is sampled, before the meter, one value per source. For Shell's output "
                         "it makes up what a shape loses (+11.8 dB: a shape at the default volume plays a recording at its own "
                         "level). Double-click: the default");
     recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
-    recStartLbl.setText ("Start at");
-    recThreshold.setRange (kRecThresholdOff, 0.0, 0.0);   // pixel by pixel; shown to 1 dB
-    recThreshold.setTooltip ("Wait until the sound reaches this level, then start at once (all the way left = off: start on the next beat)");
-    recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
-    recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): slot 1 records into buffer 1 "
-                                         "as many beats as it is long, then slot 2 into buffer 2... round the eight, until you stop it. "
+    recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): each slot that is on records as many "
+                                         "beats as it is long into the next shape that is not protected, round and round, until you stop it. "
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
     clearBtn.onConfirm = [this] { model.clearAllBuffers(); };
     seqBtn.setTooltip ("Hide or show the sequence bar at the top of the field (S); sampling goes on while it is hidden");
     seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
-    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recStartLbl, &recThreshold, &recStartVal, &recBtn, &clearBtn, &seqBtn });
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recBtn, &clearBtn, &seqBtn });
 
     // ---------------- SESSIONS and SETTINGS (ixi template; both fold, guide §3)
     add ({ &sessionsHead, &sessionsBadge, &settingsHead, &settingsBadge, &sessionRow, &resetDefaultsBtn });
@@ -511,6 +506,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
     togglesLit = { allMute, allReverse, allLock };
     clearMoveBtn.setEnabled (anyMoves);
+    clearSoundBtn.setEnabled (model.anySound (targets));
+    if (clearSoundBtn.isArmed() && (! model.cardActsOnAll() || ! clearSoundBtn.isEnabled())) clearSoundBtn.disarm();   // "Sure?" never stays over another target
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
@@ -591,11 +588,11 @@ void InspectorContent::toggleOnCard (int which)
     };
     bool all = true;
     for (int k : targets) all = all && isOn (k);
+    if (which == 2) { model.setLocks (targets, ! all); return; }
     for (int k : targets)
     {
         if (which == 0) model.setMute (k, ! all);
-        else if (which == 1) model.setReverse (k, ! all);
-        else model.setLock (k, ! all);
+        else model.setReverse (k, ! all);
     }
 }
 
@@ -654,9 +651,6 @@ void InspectorContent::syncSampling()
 {
     const ScopedValueSetter<bool> svs (updating, true);
     recSourceBox.setSelectedItemIndex ((int) model.recSource(), dontSendNotification);
-    const float thr = model.recThresholdDb();
-    recThreshold.setValue (thr, dontSendNotification);
-    recStartVal.setText (thr <= kRecThresholdOff + 0.5f ? String ("off") : String (roundToInt (thr)) + " dB");
     const float gain = model.recGainDb();
     recGain.setValue (gain, dontSendNotification);
     recGain.setDoubleClickReturnValue (true, kRecGainDefaultDb[jlimit (0, kNumRecSources - 1, (int) model.recSource())]);
@@ -684,7 +678,7 @@ void InspectorContent::tick()
     model.takeInputPeaks (l, r);
     const auto src = model.recSource();
     const bool stereo = src == RecSource::Output || src == RecSource::InputPlusOutput || (src == RecSource::Input12 && model.numInputs.load() != 1);
-    recMeter.update (l, r, stereo, model.recThresholdDb(), 1.0 / 15.0);
+    recMeter.update (l, r, stereo, 1.0 / 15.0);
 
     updateLimiterBadge (model.takeReductionDb(), now);
 
@@ -703,11 +697,10 @@ void InspectorContent::tick()
         recBlink = ! recBlink;
         if (st == SamplerState::Recording)
         {
-            const int slot = model.recSlot();
+            const int slot = std::max (0, model.recSlot()), buffer = std::max (0, model.recBuffer());
             recBadge.set (String::fromUTF8 ("\xe2\x97\x8f REC ") + String (slot + 1) + "/8", Badge::Tone::bad);
-            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (slot + 1) + " (" + SHAPE_COLOUR_NAMES[slot] + ")");
+            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (buffer + 1) + " (" + SHAPE_COLOUR_NAMES[buffer] + ")");
         }
-        else if (on && st == SamplerState::WaitingInput) { recBadge.set ("WAITING", Badge::Tone::warn); recBadge.setTooltip ("Waiting for the source to reach the Start at level"); }
         else if (on) { recBadge.set ("NEXT BEAT", Badge::Tone::warn); recBadge.setTooltip ("Starts on the next beat (Play must be on)"); }
         else { recBadge.set ("READY", Badge::Tone::neutral); recBadge.setTooltip ("Sampling is off"); }
         if (on)
@@ -853,11 +846,11 @@ void InspectorContent::resized()
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;
     {
-        // the buffer and Import on one row
-        const int iwBtn = 104;
-        bufferInfo.setBounds (ix, y, iw - iwBtn - 6, btnH);
-        importBtn.setBounds (ix + iw - iwBtn, y, iwBtn, btnH);
-        y += btnH + cardPad;
+        // the buffer: what it has, and under it Import and Clear sound
+        bufferInfo.setBounds (ix, y, iw, 13);
+        y += 13 + 3;
+        rowOf ({ &importBtn, &clearSoundBtn }, btnH);
+        y += cardPad;
     }
     cards.push_back ({ x0, top, cw, y - top });
     y += cardGap;
@@ -877,8 +870,6 @@ void InspectorContent::resized()
     labelled (recSourceLbl, recSourceBox, nullptr, 52, 0, 22);
     y += 4;
     labelled (recGainLbl, recGain, &recGainVal, 52, 56, 20);
-    y += 1;   // two slider rows: 1 px
-    labelled (recStartLbl, recThreshold, &recStartVal, 52, 56, 20);
     y += 6;
     recBtn.setBounds (ix, y, iw, 24);   // with Gain the whole panel still fits at 1280 x 960
     y += 24;

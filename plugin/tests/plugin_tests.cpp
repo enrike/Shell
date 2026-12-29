@@ -754,7 +754,7 @@ struct Runner : private Timer
                 for (int k = 0; k < 200 && m.recSlot() != 0; ++k) render (1, *proc);
                 for (int k = 0; k < 200 && m.recSlot() == 0; ++k) render (1, *proc);
                 render (2, *proc);
-                check (m.lastRecorded() == 0 && m.recSlot() == 2, "slot 1 recorded, slot 2 skipped (locked), slot 3 records (last "
+                check (m.lastRecorded() == 0 && m.recSlot() == 1 && m.recBuffer() == 2, "slot 1 recorded; slot 2 records into shape 3, shape 2 is locked (last "
                                                                        + String (m.lastRecorded()) + ", now " + String (m.recSlot()) + ")");
                 check (std::abs (m.bufferSeconds (0) - 0.5) < 0.001, "buffer 1: one beat at 120 bpm (" + String (m.bufferSeconds (0), 3) + " s)");
                 check (std::abs (m.bufferSeconds (1) - locked2) < 0.001, "buffer 2 (locked) kept its sound");
@@ -779,14 +779,12 @@ struct Runner : private Timer
                 m.copySound (3, 5);
                 m.setRecGainDb (RecSource::Output, 7.5f);
                 m.setRecGainDb (RecSource::Input1, -3.24f);
-                m.setRecThresholdDb (-30.0f);
                 m.sessionsOpen = true;    // the folding cards are plugin state (the opposite of their defaults)
                 m.settingsOpen = true;
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
                 proc->getStateInformation (state);
-                m.setRecThresholdDb (kRecThresholdOff);   // SAMPLING back to its defaults for what follows
                 m.sessionsOpen = false;
                 m.settingsOpen = false;
                 m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
@@ -808,7 +806,6 @@ struct Runner : private Timer
                 check (std::abs (m2.param ("masterVolume") + 6.0f) < 0.01f, "state: master volume");
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
-                check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
                 check (m2.sessionsOpen && m2.settingsOpen, "state: the folding cards as they were left");
                 check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.24f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
@@ -1177,8 +1174,8 @@ struct Runner : private Timer
                     // guide §3: sliders move pixel by pixel (no step), but Pitch Range (whole semitones)
                     auto& ins = editor->getInspector().content;
                     check (ins.volSlider.getInterval() == 0 && ins.rotSlider.getInterval() == 0 && ins.recGain.getInterval() == 0
-                               && ins.recThresholdSlider().getInterval() == 0 && ins.imgAmount.getInterval() == 0,
-                           "sliders: Volume, Rotation, Gain, Start at and Amount move pixel by pixel");
+                               && ins.imgAmount.getInterval() == 0,
+                           "sliders: Volume, Rotation, Gain and Amount move pixel by pixel");
                 }
                 {
                     // the guide's scales (§3, 16 now): the old ones keep their index and id; Pelog's notes lie between
@@ -1276,6 +1273,64 @@ struct Runner : private Timer
                 }
                 m.background = DEFAULT_BACKGROUND;
                 m.notifySettings();
+                {
+                    // ---- clear sound: the shape's buffer, in the menu and in the card
+                    auto& c = editor->getInspector().content;
+                    auto clearItem = [&] (int k)
+                    {
+                        const auto menu = field.shapeMenu (k);
+                        for (PopupMenu::MenuItemIterator it (menu); it.next();) if (it.getItem().text == "clear sound") return it.getItem().itemID == 13 ? (it.getItem().isEnabled ? 1 : 0) : -1;
+                        return -1;
+                    };
+                    auto count = [&] { int n = 0; for (int k = 0; k < NUM_SHAPES; ++k) n += m.bufferSeconds (k) > 0 ? 1 : 0; return n; };
+                    for (int k = 0; k < NUM_SHAPES; ++k) if (m.bufferSeconds (k) <= 0) m.copySound (3, k);
+                    const Shape was = m.shapes[1];
+                    const bool sound = count() == NUM_SHAPES && clearItem (1) == 1;
+                    m.setSelection ({ 1 });
+                    c.syncFromModel();
+                    const bool on = c.clearSoundBtn.isEnabled();
+                    c.clearSoundBtn.onClick();
+                    c.syncFromModel();
+                    check (sound && on && m.bufferSeconds (1) <= 0 && count() == NUM_SHAPES - 1 && clearItem (1) == 0 && ! c.clearSoundBtn.isEnabled()
+                               && m.shapes[1].quad == was.quad && m.shapes[1].effect == was.effect && toasts.last == "Cleared the sound of shape 2 (red).",
+                           "clear sound: only the selected shape's buffer, at once; off when it is empty (" + toasts.last + ")");
+                    m.setSelection ({ 2, 5 });
+                    m.clearSound (m.targetsFor (5));
+                    check (m.bufferSeconds (2) <= 0 && m.bufferSeconds (5) <= 0 && count() == NUM_SHAPES - 3, "clear sound: every selected shape (" + toasts.last + ")");
+                    m.setSelection ({});
+                    c.syncFromModel();
+                    const int gap = std::exchange (c.clearSoundBtn.minGapMs, 0);   // the test clicks at once
+                    c.clearSoundBtn.onClick();
+                    c.clearSoundBtn.minGapMs = gap;
+                    const bool asked = c.clearSoundBtn.isArmed() && count() == NUM_SHAPES - 3;
+                    m.setSelection ({ 6 });
+                    c.syncFromModel();
+                    check (asked && ! c.clearSoundBtn.isArmed() && count() == NUM_SHAPES - 3, "clear sound: with none selected it asks, and a selection takes the question back");
+                    snapshot ("clear_sound@2x.png", 2.0f);
+                }
+                {
+                    // ---- one slot always on, one shape always unprotected
+                    std::array<bool, NUM_SHAPES> on {}, locks {};
+                    for (int k = 0; k < NUM_SHAPES; ++k) { on[(size_t) k] = m.slotOn[(size_t) k]; locks[(size_t) k] = m.shapes[(size_t) k].lock; m.setLock (k, false); m.setSlotOn (k, true); }
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setSlotOn (k, false);
+                    check (m.slotOn[7] && ! m.slotOn[6] && toasts.last.startsWith ("One slot"), "the last slot that is on stays on (" + toasts.last + ")");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setLock (k, true);
+                    check (m.shapes[6].lock && ! m.shapes[7].lock && toasts.last.startsWith ("One shape"), "the last unprotected shape stays so (" + toasts.last + ")");
+                    const var all = JSON::parse (JSON::toString (m.toSessionJson ({}, {}, false)));
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setLock (k, false);
+                    m.setSelection ({});
+                    editor->getInspector().content.lockBtn.onClick();
+                    bool none = true;
+                    for (auto& s : m.shapes) none = none && ! s.lock;
+                    check (none, "Protect over all eight: nothing changes");
+                    (*all["shapes"].getArray())[7].getDynamicObject()->setProperty ("lock", true);
+                    (*all["sequence"].getArray())[7].getDynamicObject()->setProperty ("on", false);
+                    const auto odd = std::make_unique<ShellProcessor>();
+                    odd->model.applySessionJson (all, {});
+                    check (odd->model.slotOn[0] && ! odd->model.shapes[0].lock && odd->model.shapes[7].lock && ! odd->model.slotOn[7], "a session with everything off and protected leaves one of each");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setSlotOn (k, true);
+                    for (int k = 0; k < NUM_SHAPES; ++k) { m.setLock (k, locks[(size_t) k]); m.setSlotOn (k, on[(size_t) k]); }
+                }
                 // ---- clear everything while it plays; then drop a wav onto two selected shapes
                 m.clearAllBuffers();
                 render (10, *proc);
@@ -1418,10 +1473,10 @@ struct Runner : private Timer
                     check (f.bufferIsBuiltIn (0) && f.info[0].builtIn == "newset0_3", "a copy of a sound inside is one too");
                     // recorded over it is a recording; the state goes to another instance (checked in the next step)
                     fresh.model.stateDir = dir.getChildFile ("state-first");
-                    f.setSlotOn (0, false);
+                    f.setLock (0, true);
                     f.setRecSource (RecSource::Input12);
                     f.setSampling (true);
-                    for (int k = 0; k < 300 && f.recSlot() != 2; ++k) render (1, fresh);
+                    for (int k = 0; k < 300 && f.recBuffer() != 2; ++k) render (1, fresh);
                     check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
                     fresh.getStateInformation (st0);
                     firstBack = std::make_unique<ShellProcessor>();
