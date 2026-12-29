@@ -26,7 +26,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
-  (25 %). Protected (`lock`): a small shield. Selected: the guide's selection frame. While its buffer records: the original's
+  (25 %). Protected (`lock`): a small umbrella. Selected: the guide's selection frame. While its buffer records: the original's
   green frame, and a green line from its slot to the shape for 200 ms when the recording starts. Trigger feedback
   (guide): a ring when its buffer starts a new recording.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the

@@ -423,20 +423,25 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
     if (s.lock)
     {
-        // a small shield: protected from sampling
-        const auto r = Rectangle<float> (9.0f, 11.0f).withPosition (drawn.getRight() - 2.0f, drawn.getY() - 9.0f);
-        const float cx = r.getCentreX(), top = r.getY() + 1.8f, side = r.getY() + r.getHeight() * 0.5f;
-        Path shield;
-        shield.startNewSubPath (cx, r.getY());
-        shield.quadraticTo (cx + 2.0f, top, r.getRight(), top);
-        shield.lineTo (r.getRight(), side);
-        shield.quadraticTo (r.getRight(), r.getBottom() - 2.0f, cx, r.getBottom());
-        shield.quadraticTo (r.getX(), r.getBottom() - 2.0f, r.getX(), side);
-        shield.lineTo (r.getX(), top);
-        shield.quadraticTo (cx - 2.0f, top, cx, r.getY());
-        shield.closeSubPath();
+        // a small umbrella: protected from sampling
+        const auto r = Rectangle<float> (13.0f, 12.0f).withPosition (drawn.getRight() - 3.0f, drawn.getY() - 11.0f);
+        const float cx = r.getCentreX(), rim = r.getY() + 6.5f, w = r.getWidth() / 3.0f;
+        Path dome, stem;
+        dome.startNewSubPath (r.getX(), rim);
+        dome.cubicTo (r.getX(), r.getY() - 1.6f, r.getRight(), r.getY() - 1.6f, r.getRight(), rim);
+        for (int k = 0; k < 3; ++k)   // the scalloped edge, right to left
+        {
+            const float x = r.getRight() - w * (float) k;
+            dome.quadraticTo (x - w * 0.5f, rim - 2.0f, x - w, rim);
+        }
+        dome.closeSubPath();
+        stem.startNewSubPath (cx, rim - 1.5f);
+        stem.lineTo (cx, r.getBottom() - 1.8f);
+        stem.quadraticTo (cx, r.getBottom(), cx + 1.5f, r.getBottom());
+        stem.quadraticTo (cx + 3.0f, r.getBottom(), cx + 3.0f, r.getBottom() - 1.8f);
         g.setColour (ink() == Colours::black ? slate700 : Colour (0xffcbd5e1));
-        g.fillPath (shield);
+        g.fillPath (dome);
+        g.strokePath (stem, PathStrokeType (1.3f));
     }
     if (model.selected.count (i) > 0)
     {
