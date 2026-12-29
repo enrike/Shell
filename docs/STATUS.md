@@ -145,7 +145,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 63278e5 (branch `guide-commons`, 2026-12-29; without row 26, see DECISIONS; `templates/scripts/check-guide.sh`: in line)
+Guide: 63278e5 (branch `guide-commons`, 2026-12-29; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -169,6 +169,13 @@ stays held does nothing more. What "all" copies: DECISIONS (owner's OK).
 Then branch **`guide-commons`** (from `main`, 2026-12-29): `SYNC.md` rows 27 to 37 without 26 (DECISIONS, DESIGN §3), and the
 loops (DECISIONS): a pass was 5 ms shorter than its sound, now it is exact. Tried by the owner on Linux (build 52494229074), all
 OK, and merged (2026-12-29).
+Then branch **`white-slots`** (from `main`, 2026-12-29): the sequence's squares solid white, and Detune and Speed in the SHAPE card (DECISIONS).
+Pushed (ed2e05f), Linux build 52533027159. On top of it, branch **`first-sounds`**: the original's eight sounds the first time
+(row 26; DECISIONS). With it every row of `SYNC.md` is done.
+Detune there is drawn again at every start and every pass (as Lauki and Clinamen).
+Merged into `main` on the owner's word (2026-12-29, Linux build 52550905420), `white-slots` with it.
+Fixed with it: Rotation with several shapes gave the new value only to the first ones (the slider was read again after a refresh).
+Pending from the guide (914ee94, after this): `Limiter.h` sums exactly, and `enableMenu` keeps the shortcuts.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 

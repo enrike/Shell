@@ -212,9 +212,24 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   over a slider changes nothing, Pitch Range moved whole, `R` held counts once, the system's sound card, a recording ends when
   the sample rate changes, the pending plugin state. Row 29's `compare_exchange` is not needed: only the audio thread changes
   the sampler's state. The sampler works 3 ms late with everything, so that the limiter does not shift what is recorded.
-- **Undecided: what SHELL is** (owner, 2026-12-26: to think about): sounds can be imported, but there is no list of them. Only a
-  sampler, or also shapes with sounds of their own as Lauki? Row 26 (a sound inside the app) waits for it.
+- **SHELL is a live sampler** (2026-12-29, owner): no list of imported sounds and no `sound` menu. Its centre is the round of
+  sampling over eight buffers; shapes with sounds of their own is what Lauki does. Import stays as a way to fill a buffer: the
+  next round records over it, and Lock keeps it. What sounds the
+  first time: below.
 - **Loops keep their length** (2026-12-29, owner: "fix the loops"): the 5 ms crossfade took its time from the pass, so a loop of
   whole beats ran ahead of the beat by 5 ms a pass. Now it comes after the loop point. Sessions made before sound a little
   different: their loops no longer drift from each other. What is left: a slot is a whole number of samples, so at a tempo whose
   beat is not one, a pass is up to half a sample off (about 1 ms in 100 passes at most).
+- **The sequence's squares are solid white** (2026-12-29, owner), an off one too: nothing shows through.
+- **Speed of the movements** (2026-12-29, owner: a slider in each object; first 0 to 10, then "0 to 2"): in the SHAPE card, for the
+  field and the vertices together, ×1 in the middle. Copy all copies it (it copies the vertices' movements); Clear movement and
+  Random leave it.
+- **Detune** (2026-12-29, owner): random, per shape, up to ±100 cents, **another at every start and every repetition**, as Lauki
+  and Clinamen. For a while on the branch it was the same in every loop until the slider was moved: the owner thought that Lauki's
+  was like that; seeing that it is not, they want every app the same (guide session, confirmed here the same day). The card shows
+  the range (±). Not the guide's pending "global detune". A detuned loop leaves the beat, as tape style ties pitch and length.
+- **The first time it is opened: the original's eight sounds** (2026-12-29, owner, guide §4, `SYNC.md` row 26): `newset0_0..7`, FLAC in the
+  binary, 1.9 MB (more than the guide's 1 MB: eight buffers). Turned down 6 dB, as they peak at 0 dBFS: the first Play peaks at about
+  -7 to -10 dBFS with the limiter off. Sessions and the plugin state name them (`builtin:newset0_3`), without writing WAV files. A state
+  that exists wins, so they never appear for somebody who already used Shell, and cleared ones stay cleared. The owner confirmed
+  that they may be distributed (2026-12-29).

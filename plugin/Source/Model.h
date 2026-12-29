@@ -70,6 +70,8 @@ struct Shape
     int effect = 0;                     // EffectMode: what the quad's eight values drive
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
     float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: the effect's speed (drawn rotated)
+    float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
+    float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
     std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
     bool mute = false, reverse = false, lock = false;
     float regionStart = 0.0f, regionEnd = 1.0f;
@@ -85,6 +87,7 @@ struct BufferInfo
 {
     juce::String name;                  // file name, "recorded", "copy of 3"...
     juce::File file;                    // a file with this content (imported, loaded or written), if `bufferId` / `version` still match
+    juce::String builtIn;               // or a sound inside the app ("newset0_3"), under the same condition
     uint64_t bufferId = 0;              // BufferData::id (0 = none)
     uint32_t version = 0;
     int peaksKey = 0;
@@ -187,6 +190,8 @@ public:
     void setEffect (int i, int mode);                  // EffectMode
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION
+    void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
+    void setMoveSpeed (int i, float speed);            // clamped to 0..MAX_MOVE_SPEED
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
     /** The targets of an edit in the SHAPE card or the wheel over shape i: every selected shape when i is one of them. */
     std::set<int> targetsFor (int i) const { return selected.count (i) > 0 ? selected : std::set<int> { i }; }
@@ -268,6 +273,7 @@ public:
         whole selection but the source; another shape = it alone; empty space or the source = nobody. */
     std::set<int> soundTargets (int from, int over) const;
     void clearAllBuffers();
+    bool bufferIsBuiltIn (int i) const;            // its sound is one of those inside the app, not recorded over
     bool isLoading() const { return loadingJobs > 0; }
 
     // ---- sessions (ixi::SessionStore) and plugin state ----
@@ -310,7 +316,10 @@ private:
     void pushSequence();
     void ensureCapacities();
     void resetShapes (bool randomPlaces);
-    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file);
+    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file, const juce::String& builtIn = {});
+    std::unique_ptr<BufferData> readAudio (juce::AudioFormatReader& reader, const juce::String& name, juce::String& error) const;
+    std::unique_ptr<BufferData> readBuiltIn (const juce::String& name, juce::String& error) const;   // nullptr: no such sound
+    void loadBuiltInSounds();                      // the first time: the eight of the original
     bool bufferHasFile (int i) const;
     std::unique_ptr<BufferData> readFile (const juce::File& f, juce::String& error) const;
     /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */

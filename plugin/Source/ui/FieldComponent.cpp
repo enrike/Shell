@@ -371,6 +371,8 @@ void FieldComponent::paintBar (Graphics& g)
         g.setFont (mono (10.0f));
         g.drawText (String (beats), Rectangle<float> (r.getX() - 6.0f * u, (NUMBER_Y - 8.0f) * u, r.getWidth() + 12.0f * u, 16.0f * u),
                     Justification::centred, false);
+        g.setColour (Colours::white);   // solid (owner): the guides, the background and the shapes do not show through
+        g.fillRect (r);
         if (sampling && k == last && rec != k) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
         g.setColour (rec == k ? Colour (0xffff0000) : Colour (0xff808080).withAlpha (a));
         g.drawRect (r, rec == k ? 2.0f : 1.0f);
@@ -957,15 +959,16 @@ String FieldComponent::getTooltip()
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", locked" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
-      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
       << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase())
       << stereoText (s.fill) << "\n"
-      << "rotation: " << String (s.rotation, 0) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
+      << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
       << ", Ctrl / Cmd + wheel)\n"
+      << (s.moving() || s.vertexMoving() ? "movement: x" + String (s.moveSpeed, 2) + "\n" : String())
       << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])
       << "  2V " << roundToInt (v[3]) << "  3H " << roundToInt (v[4]) << "  3V " << roundToInt (v[5]) << "  4H " << roundToInt (v[6]) << "  4V " << roundToInt (v[7]);
     return t;

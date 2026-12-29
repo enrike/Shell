@@ -31,7 +31,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (guide): a ring when its buffer starts a new recording.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
   left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
-  original); then the eight slots: 13-unit grey squares, each dragged vertically inside a band of 105 units
+  original); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
   (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
   original's drag), the number of beats above it; right-click = slot off (30 %) / on; the slot that has just
   recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; the whole
@@ -43,6 +43,11 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   widest of 12, 6, 3, 1, 0.5 or 0.1 st that leaves three inside the field 16 px from its edges
   (`pitchLabelStepCents` in `dsp/PitchGrid.h`): ±12 = -6 0 +6, a 1-semitone range = every 10 cents ("+4.5");
   in Off / Cents on a full line, in Scale / Harmonic on a short tick at the left.
+- **Detune** (owner, 2026-12-29, as Lauki and Clinamen): each shape's `detune`, 0…1 st, drawn at random at every start and every
+  pass of its loop (`ShellEngine::drawDetune`), after the grid. The new pitch comes in at the loop point: the end of the last pass
+  fades out at its own. Pitch off: none. A pass then lasts a little more or less than its beats; with Detune at 0, exactly them.
+- **Speed** (owner, 2026-12-29): each shape's `moveSpeed`, 0 (still) to 2, 1 as recorded, multiplies the time of its paths, on
+  the field and of its vertices, not of its sound. The slider has ×1 in the middle. Absent in a session: 1.
 - **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
@@ -153,7 +158,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
      menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`)
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
-     Mute / Reverse / Lock / Reset / Random; Volume and **Rotation** sliders (double-click: default / 0); the
+     Mute / Reverse / Lock / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name next to `Import sound…`.
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, Start at, badge READY / WAITING / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
@@ -204,8 +209,10 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 ## 7. Sessions and state
 
 - Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
-  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, mute,
+  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, `detune`, `moveSpeed`, mute,
   reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
+- **The sounds inside** (guide §4): a buffer whose content is one of the app's is written as `{ path: "builtin:<name>", name }`
+  (`Model::bufferIsBuiltIn`, `readBuiltIn`); an unknown name is told as missing. `Model::loadBuiltInSounds` in the constructor.
 - **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
   next to the session as `<session>-buffer<n>.wav` (32-bit float stereo); imported files are referenced by their
   path. Loading reads them back (missing ones reported in a toast).

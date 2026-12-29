@@ -36,7 +36,7 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
-    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2, rateProc;
+    std::unique_ptr<ShellProcessor> proc, proc2, monoProc, presetProc, imgProc, imgProc2, rateProc, firstBack, firstOdd;
     File imgPng, imgBig, imgDark, imgBad;
     int imgRowsH = 0;
     Colour imgBgWas;
@@ -589,7 +589,7 @@ struct Runner : private Timer
                         walk.t = { 0.0f, 1.0f }; walk.x = { 0.7f, 0.8f }; walk.y = { 0.2f, 0.2f }; walk.duration = 2.0;
                         bend.t = { 0.0f, 1.0f }; bend.x = { 10.0f, 60.0f }; bend.y = { 10.0f, 60.0f }; bend.duration = 2.0;
                         const Shape was3 = m.shapes[3];
-                        m.setVolume (3, 0.41f); m.setEffect (3, 2); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setReverse (3, true);
+                        m.setVolume (3, 0.41f); m.setEffect (3, 2); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setMoveSpeed (3, 1.7f); m.setDetune (3, 0.6f); m.setReverse (3, true);
                         m.setQuad (3, { 0, 0, 150, 20, 200, 200, 0, 200 });
                         m.setVertexPath (3, 0, bend);
                         m.setMovePath (3, walk);
@@ -608,7 +608,7 @@ struct Runner : private Timer
                         const auto& z = m.shapes[7];
                         check (l1 == "copy sound" && l2 == "copy all" && toasts.last.startsWith ("Shape 4") && toasts.last.contains ("copied to"),
                                "right-drag: the label follows Shift (" + l1 + ", " + l2 + "; " + toasts.last + ")");
-                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && z.reverse
+                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && z.reverse
                                    && z.quad == a.quad && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
                                "copy all: sound, volume, effect, fill, rotation, vertices and their movements");
                         check (! z.moving() && m.positionOf (7).getDistanceFrom (place7) < 1e-4f && z.mute && z.lock && m.selected == std::set<int> { 5 },
@@ -617,7 +617,7 @@ struct Runner : private Timer
                         {
                             const int k = w->index;
                             m.stopMovement (k); m.stopVertexPaths (k);
-                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation);
+                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune);
                             m.setQuad (k, w->quad); m.setMute (k, w->mute); m.setLock (k, w->lock);
                         }
                     }
@@ -773,6 +773,8 @@ struct Runner : private Timer
                 m.setEffect (4, 1);
                 m.setFill (4, Colour (0x80ffeedd));
                 m.setRotation (4, -45.5f);
+                m.setMoveSpeed (4, 1.5f);
+                m.setDetune (4, 0.35f);
                 m.sequenceVisible = false;
                 m.copySound (3, 5);
                 m.setRecGainDb (RecSource::Output, 7.5f);
@@ -818,7 +820,7 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
-                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f
+                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f
                            && proc2->engine.shapes.effect[4].load() == 1 && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
                        "state: effect, fill, rotation (and pushed to the engine)");
                 check (! m2.sequenceVisible, "state: the sequence bar hidden");
@@ -873,7 +875,7 @@ struct Runner : private Timer
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
                 check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
-                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && ! m.sequenceVisible,
+                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
                        "session: effect, fill, rotation, the sequence bar hidden");
                 m.sequenceVisible = true;
                 m.notifySettings();
@@ -956,6 +958,34 @@ struct Runner : private Timer
                     c.resized();
                     const double vol = c.volSlider.getValue();
                     const float lo = m.param ("pitchMin"), hi = m.param ("pitchMax");
+                    {
+                        const auto selWas = m.selected;
+                        // several shapes, the one shown not the first: every one gets the slider's value
+                        m.setSelection ({ 5 });
+                        m.setSelection ({ 3, 5 });
+                        const float rotWas3 = m.rotationOf (3), rotWas5 = m.rotationOf (5);
+                        c.rotSlider.setValue (77.0, sendNotificationSync);
+                        check (m.shown == 5 && std::abs (m.rotationOf (3) - 77.0f) < 1e-3f && std::abs (m.rotationOf (5) - 77.0f) < 1e-3f, "Rotation: all of the selected shapes");
+                        m.setRotation (3, rotWas3);
+                        m.setRotation (5, rotWas5);
+                        m.setSelection ({ 1, 2 });
+                        c.speedSlider.setValue (1.6, sendNotificationSync);
+                        c.detuneSlider.setValue (40.0, sendNotificationSync);
+                        check (std::abs (m.shapes[1].detune - 0.4f) < 1e-4f && std::abs (m.shapes[2].detune - 0.4f) < 1e-4f && m.shapes[0].detune <= 0.0f, "Detune: the selected shapes, in cents");
+                        snapshot ("detune_speed@2x.png", 2.0f);
+                        check (c.detuneText() == String::fromUTF8 ("\xc2\xb1") + "40 ct" && std::abs (proc->engine.shapes.detune[1].load() - 0.4f) < 1e-5f,
+                               "Detune: its range in the card, whole cents (" + c.detuneText() + ")");
+                        m.setDetune (1, 0); m.setDetune (2, 0);
+                        const bool two = std::abs (m.shapes[1].moveSpeed - 1.6f) < 1e-4f && std::abs (m.shapes[2].moveSpeed - 1.6f) < 1e-4f && std::abs (m.shapes[0].moveSpeed - 1.0f) < 1e-4f;
+                        m.setSelection ({});
+                        c.speedSlider.setValue (0.0, sendNotificationSync);
+                        bool all = true;
+                        for (auto& s : m.shapes) all = all && s.moveSpeed <= 0.0f;
+                        check (two && all && std::abs (c.speedSlider.getDoubleClickReturnValue() - 1.0) < 1e-9 && std::abs (c.speedSlider.valueToProportionOfLength (1.0) - 0.5) < 1e-6 && std::abs (c.speedSlider.getMaximum() - 2.0) < 1e-9,
+                               "Speed: the selected shapes, or all with none; x1 in the middle");
+                        for (int k = 0; k < NUM_SHAPES; ++k) m.setMoveSpeed (k, 1.0f);
+                        m.setSelection (selWas);
+                    }
                     wheel (c.volSlider);
                     wheel (c.getPitchRange());
                     check (std::abs (c.volSlider.getValue() - vol) < 1e-9 && std::abs (m.param ("pitchMin") - lo) + std::abs (m.param ("pitchMax") - hi) < 1e-6f,
@@ -1206,6 +1236,22 @@ struct Runner : private Timer
                 m.notifySettings();
                 snapshot ("editor_dark.png");
                 {
+                    auto& f = editor->getField();
+                    const bool samplingWas = m.isSampling(), slotWas = m.slotOn[3];
+                    m.setSampling (false);
+                    m.setSlotOn (3, false);
+                    const auto img = f.createComponentSnapshot (f.getLocalBounds());
+                    bool white = true;
+                    for (int k = 0; k < NUM_SHAPES; ++k)
+                    {
+                        const auto c = f.slotArea (k).getCentre().roundToInt();
+                        white = white && (m.recSlot() == k || img.getPixelAt (c.x, c.y) == Colours::white);
+                    }
+                    check (white, "the sequence's squares are solid white on a dark background, an off one too");
+                    m.setSlotOn (3, slotWas);
+                    if (samplingWas) m.setSampling (true);
+                }
+                {
                     // a 1-semitone pitch range: the numbered references go down to 10 cents (guide §3)
                     const float pMin = m.param ("pitchMin"), pMax = m.param ("pitchMax"), pGrid = m.param ("pitchGrid"), pOn = m.param ("pitchOn");
                     const bool guidesWere = m.guidesVisible;
@@ -1348,6 +1394,69 @@ struct Runner : private Timer
             case 14:
             {
                 // ---- the four presets (guide §5 "Presets")
+                {
+                    // ---- the first time it is opened (guide §4): the original's eight sounds, stopped, and Play sounds
+                    const double t0 = Time::getMillisecondCounterHiRes();
+                    ShellProcessor fresh;
+                    const double ms = Time::getMillisecondCounterHiRes() - t0;
+                    auto& f = fresh.model;
+                    fresh.prepareToPlay (48000, 512);
+                    bool all = true;
+                    for (int i = 0; i < NUM_SHAPES; ++i) all = all && f.bufferIsBuiltIn (i) && f.info[(size_t) i].name == "newset0_" + String (i) && f.bufferSeconds (i) > 2.4;
+                    const float quiet = render (10, fresh, 0.0f);
+                    f.setPlaying (true);
+                    const float rms = render (100, fresh, 0.0f);
+                    check (all && ! (quiet > 0) && rms > 0.005f, "first time: the eight sounds are in, stopped, and Play sounds (rms " + String (rms, 4) + ", " + String (ms, 0) + " ms to open)");
+                    // in the state and in a session by name, no WAV written
+                    MemoryBlock st0;
+                    fresh.getStateInformation (st0);
+                    const var js = f.toSessionJson (dir.getChildFile ("first"), "x-", false);
+                    check (js["shapes"][3]["buffer"]["path"].toString() == "builtin:newset0_3" && ! dir.getChildFile ("first").exists(), "first time: sessions keep the sounds inside by name, without WAV files");
+                    f.copySound (3, { 0 });
+                    check (f.bufferIsBuiltIn (0) && f.info[0].builtIn == "newset0_3", "a copy of a sound inside is one too");
+                    // recorded over it is a recording; the state goes to another instance (checked in the next step)
+                    fresh.model.stateDir = dir.getChildFile ("state-first");
+                    f.setSlotOn (0, false);
+                    f.setRecSource (RecSource::Input12);
+                    f.setSampling (true);
+                    for (int k = 0; k < 300 && f.recSlot() != 2; ++k) render (1, fresh);
+                    check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
+                    fresh.getStateInformation (st0);
+                    firstBack = std::make_unique<ShellProcessor>();
+                    firstBack->prepareToPlay (48000, 512);
+                    firstBack->setStateInformation (st0.getData(), (int) st0.getSize());
+                    // cleared, they do not come back; a sound that this version does not have is told, and is an empty buffer
+                    ShellProcessor cleared, again;
+                    cleared.model.clearAllBuffers();
+                    cleared.getStateInformation (st0);
+                    again.setStateInformation (st0.getData(), (int) st0.getSize());
+                    bool none = true;
+                    for (int i = 0; i < NUM_SHAPES; ++i) none = none && again.model.bufferSeconds (i) <= 0;
+                    check (none && ! again.model.isLoading(), "first time: cleared, the sounds inside do not come back with the state");
+                    var odd = JSON::parse (JSON::toString (js));
+                    odd["shapes"][2]["buffer"].getDynamicObject()->setProperty ("path", "builtin:nothing");
+                    firstOdd = std::make_unique<ShellProcessor>();
+                    firstOdd->model.applySessionJson (odd, {});
+                    check (firstOdd->model.lastSessionNote.contains ("missing: nothing") && firstOdd->model.bufferSeconds (2) <= 0, "a sound inside that is not there is told (" + firstOdd->model.lastSessionNote + ")");
+                }
+                {
+                    // the peak of the first Play, limiter off, over many random places
+                    float worst = 0;
+                    StringArray peaks;
+                    const int tries = SystemStats::getEnvironmentVariable ("SHELL_LEVELS", "4").getIntValue();
+                    for (int t = 0; t < tries; ++t)
+                    {
+                        ShellProcessor q;
+                        q.prepareToPlay (48000, 512);
+                        q.model.setParam ("limiter", 0.0f);
+                        q.model.setPlaying (true);
+                        float peak = 0;
+                        for (int b = 0; b < 48000 * 8 / 512; ++b) { render (1, q, 0.0f); peak = std::max (peak, buf.getMagnitude (0, 512)); }
+                        peaks.add (String (Decibels::gainToDecibels (peak), 1));
+                        worst = std::max (worst, peak);
+                    }
+                    check (worst < 1.0f, "first time: Play stays under 0 dBFS, limiter off (" + peaks.joinIntoString (" ") + ")");
+                }
                 presetProc = std::make_unique<ShellProcessor>();
                 presetProc->prepareToPlay (48000, 512);
                 auto& pm = presetProc->model;
@@ -1359,6 +1468,7 @@ struct Runner : private Timer
                 bool allThere = true;
                 for (auto& n : names) allThere = allThere && pm.store.displayNames().contains (n);
                 check (allThere && pm.store.selectedIndex() < 0, "presets: the four in the Session menu from the first start, none picked");
+                pm.clearAllBuffers();
                 const String first = pm.selectSession (pm.store.displayNames().indexOf ("1 Calm"));
                 check (first == "Preset \"1 Calm\" loaded. Load a sample to hear it.", "presets: with nothing loaded the toast says so (" + first + ")");
                 bool clean = true, sameBack = true;
@@ -1442,6 +1552,16 @@ struct Runner : private Timer
             }
             case 15:
             {
+                if (firstBack != nullptr)
+                {
+                    if (! waitFor (! firstBack->model.isLoading() && ! firstOdd->model.isLoading(), "the sounds inside come back")) return;
+                    auto& b = firstBack->model;
+                    check (b.bufferIsBuiltIn (0) && b.info[0].name == "newset0_3" && b.bufferIsBuiltIn (5) && b.bufferSeconds (5) > 3.4 && ! b.bufferIsBuiltIn (1) && b.bufferSeconds (1) > 0.4
+                               && firstOdd->model.bufferIsBuiltIn (3),
+                           "first time: the state brings back the sounds inside by name, and what was recorded over them");
+                    firstBack.reset();
+                    firstOdd.reset();
+                }
                 auto& pm = presetProc->model;
                 if (! waitFor (! pm.isLoading() && pm.bufferSeconds (7) > 0 && ! pm.isLoadingImage(), "preset sounds and image load")) return;
                 // the user's background image stays too (loaded in the step before)
@@ -1492,10 +1612,13 @@ struct Runner : private Timer
                 {
                     const var saved = pm.toSessionJson();
                     auto* o = saved.getDynamicObject();
+                    (*saved["shapes"].getArray())[0].getDynamicObject()->removeProperty ("moveSpeed");
+                    pm.setMoveSpeed (0, 1.8f);
                     check (! (bool) o->getProperty ("settings")["limiter"], "session: the limiter's switch is saved");
                     o->getProperty ("settings").getDynamicObject()->removeProperty ("limiter");
                     pm.applySessionJson (saved, File());
                     check (pm.flag ("limiter"), "session: an older one, without the limiter, opens with it on");
+                    check (std::abs (pm.shapes[0].moveSpeed - 1.0f) < 1e-6f, "session: an older one, without Speed, moves as recorded");
                     pm.selectSession (pm.store.displayNames().indexOf ("4 Extreme"));
                 }
                 bool allMove = true;   // 4 Extreme is the one still loaded

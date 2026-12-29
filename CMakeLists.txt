@@ -68,7 +68,20 @@ target_sources(Shell PRIVATE ${SHELL_SOURCES} plugin/Source/StandaloneApp.cpp)
 target_include_directories(Shell PRIVATE plugin/Source)
 
 juce_add_binary_data(ShellAssets SOURCES plugin/Resources/ixi_logo.png
+    # the original's eight sounds, for the first time it is opened (guide section 4)
+    plugin/Resources/sounds/newset0_0.flac plugin/Resources/sounds/newset0_1.flac
+    plugin/Resources/sounds/newset0_2.flac plugin/Resources/sounds/newset0_3.flac
+    plugin/Resources/sounds/newset0_4.flac plugin/Resources/sounds/newset0_5.flac
+    plugin/Resources/sounds/newset0_6.flac plugin/Resources/sounds/newset0_7.flac
     "presets/1 Calm.json" "presets/2 Rhythm.json" "presets/3 Melody.json" "presets/4 Extreme.json")
+
+# scripts/asan-build.sh: JUCE's FLAC decoder shifts negative values left (harmless), and the sounds inside are FLAC:
+# only that file goes without UBSan's shift check (guide, asan-build.sh)
+if(CMAKE_CXX_FLAGS MATCHES "-fsanitize=[^ ]*undefined")
+    get_target_property(SHELL_JUCE_FORMATS juce::juce_audio_formats INTERFACE_SOURCES)
+    list(FILTER SHELL_JUCE_FORMATS INCLUDE REGEX "juce_audio_formats\\.cpp$")
+    set_source_files_properties(${SHELL_JUCE_FORMATS} PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift)
+endif()
 
 set(SHELL_DEFINITIONS
     JUCE_WEB_BROWSER=0
