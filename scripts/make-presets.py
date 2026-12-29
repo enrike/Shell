@@ -35,7 +35,7 @@ def path (points, duration):
 def shape (x, y, q=None, volume=0.8, effect="flanger", fill="#00000000", rotation=0.0, mute=False, reverse=False,
            region=(0.0, 1.0), move=None, vertex=None):
     return {"x": r4 (x), "y": r4 (y), "quad": q or quad(), "volume": r4 (volume), "effect": effect, "fill": fill,
-            "rotation": round (float (rotation), 1), "detune": 0.0, "moveSpeed": 1.0, "mute": mute, "reverse": reverse, "lock": False,
+            "rotation": round (float (rotation), 1), "detune": 0.0, "detuneDraw": 0.0, "moveSpeed": 1.0, "mute": mute, "reverse": reverse, "lock": False,
             "regionStart": r4 (region[0]), "regionEnd": r4 (region[1]),
             "path": move, "vertexPaths": vertex or [None, None, None, None]}
 

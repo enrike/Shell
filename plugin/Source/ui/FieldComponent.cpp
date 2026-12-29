@@ -959,14 +959,14 @@ String FieldComponent::getTooltip()
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", locked" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
-      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune " + String (roundToInt (s.detuneSt() * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
       << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase())
       << stereoText (s.fill) << "\n"
-      << "rotation: " << String (s.rotation, 0) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
+      << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
       << ", Ctrl / Cmd + wheel)\n"
       << (s.moving() || s.vertexMoving() ? "movement: x" + String (s.moveSpeed, 2) + "\n" : String())
       << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])

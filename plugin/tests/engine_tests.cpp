@@ -420,7 +420,7 @@ struct SamplerRig : Rig
 
 void testDetune()
 {
-    // a ramp per pass: its slope is that pass's rate. Another one at every pass, constant within it, inside +/- the detune
+    // a ramp per pass: its slope is that pass's rate
     const int len = (int) (SR * 0.1);
     auto rates = [len] (float detune, bool pitchOn, bool reverse)
     {
@@ -453,14 +453,13 @@ void testDetune()
         return cents;
     };
     for (bool reverse : { false, true })
-    {
-        const auto c = rates (0.5f, true, reverse);
-        const auto lo = std::min_element (c.begin(), c.end()), hi = std::max_element (c.begin(), c.end());
-        int same = 0;
-        for (size_t i = 1; i < c.size(); ++i) if (std::abs (c[i] - c[i - 1]) < 0.01) ++same;
-        check (c.size() > 60 && *lo >= -51 && *hi <= 51 && *lo < -30 && *hi > 30 && same < 3,
-               std::string ("detune +/-50 ct") + (reverse ? ", reversed: " : ": ") + std::to_string (c.size()) + " passes, " + (c.empty() ? "" : std::to_string (*lo) + " to " + std::to_string (*hi)) + " ct, a new one each");
-    }
+        for (float detune : { 0.5f, -0.3f })
+        {
+            const auto c = rates (detune, true, reverse);
+            bool same = c.size() > 60;
+            for (double x : c) same = same && std::abs (x - 100.0 * detune) < 0.5;
+            check (same, "detune " + std::to_string (100.0f * detune) + " ct" + (reverse ? ", reversed" : "") + ": the same in every pass (" + std::to_string (c.empty() ? 0.0 : c.back()) + ")");
+        }
     for (double x : rates (0.0f, true, false)) if (std::abs (x) > 0.5) { check (false, "detune off: the pitch as it is"); break; }
     const auto off = rates (1.0f, false, false);
     bool flat = ! off.empty();
@@ -490,7 +489,7 @@ void testLoopClick()
         r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
         r.e->shapes.regionStart[0] = c.from;
         r.e->shapes.regionEnd[0] = c.to;
-        if (c.from > 0) r.e->shapes.detune[0] = 1.0f;   // and with another pitch at each pass
+        if (c.from > 0) r.e->shapes.detune[0] = 1.0f;   // and detuned
         r.run (r.frames (1.0));
         const float step = maxStep (r, 0.05);
         check (step < 0.9 / (LOOP_XFADE_S * SR) * 1.5, std::string ("no click at the loop point, ") + c.name + " (" + std::to_string (step) + ")");
@@ -1057,7 +1056,7 @@ void testPaths()
     r.run (r.frames (0.5));
     check (near (r.e->status.quad[0][0].load(), 50, 1.0), "vertex path replayed");
 
-    // Speed: the paths of the field and of the vertices, 0 (still) to 10
+    // Speed: the paths of the field and of the vertices, 0 (still) to 2
     auto speedRig = [] (float speed, double seconds)
     {
         auto s = std::make_unique<Rig>();
@@ -1076,7 +1075,7 @@ void testPaths()
         return s;
     };
     struct Case { float speed; double seconds, at; };
-    for (const Case c : { Case { 1, 2, 0.5 }, Case { 0.25f, 2, 0.125 }, Case { 10, 0.2, 0.5 }, Case { 10, 0.7, 0.5 }, Case { 0, 1, 0 }, Case { 50, 0.2, 0.5 } })
+    for (const Case c : { Case { 1, 2, 0.5 }, Case { 0.25f, 2, 0.125 }, Case { 2, 1, 0.5 }, Case { 2, 3.5, 0.5 }, Case { 0, 1, 0 }, Case { 50, 1, 0.5 } })
     {
         const auto s = speedRig (c.speed, c.seconds);
         check (near (s->e->status.x[0].load(), c.at, 0.01) && near (s->e->status.quad[0][0].load(), 100 * c.at, 1.0),

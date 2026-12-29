@@ -48,6 +48,7 @@ struct Runner : private Timer
     int step = 0, waited = 0;
     MemoryBlock state;
     double locked2 = 0;
+    float detuned = 0;
     double phase = 0;
     std::array<int, NUM_SHAPES> lens {};
     std::function<void()> onDone;
@@ -589,7 +590,7 @@ struct Runner : private Timer
                         walk.t = { 0.0f, 1.0f }; walk.x = { 0.7f, 0.8f }; walk.y = { 0.2f, 0.2f }; walk.duration = 2.0;
                         bend.t = { 0.0f, 1.0f }; bend.x = { 10.0f, 60.0f }; bend.y = { 10.0f, 60.0f }; bend.duration = 2.0;
                         const Shape was3 = m.shapes[3];
-                        m.setVolume (3, 0.41f); m.setEffect (3, 2); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setMoveSpeed (3, 4.0f); m.setDetune (3, 0.6f); m.setReverse (3, true);
+                        m.setVolume (3, 0.41f); m.setEffect (3, 2); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setMoveSpeed (3, 1.7f); m.setDetune (3, 0.6f); m.setReverse (3, true);
                         m.setQuad (3, { 0, 0, 150, 20, 200, 200, 0, 200 });
                         m.setVertexPath (3, 0, bend);
                         m.setMovePath (3, walk);
@@ -608,7 +609,7 @@ struct Runner : private Timer
                         const auto& z = m.shapes[7];
                         check (l1 == "copy sound" && l2 == "copy all" && toasts.last.startsWith ("Shape 4") && toasts.last.contains ("copied to"),
                                "right-drag: the label follows Shift (" + l1 + ", " + l2 + "; " + toasts.last + ")");
-                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 4.0f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && z.reverse
+                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && std::abs (z.detuneSt() - a.detuneSt()) < 1e-6f && z.reverse
                                    && z.quad == a.quad && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
                                "copy all: sound, volume, effect, fill, rotation, vertices and their movements");
                         check (! z.moving() && m.positionOf (7).getDistanceFrom (place7) < 1e-4f && z.mute && z.lock && m.selected == std::set<int> { 5 },
@@ -617,7 +618,7 @@ struct Runner : private Timer
                         {
                             const int k = w->index;
                             m.stopMovement (k); m.stopVertexPaths (k);
-                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune);
+                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune, false);
                             m.setQuad (k, w->quad); m.setMute (k, w->mute); m.setLock (k, w->lock);
                         }
                     }
@@ -773,8 +774,9 @@ struct Runner : private Timer
                 m.setEffect (4, 1);
                 m.setFill (4, Colour (0x80ffeedd));
                 m.setRotation (4, -45.5f);
-                m.setMoveSpeed (4, 2.5f);
+                m.setMoveSpeed (4, 1.5f);
                 m.setDetune (4, 0.35f);
+                detuned = m.shapes[4].detuneSt();
                 m.sequenceVisible = false;
                 m.copySound (3, 5);
                 m.setRecGainDb (RecSource::Output, 7.5f);
@@ -820,7 +822,7 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
-                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 2.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f
+                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f && std::abs (m2.shapes[4].detuneSt() - detuned) < 1e-3f
                            && proc2->engine.shapes.effect[4].load() == 1 && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
                        "state: effect, fill, rotation (and pushed to the engine)");
                 check (! m2.sequenceVisible, "state: the sequence bar hidden");
@@ -875,7 +877,7 @@ struct Runner : private Timer
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
                 check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
-                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 2.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
+                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && std::abs (m.shapes[4].detuneSt() - detuned) < 1e-3f && ! m.sequenceVisible,
                        "session: effect, fill, rotation, the sequence bar hidden");
                 m.sequenceVisible = true;
                 m.notifySettings();
@@ -969,17 +971,38 @@ struct Runner : private Timer
                         m.setRotation (3, rotWas3);
                         m.setRotation (5, rotWas5);
                         m.setSelection ({ 1, 2 });
-                        c.speedSlider.setValue (3.0, sendNotificationSync);
+                        c.speedSlider.setValue (1.6, sendNotificationSync);
                         c.detuneSlider.setValue (40.0, sendNotificationSync);
                         check (std::abs (m.shapes[1].detune - 0.4f) < 1e-4f && std::abs (m.shapes[2].detune - 0.4f) < 1e-4f && m.shapes[0].detune <= 0.0f, "Detune: the selected shapes, in cents");
                         snapshot ("detune_speed@2x.png", 2.0f);
+                        {
+                            const int ct = roundToInt (m.shapes[(size_t) m.shown].detuneSt() * 100.0f);
+                            check (c.detuneText() == (m.shapes[(size_t) m.shown].detuneSt() > 0 ? "+" : "") + String (ct) + " ct", "Detune: whole cents in the card (" + c.detuneText() + ")");
+                        }
+                        {
+                            // one draw for each drag; it stays while the shape loops, over Stop and Play and other changes
+                            const float d1 = m.shapes[1].detuneDraw, d2 = m.shapes[2].detuneDraw;
+                            c.detuneSlider.onDragStart();
+                            c.detuneSlider.setValue (50.0, sendNotificationSync);
+                            const float n1 = m.shapes[1].detuneDraw, n2 = m.shapes[2].detuneDraw;
+                            c.detuneSlider.setValue (80.0, sendNotificationSync);
+                            c.detuneSlider.onDragEnd();
+                            const bool scaled = std::abs (m.shapes[1].detuneSt() - 0.8f * n1) < 1e-5f;
+                            const bool playWas = m.isPlaying();
+                            for (bool on : { false, true, playWas }) { m.setPlaying (on); render (60, *proc); }
+                            m.setVolume (1, m.volumeOf (1));
+                            check (std::abs (n1 - d1) > 0 && std::abs (n2 - d2) > 0 && std::abs (n1 - n2) > 0 && scaled
+                                       && std::abs (m.shapes[1].detuneDraw - n1) <= 0 && std::abs (m.shapes[2].detuneDraw - n2) <= 0
+                                       && std::abs (proc->engine.shapes.detune[1].load() - 0.8f * n1) < 1e-5f,
+                                   "Detune: each shape its own, a new one with each drag, the same until then");
+                        }
                         m.setDetune (1, 0); m.setDetune (2, 0);
-                        const bool two = std::abs (m.shapes[1].moveSpeed - 3.0f) < 1e-4f && std::abs (m.shapes[2].moveSpeed - 3.0f) < 1e-4f && std::abs (m.shapes[0].moveSpeed - 1.0f) < 1e-4f;
+                        const bool two = std::abs (m.shapes[1].moveSpeed - 1.6f) < 1e-4f && std::abs (m.shapes[2].moveSpeed - 1.6f) < 1e-4f && std::abs (m.shapes[0].moveSpeed - 1.0f) < 1e-4f;
                         m.setSelection ({});
                         c.speedSlider.setValue (0.0, sendNotificationSync);
                         bool all = true;
                         for (auto& s : m.shapes) all = all && s.moveSpeed <= 0.0f;
-                        check (two && all && std::abs (c.speedSlider.getDoubleClickReturnValue() - 1.0) < 1e-9 && std::abs (c.speedSlider.valueToProportionOfLength (1.0) - 0.5) < 1e-6,
+                        check (two && all && std::abs (c.speedSlider.getDoubleClickReturnValue() - 1.0) < 1e-9 && std::abs (c.speedSlider.valueToProportionOfLength (1.0) - 0.5) < 1e-6 && std::abs (c.speedSlider.getMaximum() - 2.0) < 1e-9,
                                "Speed: the selected shapes, or all with none; x1 in the middle");
                         for (int k = 0; k < NUM_SHAPES; ++k) m.setMoveSpeed (k, 1.0f);
                         m.setSelection (selWas);
@@ -1537,7 +1560,7 @@ struct Runner : private Timer
                     const var saved = pm.toSessionJson();
                     auto* o = saved.getDynamicObject();
                     (*saved["shapes"].getArray())[0].getDynamicObject()->removeProperty ("moveSpeed");
-                    pm.setMoveSpeed (0, 5.0f);
+                    pm.setMoveSpeed (0, 1.8f);
                     check (! (bool) o->getProperty ("settings")["limiter"], "session: the limiter's switch is saved");
                     o->getProperty ("settings").getDynamicObject()->removeProperty ("limiter");
                     pm.applySessionJson (saved, File());

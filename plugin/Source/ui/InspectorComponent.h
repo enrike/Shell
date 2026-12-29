@@ -120,6 +120,7 @@ public:
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
+    bool detuneDragging = false, detuneNew = false;   // one draw for each drag, at its first change
     juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
@@ -136,6 +137,7 @@ public:
     ixi::ui::SegmentedToggle imgFit { "Stretch", "Crop", juce::Colour (0xff2563eb) };
     void openFillPicker();
     void updateLimiterBadge (float db, double now);
+    const juce::String& detuneText() const { return detuneVal.getText(); }
     const ixi::ui::Badge& getLimiterBadge() const { return limiterBadge; }   // for the tests
     ixi::ui::RangeSlider& getPitchRange() { return pitchRange; }
 

@@ -38,9 +38,11 @@ inside a DAW, on Windows, macOS and Linux.
   effect's movement (red: both sides together, cyan: opposite, so the tremolo pans and the flanger turns round you;
   in Granular it spreads the grains). Turning a shape
   (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
-- **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, another one at every repetition of its loop.
+- **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
+  round of sampling records over it; **Lock** keeps it.
+- **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, the same in every repetition until the slider is moved.
 - **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
-  loop, also with the window closed; **Speed** in the card replays it slower or faster, from ×0 (still) to ×10. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
+  loop, also with the window closed; **Speed** in the card replays it slower or faster, from ×0 (still) to ×2. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
   when none is selected. Esc never stops the sound or a movement: it cancels a drag, closes the help, leaves full
   screen or clears the selection, one thing per press.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
