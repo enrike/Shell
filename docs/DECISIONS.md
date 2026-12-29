@@ -240,4 +240,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   active objects"): as in the original, one round over the slots that are on and another over the shapes that are not locked. The
   port had tied slot n to buffer n, taking the original's drift for a bug, so a locked shape also took its slot away. What was a
   bug there, a buffer with the length of another slot, stays fixed: the slot that records gives the length. A slot that has just
-  recorded is green for 0.4 s, not until the next one finishes.
+  recorded is green for 0.4 s, not until the next one finishes. Always **one slot on and one shape unprotected** at least (owner):
+  the last one cannot be changed, and a toast says so. The recording goes straight into the shape, as before (the owner: into memory
+  first and then to the shape, or straight in, both are fine).
+- **Protect** instead of Lock (2026-12-29, owner: "maybe better protect?"): it says what it does, keep the sound from sampling, and in the
+  other apps Lock fixes the pan or the pitch. Only the words change: sessions keep the key `lock`, the code too.

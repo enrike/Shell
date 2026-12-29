@@ -127,7 +127,7 @@ public:
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
-        lockBtn { "Lock", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
+        lockBtn { "Protect", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f },
         clearMoveBtn { "Clear movement", ixi::ui::StyledButton::normal(), 11.0f };   // enabled while a shape of the card moves
     // the background image (guide §3): Image row, then Amount and Fit only with an image (public for the tests)

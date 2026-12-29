@@ -23,7 +23,7 @@ inside a DAW, on Windows, macOS and Linux.
   (within the Pitch Range, −12…+12 semitones by default, tape style: pitch and speed together), left / right the
   pan, and the size the volume (mouse wheel over a shape, or Volume in the SHAPE card). A line under each shape
   shows where its loop is playing. Click selects, drag moves (the selected shapes move together), Shift + drag keeps one direction,
-  right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, clear it, lock…), and dragging
+  right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, clear it, protect it…), and dragging
   a shape with the right button (Ctrl + drag on a Mac) onto another copies its sound there. An audio file dropped
   on a shape goes into it (a selected shape: into the whole selection).
 - **The quad and the effect.** Each shape is a four-vertex polygon; pulling a vertex in from its corner sets one of
@@ -41,7 +41,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
   them; once cleared they do not come back by themselves.
 - **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
-  round of sampling records over it; **Lock** keeps it.
+  round of sampling records over it; **Protect** keeps it.
 - **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, another one at every start and every repetition of its loop.
 - **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
   loop, also with the window closed; **Speed** in the card replays it slower or faster, from ×0 (still) to ×2. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
@@ -52,7 +52,7 @@ inside a DAW, on Windows, macOS and Linux.
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
 - **Sampling** (R): on the next beat slot 1 records its length into the first shape, then slot 2 into the next, and so on
   until you stop it. Slots and shapes go round on their own: each slot that is on records into the next shape that is not
-  locked, so eight slots can feed one shape, or two slots the eight. The buffers keep playing while they
+  protected, so eight slots can feed one shape, or two slots the eight. The buffers keep playing while they
   are recorded. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
   output starts at +11.8 dB, so sampling it again and again keeps the level); **Start at** waits for the sound.
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
@@ -190,7 +190,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
   Granular / Stutter), the fill colour (tone and drive) and the rotation (effect speed) are new. Pitch in semitones with an adjustable range and the
   common pitch Grid, on the vertical as in the other ixi apps; left–right is now the pan, and the volume (a cubic
   curve) is the shape's size.
-* **Sampling**: slot n always records into buffer n, the sampler skips locked buffers and off slots without
+* **Sampling**: the slots and the shapes go round independently, as in the original, and skip off slots and protected shapes without
   drifting, the slots start on the beat (the host's beat in a DAW), and changing a slot or the BPM no longer
   resizes every buffer.
 * **Movements** are recorded with their timing and replayed in real time on the audio thread (the original

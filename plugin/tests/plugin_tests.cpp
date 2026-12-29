@@ -1311,6 +1311,29 @@ struct Runner : private Timer
                     check (asked && ! c.clearSoundBtn.isArmed() && count() == NUM_SHAPES - 3, "clear sound: with none selected it asks, and a selection takes the question back");
                     snapshot ("clear_sound@2x.png", 2.0f);
                 }
+                {
+                    // ---- one slot always on, one shape always unprotected
+                    std::array<bool, NUM_SHAPES> on {}, locks {};
+                    for (int k = 0; k < NUM_SHAPES; ++k) { on[(size_t) k] = m.slotOn[(size_t) k]; locks[(size_t) k] = m.shapes[(size_t) k].lock; m.setLock (k, false); m.setSlotOn (k, true); }
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setSlotOn (k, false);
+                    check (m.slotOn[7] && ! m.slotOn[6] && toasts.last.startsWith ("One slot"), "the last slot that is on stays on (" + toasts.last + ")");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setLock (k, true);
+                    check (m.shapes[6].lock && ! m.shapes[7].lock && toasts.last.startsWith ("One shape"), "the last unprotected shape stays so (" + toasts.last + ")");
+                    const var all = JSON::parse (JSON::toString (m.toSessionJson ({}, {}, false)));
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setLock (k, false);
+                    m.setSelection ({});
+                    editor->getInspector().content.lockBtn.onClick();
+                    bool none = true;
+                    for (auto& s : m.shapes) none = none && ! s.lock;
+                    check (none, "Protect over all eight: nothing changes");
+                    (*all["shapes"].getArray())[7].getDynamicObject()->setProperty ("lock", true);
+                    (*all["sequence"].getArray())[7].getDynamicObject()->setProperty ("on", false);
+                    const auto odd = std::make_unique<ShellProcessor>();
+                    odd->model.applySessionJson (all, {});
+                    check (odd->model.slotOn[0] && ! odd->model.shapes[0].lock && odd->model.shapes[7].lock && ! odd->model.slotOn[7], "a session with everything off and protected leaves one of each");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setSlotOn (k, true);
+                    for (int k = 0; k < NUM_SHAPES; ++k) { m.setLock (k, locks[(size_t) k]); m.setSlotOn (k, on[(size_t) k]); }
+                }
                 // ---- clear everything while it plays; then drop a wav onto two selected shapes
                 m.clearAllBuffers();
                 render (10, *proc);

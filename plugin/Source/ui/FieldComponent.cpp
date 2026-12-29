@@ -886,7 +886,7 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     m.addSubMenu ("copy sound to", copy, model.bufferSeconds (index) > 0);
     m.addSubMenu ("copy all to", all);
     m.addItem (13, "clear sound", model.anySound (targetsNow));
-    m.addItem (4, "lock sound", true, s.lock);
+    m.addItem (4, "protect sound", true, s.lock);
     for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
     m.addSubMenu ("effect", fx);
     m.addSeparator();
@@ -923,7 +923,7 @@ void FieldComponent::showShapeMenu (int index)
             case 2: for (int k : targets) md.setReverse (k, reverse); break;
             case 3: if (safe->onImport) safe->onImport (targets); break;
             case 13: md.clearSound (targets); break;
-            case 4: for (int k : targets) md.setLock (k, lock); break;
+            case 4: md.setLocks (targets, lock); break;
             case 5: for (int k : targets) md.snapToPitch0 (k); break;
             case 6: for (int k : targets) md.stopMovement (k); break;
             case 7: for (int k : targets) md.stopVertexPaths (k); break;
@@ -949,8 +949,8 @@ String FieldComponent::getTooltip()
         if (const int k = slotAt (lastMouse); k >= 0)
             return String ("Slot ") + String (k + 1) + ": records "
                  + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
-                 + " into the next shape that is not locked" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
-        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not locked";
+                 + " into the next shape that is not protected" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
+        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not protected";
         if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm)";
     }
     if (hoverIndex < 0) return {};
@@ -962,7 +962,7 @@ String FieldComponent::getTooltip()
     const float pan = pos.x * 2.0f - 1.0f;
     const auto v = ShellEngine::quadValues (model.quadOf (i).data());
     String t;
-    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", locked" : "")
+    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", protected" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"

@@ -568,7 +568,18 @@ void Model::randomQuad (int i)
 
 void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute = on; pushShape (i); notifyShapes(); } }
 void Model::setReverse (int i, bool on) { if (auto* s = getShape (i)) { s->reverse = on; pushShape (i); notifyShapes(); } }
-void Model::setLock (int i, bool on)    { if (auto* s = getShape (i)) { s->lock = on; pushShape (i); notifyShapes(); } }
+bool Model::setLocks (const std::set<int>& targets, bool on)
+{
+    if (on)
+    {
+        bool oneLeft = false;
+        for (const auto& s : shapes) oneLeft = oneLeft || (! s.lock && targets.count (s.index) == 0);
+        if (! oneLeft) { notifyToast ("One shape at least must stay unprotected, or sampling has nowhere to go.", true); return false; }
+    }
+    for (int i : targets) if (auto* s = getShape (i)) { s->lock = on; pushShape (i); }
+    notifyShapes();
+    return true;
+}
 void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volume = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 
 void Model::setEffect (int i, int mode)  { if (auto* s = getShape (i)) { s->effect = jlimit (0, kNumEffects - 1, mode); pushShape (i); notifyShapes(); } }
@@ -693,6 +704,11 @@ void Model::setBeats (int slot, int b)
 void Model::setSlotOn (int slot, bool on)
 {
     if (slot < 0 || slot >= NUM_SHAPES) return;
+    if (! on && slotOn[(size_t) slot] && std::count (slotOn.begin(), slotOn.end(), true) == 1)
+    {
+        notifyToast ("One slot at least must stay on.", true);
+        return;
+    }
     slotOn[(size_t) slot] = on;
     pushSequence();
     ensureCapacities();
@@ -1351,6 +1367,9 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         beats[(size_t) i] = (int) num (v["beats"], MIN_BEATS, MAX_BEATS, DEFAULT_BEATS);
         slotOn[(size_t) i] = v["on"].isVoid() || (bool) v["on"];
     }
+    // always one slot on and one shape unprotected, also from a file that says otherwise
+    if (std::count (slotOn.begin(), slotOn.end(), true) == 0) slotOn[0] = true;
+    if (std::all_of (shapes.begin(), shapes.end(), [] (const Shape& s) { return s.lock; })) { shapes[0].lock = false; pushShape (0); }
     pushSequence();
     selected.clear();
     if (const auto* sel = data["selected"].getArray())

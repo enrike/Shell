@@ -184,7 +184,9 @@ public:
     void randomQuad (int i);
     void setMute (int i, bool on);
     void setReverse (int i, bool on);
-    void setLock (int i, bool on);
+    void setLock (int i, bool on) { setLocks ({ i }, on); }
+    /** Protect in the UI: sampling skips these shapes. One always stays without it, or sampling would have nowhere to go: false (and a toast) if not. */
+    bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
     void setEffect (int i, int mode);                  // EffectMode

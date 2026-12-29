@@ -244,9 +244,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     muteBtn.onClick = [this] { toggleOnCard (0); };
     reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
     reverseBtn.onClick = [this] { toggleOnCard (1); };
-    lockBtn.setTooltip ("Lock the sound: sampling skips the buffer (without taking time); lit when every one is locked. Acts on the selected shapes, or on all of them when none is selected.");
+    lockBtn.setTooltip ("Protect the sound: sampling does not record over it, it goes on to the next shape (one at least always stays unprotected); lit when every one is protected. Acts on the selected shapes, or on all of them when none is selected.");
     lockBtn.onClick = [this] { toggleOnCard (2); };
-    importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is locked (Lock). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
+    importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is protected (Protect). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
     importBtn.onClick = [this] { if (onImport) onImport (model.cardTargets()); };
     clearSoundBtn.setTooltip ("Empty the shape's buffer; the shape, its effect and its movements stay. Acts on the selected shapes, or on all of them when none is selected (then it asks: click twice).");
     clearSoundBtn.asks = [this] { return model.cardActsOnAll(); };
@@ -290,7 +290,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recThreshold.setTooltip ("Wait until the sound reaches this level, then start at once (all the way left = off: start on the next beat)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
     recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): each slot that is on records as many "
-                                         "beats as it is long into the next shape that is not locked, round and round, until you stop it. "
+                                         "beats as it is long into the next shape that is not protected, round and round, until you stop it. "
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
@@ -597,11 +597,11 @@ void InspectorContent::toggleOnCard (int which)
     };
     bool all = true;
     for (int k : targets) all = all && isOn (k);
+    if (which == 2) { model.setLocks (targets, ! all); return; }
     for (int k : targets)
     {
         if (which == 0) model.setMute (k, ! all);
-        else if (which == 1) model.setReverse (k, ! all);
-        else model.setLock (k, ! all);
+        else model.setReverse (k, ! all);
     }
 }
 

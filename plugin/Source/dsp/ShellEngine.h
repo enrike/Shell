@@ -1,9 +1,9 @@
 // Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
-// its pitch, its y its volume and its quad (the four vertices pulled in from the corners of a square) a flanger and
-// a tremolo. The sampler records the input round the eight buffers, each for as many beats as its slot in the
-// sequence bar is long (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
+// its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) a flanger and
+// a tremolo. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
+// it is long, and records into the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
 // everything works with the editor closed and when a host renders offline.
 //
 // Does not depend on JUCE: it is tested with a plain executable (plugin/tests/engine_tests.cpp).
