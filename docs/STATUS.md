@@ -145,7 +145,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 63278e5 (branch `guide-commons`, 2026-12-29; `templates/scripts/check-guide.sh`: in line)
+Guide: 914ee94 (branch `guide-38`, 2026-12-29; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -175,7 +175,10 @@ Pushed (ed2e05f), Linux build 52533027159. On top of it, branch **`first-sounds`
 Detune there is drawn again at every start and every pass (as Lauki and Clinamen).
 Merged into `main` on the owner's word (2026-12-29, Linux build 52550905420), `white-slots` with it.
 Fixed with it: Rotation with several shapes gave the new value only to the first ones (the slider was read again after a refresh).
-Pending from the guide (914ee94, after this): `Limiter.h` sums exactly, and `enableMenu` keeps the shortcuts.
+Then branch **`guide-38`** (from `main`, 2026-12-29; `SYNC.md` row 38): `Limiter.h` lets nothing over 0 dBFS, also with a broken file, and
+`enableMenu` for the scale menu, which took the shortcuts with it when the grid changed while it had the keyboard (test with key
+events: it fails without the fix). The tests keep their processors on the heap, or Windows' 1 MB of stack may not be enough.
+Not yet tried by the owner.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 

@@ -882,7 +882,8 @@ struct Runner : private Timer
                 // the session menu is part of the plugin state
                 MemoryBlock st;
                 proc->getStateInformation (st);
-                ShellProcessor p3;
+                const auto p3Heap = std::make_unique<ShellProcessor>();
+                auto& p3 = *p3Heap;
                 p3.setStateInformation (st.getData(), (int) st.getSize());
                 check (p3.model.store.sessions.count ("shell-test.json") == 1, "state: the session menu");
                 ++step; return;
@@ -1397,7 +1398,8 @@ struct Runner : private Timer
                 {
                     // ---- the first time it is opened (guide §4): the original's eight sounds, stopped, and Play sounds
                     const double t0 = Time::getMillisecondCounterHiRes();
-                    ShellProcessor fresh;
+                    const auto freshHeap = std::make_unique<ShellProcessor>();
+                    auto& fresh = *freshHeap;
                     const double ms = Time::getMillisecondCounterHiRes() - t0;
                     auto& f = fresh.model;
                     fresh.prepareToPlay (48000, 512);
@@ -1426,7 +1428,10 @@ struct Runner : private Timer
                     firstBack->prepareToPlay (48000, 512);
                     firstBack->setStateInformation (st0.getData(), (int) st0.getSize());
                     // cleared, they do not come back; a sound that this version does not have is told, and is an empty buffer
-                    ShellProcessor cleared, again;
+                    const auto clearedHeap = std::make_unique<ShellProcessor>();
+                    auto& cleared = *clearedHeap;
+                    const auto againHeap = std::make_unique<ShellProcessor>();
+                    auto& again = *againHeap;
                     cleared.model.clearAllBuffers();
                     cleared.getStateInformation (st0);
                     again.setStateInformation (st0.getData(), (int) st0.getSize());
@@ -1446,7 +1451,8 @@ struct Runner : private Timer
                     const int tries = SystemStats::getEnvironmentVariable ("SHELL_LEVELS", "4").getIntValue();
                     for (int t = 0; t < tries; ++t)
                     {
-                        ShellProcessor q;
+                        const auto qHeap = std::make_unique<ShellProcessor>();
+                        auto& q = *qHeap;
                         q.prepareToPlay (48000, 512);
                         q.model.setParam ("limiter", 0.0f);
                         q.model.setPlaying (true);
@@ -1512,7 +1518,8 @@ struct Runner : private Timer
                 MemoryBlock st;
                 presetProc->getStateInformation (st);
                 {
-                    ShellProcessor again;
+                    const auto againHeap = std::make_unique<ShellProcessor>();
+                    auto& again = *againHeap;
                     again.prepareToPlay (48000, 512);
                     again.setStateInformation (st.getData(), (int) st.getSize());
                     const auto shown = again.model.store.displayNames();
@@ -1529,7 +1536,8 @@ struct Runner : private Timer
                     if (xml != nullptr) forget (*xml);
                     MemoryBlock old;
                     if (xml != nullptr) AudioProcessor::copyXmlToBinary (*xml, old);
-                    ShellProcessor older;
+                    const auto olderHeap = std::make_unique<ShellProcessor>();
+                    auto& older = *olderHeap;
                     older.prepareToPlay (48000, 512);
                     older.setStateInformation (old.getData(), (int) old.getSize());
                     bool four = true;
@@ -1956,6 +1964,19 @@ struct Runner : private Timer
                 c.effectBox.grabKeyboardFocus();
                 escape();
                 check (arrowsMove(), "Esc: the same when a menu had the keyboard");
+                // ---- a menu switched off while it has the keyboard gives it back to the editor (guide §10): the scale, when the grid changes under it
+                const float gridWas = m.param ("pitchGrid");
+                c.setCardOpen (1, true);   // folded, its menus cannot have the keyboard
+                m.setParam ("pitchGrid", (float) PitchGrid::Scale);
+                m.notifySettings();
+                c.scaleBox.grabKeyboardFocus();
+                const bool had = c.scaleBox.isEnabled() && c.scaleBox.hasKeyboardFocus (true);
+                m.setParam ("pitchGrid", (float) PitchGrid::Off);
+                m.notifySettings();
+                m.selectOnly (2);
+                check (had, "the scale menu can have the keyboard");
+                check (! c.scaleBox.isEnabled() && arrowsMove(), "the scale menu switched off while it had the keyboard: the arrows still move the shape");
+                m.setParam ("pitchGrid", gridWas);
                 editor->removeFromDesktop();
                 finish();
                 return;

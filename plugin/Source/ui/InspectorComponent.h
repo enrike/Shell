@@ -120,6 +120,7 @@ public:
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
+    juce::ComboBox scaleBox;   // SETTINGS: on only with the Scale grid
     juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
@@ -204,7 +205,7 @@ private:
     Txt pitchLbl, pitchVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight }, pitchScale;
     ixi::ui::RangeSlider pitchRange;
     Txt gridLbl;
-    juce::ComboBox gridBox, scaleBox;
+    juce::ComboBox gridBox;
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     bool laidOutImage = false;

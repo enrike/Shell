@@ -10,7 +10,7 @@
 # The only C files are JUCE's bundled third-party libraries (libjpeg, libpng, ...): libjpeg's forward DCT shifts
 # negative values left (jfdctint.c, harmless there, reached when the background image is written as JPEG), so the C
 # files are built without UBSan's shift check; every C++ file keeps it.
-set -e
+set -e -o pipefail   # a test that fails ends the script with an error, also through tail
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=${1:-build-asan}
 F="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
