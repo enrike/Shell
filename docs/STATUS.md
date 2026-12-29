@@ -178,7 +178,7 @@ Fixed with it: Rotation with several shapes gave the new value only to the first
 Then branch **`guide-38`** (from `main`, 2026-12-29; `SYNC.md` row 38): `Limiter.h` lets nothing over 0 dBFS, also with a broken file, and
 `enableMenu` for the scale menu, which took the shortcuts with it when the grid changed while it had the keyboard (test with key
 events: it fails without the fix). The tests keep their processors on the heap, or Windows' 1 MB of stack may not be enough.
-Not yet tried by the owner.
+Merged into `main` on the owner's word (2026-12-29, Linux build 52562699149).
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
