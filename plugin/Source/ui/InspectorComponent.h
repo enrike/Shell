@@ -12,17 +12,16 @@
 namespace shell
 {
 
-/** SAMPLING card meter: the chosen source (one bar if mono) with the Start at level (from Lauki). */
+/** SAMPLING card meter: the chosen source (one bar if mono) (from Lauki). */
 class RecMeter : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    void update (float peakL, float peakR, bool stereo, float thresholdDb, double dtSec);
+    void update (float peakL, float peakR, bool stereo, double dtSec);
     void paint (juce::Graphics&) override;
 private:
     struct Ch { float disp = -90, hold = -90; double holdUntil = 0; };
     Ch chans[2];
     bool stereo = true;
-    float threshold = -61;
     juce::String lastKey;
     float xOf (float db) const;
 };
@@ -95,7 +94,6 @@ public:
     const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
     const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }
     const std::vector<juce::Colour>& shapeColourChips() const { return chipColours; }
-    const juce::Slider& recThresholdSlider() const { return recThreshold; }
 
     // for the tests
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
@@ -183,9 +181,8 @@ private:
     ixi::ui::Heading samplingHead { "Sampling" };
     ixi::ui::Badge recBadge;
     RecMeter recMeter;
-    Txt recSourceLbl, recStartLbl, recStartVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt recSourceLbl;
     juce::ComboBox recSourceBox;
-    juce::Slider recThreshold { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     Txt recGainLbl, recGainVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Btn recBtn { {}, Btn::danger(), 12.0f };
     ixi::ui::ConfirmButton clearBtn { "Clear all buffers", Btn::danger(), 11.0f };

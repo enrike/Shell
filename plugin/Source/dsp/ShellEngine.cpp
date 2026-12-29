@@ -782,7 +782,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     // a value that is not a number would stay in what glides or counts for ever (guide §10)
     Params p = given;
     const Params normal;
-    for (float Params::* f : { &Params::bpm, &Params::masterDb, &Params::pitchMin, &Params::pitchMax, &Params::thresholdDb, &Params::recGainDb })
+    for (float Params::* f : { &Params::bpm, &Params::masterDb, &Params::pitchMin, &Params::pitchMax, &Params::recGainDb })
         if (! std::isfinite (p.*f)) p.*f = normal.*f;
     if (! std::isfinite (p.hostBpm) || ! std::isfinite (p.hostPpq)) p.hostValid = false;
     limiter.on.store (p.limiter, std::memory_order_relaxed);
@@ -807,8 +807,6 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
 
     if (! p.sampling) samplingHeld = false;
     const bool samplingOn = p.sampling && playing && ! samplingHeld;
-    const bool thresholdOn = p.thresholdDb > kRecThresholdOff + 0.5f;
-    const float thrGain = thresholdOn ? dbToGain (p.thresholdDb) : 0.0f;
     if (! playing && sState == SamplerState::Recording && recBuf != nullptr)
     {   // Stop also stops sampling: the recording ends where it is
         recBuf->version.fetch_add (1, std::memory_order_relaxed);
@@ -879,7 +877,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
             case RecSource::Output:  sL = l; sR = r; break;
             case RecSource::InputPlusOutput: sL = a0 + l; sR = a1 + r; break;
         }
-        // the source's Gain, before the meter and Start at: what they show is what is recorded
+        // the source's Gain, before the meter: what it shows is what is recorded
         if (recG < 0 || std::abs (rgT - recG) <= 1.0e-6f) recG = rgT;   // the first block starts on it
         else recG += (rgT - recG) * kMaster;
         sL *= recG;
@@ -894,14 +892,9 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
                 if (samplingOn)
                 {
                     nextSlot = nextBuffer = 0;
-                    sState = thresholdOn ? SamplerState::WaitingInput : SamplerState::WaitingBeat;
-                    if (! thresholdOn && lateBeat) startRecording (p, bpm);
-                }
-                break;
-            case SamplerState::WaitingInput:
-                if (! samplingOn) sState = SamplerState::Idle;
-                else if (std::max (std::abs (sL), std::abs (sR)) >= thrGain && ! startRecording (p, bpm))
                     sState = SamplerState::WaitingBeat;
+                    if (lateBeat) startRecording (p, bpm);
+                }
                 break;
             case SamplerState::WaitingBeat:
                 if (! samplingOn) sState = SamplerState::Idle;

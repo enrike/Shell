@@ -30,7 +30,7 @@ SHAPES
 - Double-click a shape: back to the square (no effects; its vertices stop moving).
 - Drag a shape with the right button (Ctrl + drag on a Mac) onto another to copy its sound (buffer, region and reverse; not its place, volume or pitch); onto a selected shape, every selected shape gets it. With Shift, copy all: the sound and its volume, effect, fill, detune, rotation, speed, square and vertex movements; not its place, its movement on the field, mute or lock. The label next to the pointer says which. Esc cancels.
 - Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to or copy all to another shape, clear sound (empties its buffer), protect sound (sampling skips it), effect, snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop / play, stop all movements, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
-- A muted shape is faint; a protected one has a small padlock. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
+- A muted shape is faint; a protected one has a small shield. While its buffer records it has a green frame. The line under a shape shows where its loop is playing (red up to the play position in its region). Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and effect values.
 
 THE SHAPE CARD
 - The card acts on the selected shapes, or on all eight when none is selected. The badge on the right says it: SHAPE 3 GREEN, 3 SHAPES, or ALL SHAPES in amber (none selected, or all eight).
@@ -50,8 +50,7 @@ THE SHAPE CARD
 
 SAMPLING
 - Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.
-- Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter and Start at show the level after Gain.
-- Start at (off when all the way left): wait until the sound reaches that level, then start at once (otherwise sampling starts on the next beat).
+- Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter shows the level after Gain.
 - Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 

@@ -181,7 +181,7 @@ events: it fails without the fix). The tests keep their processors on the heap, 
 Merged into `main` on the owner's word (2026-12-29, Linux build 52562699149).
 Then branch **`clear-sound`** (from `main`, 2026-12-29; owner): `clear sound` in the shape menu and in the SHAPE card (DECISIONS).
 Same branch: slots and shapes go round independently (DECISIONS, DESIGN §3); a locked shape took its slot away. Always one
-slot on and one shape unprotected at least; Lock is called Protect in the UI.
+slot on and one shape unprotected at least; Lock is called Protect in the UI. SAMPLING without Start at.
 Not yet tried by the owner.
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.

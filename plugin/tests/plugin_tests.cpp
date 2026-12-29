@@ -779,14 +779,12 @@ struct Runner : private Timer
                 m.copySound (3, 5);
                 m.setRecGainDb (RecSource::Output, 7.5f);
                 m.setRecGainDb (RecSource::Input1, -3.24f);
-                m.setRecThresholdDb (-30.0f);
                 m.sessionsOpen = true;    // the folding cards are plugin state (the opposite of their defaults)
                 m.settingsOpen = true;
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
                 proc->getStateInformation (state);
-                m.setRecThresholdDb (kRecThresholdOff);   // SAMPLING back to its defaults for what follows
                 m.sessionsOpen = false;
                 m.settingsOpen = false;
                 m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
@@ -808,7 +806,6 @@ struct Runner : private Timer
                 check (std::abs (m2.param ("masterVolume") + 6.0f) < 0.01f, "state: master volume");
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
-                check (std::abs (m2.recThresholdDb() + 30.0f) < 1e-4f, "state: Start at (" + String (m2.recThresholdDb()) + ")");
                 check (m2.sessionsOpen && m2.settingsOpen, "state: the folding cards as they were left");
                 check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.24f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
@@ -1177,8 +1174,8 @@ struct Runner : private Timer
                     // guide §3: sliders move pixel by pixel (no step), but Pitch Range (whole semitones)
                     auto& ins = editor->getInspector().content;
                     check (ins.volSlider.getInterval() == 0 && ins.rotSlider.getInterval() == 0 && ins.recGain.getInterval() == 0
-                               && ins.recThresholdSlider().getInterval() == 0 && ins.imgAmount.getInterval() == 0,
-                           "sliders: Volume, Rotation, Gain, Start at and Amount move pixel by pixel");
+                               && ins.imgAmount.getInterval() == 0,
+                           "sliders: Volume, Rotation, Gain and Amount move pixel by pixel");
                 }
                 {
                     // the guide's scales (§3, 16 now): the old ones keep their index and id; Pelog's notes lie between

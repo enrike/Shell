@@ -365,7 +365,6 @@ Params Model::engineParams() const
     p.effectsOn = flag ("effectsOn");
     p.limiter = flag ("limiter");
     p.source = recSource();
-    p.thresholdDb = recThresholdDb();
     p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();
     return p;
@@ -761,12 +760,6 @@ void Model::setRecGainDb (RecSource s, float db)
 {
     const int i = jlimit (0, kNumRecSources - 1, (int) s);
     recGains[(size_t) i] = jlimit (kRecGainMinDb, kRecGainMaxDb, db);   // as the slider gives it (guide §3: pixel by pixel)
-    notifySampling();
-}
-
-void Model::setRecThresholdDb (float db)
-{
-    thresholdDb = jlimit (kRecThresholdOff, 0.0f, db);
     notifySampling();
 }
 
@@ -1551,7 +1544,6 @@ ValueTree Model::toValueTree()
     v.setProperty ("session", JSON::toString (toSessionJson (dir, {}, true), true), nullptr);   // the image linked, no data
     // the SAMPLING card's settings are plugin state, not session data (guide)
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
-    v.setProperty ("startAtDb", recThresholdDb(), nullptr);
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
@@ -1564,7 +1556,6 @@ void Model::fromValueTree (const ValueTree& v)
     if (! v.hasType ("MODEL")) return;
     for (int i = 0; i < kNumRecSources; ++i)
         if (v.getProperty ("recSource").toString() == kRecSourceIds[i]) setRecSource ((RecSource) i);
-    setRecThresholdDb ((float) stateNum (v.getProperty ("startAtDb", kRecThresholdOff), kRecThresholdOff, 0, kRecThresholdOff));
     for (int i = 0; i < kNumRecSources; ++i)
         setRecGainDb ((RecSource) i, (float) stateNum (v.getProperty (String ("recGainDb_") + kRecSourceIds[i], kRecGainDefaultDb[i]),
                                                   kRecGainMinDb, kRecGainMaxDb, kRecGainDefaultDb[i]));

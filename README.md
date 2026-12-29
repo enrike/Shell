@@ -54,7 +54,7 @@ inside a DAW, on Windows, macOS and Linux.
   until you stop it. Slots and shapes go round on their own: each slot that is on records into the next shape that is not
   protected, so eight slots can feed one shape, or two slots the eight. The buffers keep playing while they
   are recorded. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
-  output starts at +11.8 dB, so sampling it again and again keeps the level); **Start at** waits for the sound.
+  output starts at +11.8 dB, so sampling it again and again keeps the level).
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
   its slots start on the song's beats.
 - **Full screen** (V, F11 or the last icon of the top bar): only the field, for playing live or projecting; in a plugin the field fills the

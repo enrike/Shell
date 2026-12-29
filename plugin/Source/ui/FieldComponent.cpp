@@ -423,13 +423,20 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
     if (s.lock)
     {
-        // a small padlock: excluded from sampling
-        const auto lr = Rectangle<float> (8.0f, 7.0f).withPosition (drawn.getRight() - 2.0f, drawn.getY() - 6.0f);
+        // a small shield: protected from sampling
+        const auto r = Rectangle<float> (9.0f, 11.0f).withPosition (drawn.getRight() - 2.0f, drawn.getY() - 9.0f);
+        const float cx = r.getCentreX(), top = r.getY() + 1.8f, side = r.getY() + r.getHeight() * 0.5f;
+        Path shield;
+        shield.startNewSubPath (cx, r.getY());
+        shield.quadraticTo (cx + 2.0f, top, r.getRight(), top);
+        shield.lineTo (r.getRight(), side);
+        shield.quadraticTo (r.getRight(), r.getBottom() - 2.0f, cx, r.getBottom());
+        shield.quadraticTo (r.getX(), r.getBottom() - 2.0f, r.getX(), side);
+        shield.lineTo (r.getX(), top);
+        shield.quadraticTo (cx - 2.0f, top, cx, r.getY());
+        shield.closeSubPath();
         g.setColour (ink() == Colours::black ? slate700 : Colour (0xffcbd5e1));
-        g.fillRoundedRectangle (lr.withTrimmedTop (3.0f), 1.0f);
-        Path arc;
-        arc.addCentredArc (lr.getCentreX(), lr.getY() + 3.0f, 2.5f, 3.0f, 0.0f, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
-        g.strokePath (arc, PathStrokeType (1.2f));
+        g.fillPath (shield);
     }
     if (model.selected.count (i) > 0)
     {

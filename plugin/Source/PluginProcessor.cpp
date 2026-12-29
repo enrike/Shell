@@ -94,7 +94,6 @@ void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     p.effectsOn = ld (pEffectsOn) >= 0.5f;
     p.limiter = ld (pLimiter) >= 0.5f;
     p.source = (shell::RecSource) jlimit (0, shell::kNumRecSources - 1, model.source.load (std::memory_order_relaxed));
-    p.thresholdDb = model.thresholdDb.load (std::memory_order_relaxed);
     p.recGainDb = model.recGains[(size_t) p.source].load (std::memory_order_relaxed);
     p.numInputs = numIn;
 

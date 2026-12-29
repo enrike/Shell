@@ -111,7 +111,7 @@ public:
         virtual void buffersChanged() {}        // a buffer was imported, copied, cleared, loaded or recorded
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
-        virtual void samplingChanged() {}       // source, Start at
+        virtual void samplingChanged() {}       // source, Gain
         virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
@@ -236,10 +236,7 @@ public:
     void toggleSampling() { setSampling (! isSampling()); }
     RecSource recSource() const { return (RecSource) source.load(); }
     void setRecSource (RecSource s);
-    float recThresholdDb() const { return thresholdDb.load(); }
-    void setRecThresholdDb (float db);
     std::atomic<int> source { (int) RecSource::Input12 };
-    std::atomic<float> thresholdDb { kRecThresholdOff };
     /** SAMPLING's Gain, one per source (dB, kRecGainMinDb..kRecGainMaxDb, 0.1 steps; defaults kRecGainDefaultDb). */
     float recGainDb (RecSource s) const { return recGains[(size_t) juce::jlimit (0, kNumRecSources - 1, (int) s)].load(); }
     float recGainDb() const { return recGainDb (recSource()); }

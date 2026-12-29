@@ -882,18 +882,17 @@ void testSamplingGain()
     check (std::abs (kept) <= 1.0f, "sampling the output four times with the default Gain: " + std::to_string (kept) + " dB (within 1 dB)");
     check (near (kRecGainDefaultDb[(int) RecSource::Input12], 0, 1e-9) && near (kRecGainDefaultDb[(int) RecSource::InputPlusOutput], kRecGainOutputDb, 1e-9),
            "Gain defaults: 0 dB on the inputs, the output's loss where the output is sampled");
-    // before the meter and Start at: +6 dB on an input at 0.25 = a peak of 0.5, and Start at -7 dB starts
+    // before the meter: +6 dB on an input at 0.25 = a peak of 0.5
     {
         SamplerRig r;
         r.p.source = RecSource::Input12;
         r.p.recGainDb = 6.0206f;
         r.input = [] (long) { return 0.25f; };
-        r.p.thresholdDb = -7.0f;
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (r.frames (0.05));
-        check (near (r.e->status.inPeakL.load(), 0.5, 1e-3) && r.e->status.recSlot.load() == 0,
-               "Gain comes before the meter and Start at (peak " + std::to_string (r.e->status.inPeakL.load()) + ")");
+        check (near (r.e->status.inPeakL.load(), 0.5, 1e-3),
+               "Gain comes before the meter (peak " + std::to_string (r.e->status.inPeakL.load()) + ")");
     }
 }
 
@@ -1004,20 +1003,6 @@ void testSampler()
         r.p.sampling = true;
         r.run (beat * 3);
         check (r.firstFrame (0) == beat, "starts on the next beat");
-    }
-    {   // Start at: waits for the input
-        SamplerRig r;
-        r.prepareBuffers();
-        const long onset = 12345;
-        r.input = [onset] (long f) { return f >= onset ? 0.5f : 0.0f; };
-        r.p.thresholdDb = -20;
-        r.p.sampling = true;
-        r.run (onset - 10);
-        check (r.e->status.samplerState.load() == (int) SamplerState::WaitingInput, "waiting for the input");
-        r.run (beat * 3);
-        check (r.e->status.recStarts[0].load() == 1 && r.e->status.recStarts[1].load() == 1, "starts when the input crosses");
-        const auto* b = r.pool.bufferOf (0);
-        check (b->L[0] == 0.5f, "the onset is the first sample");
     }
     {   // a longer slot or a slower tempo: the next recording takes the spare buffer; the length follows
         SamplerRig r (60);
@@ -1263,7 +1248,7 @@ void testNotANumber()
     r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
     r.e->shapes.effect[0] = 1;
     const Params good = r.p;
-    r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = r.p.thresholdDb = nan;
+    r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = nan;
     r.p.syncToHost = r.p.hostValid = r.p.hostPlaying = true;
     r.p.hostBpm = r.p.hostPpq = (double) nan;
     r.e->shapes.volume[0] = nan;
