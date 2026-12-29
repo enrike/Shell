@@ -43,9 +43,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   widest of 12, 6, 3, 1, 0.5 or 0.1 st that leaves three inside the field 16 px from its edges
   (`pitchLabelStepCents` in `dsp/PitchGrid.h`): ±12 = -6 0 +6, a 1-semitone range = every 10 cents ("+4.5");
   in Off / Cents on a full line, in Scale / Harmonic on a short tick at the left.
-- **Detune** (owner, 2026-12-29): each shape's `detune`, 0…1 st, and `detuneDraw`, −1…1 at random: the shape sounds
-  `detune × detuneDraw` off, after the grid. Drawn once when the slider is moved (one draw a drag) and kept in every pass, after
-  Stop and in the session. Pitch off: none. A pass lasts a little more or less than its beats, the same each time.
+- **Detune** (owner, 2026-12-29, as Lauki and Clinamen): each shape's `detune`, 0…1 st, drawn at random at every start and every
+  pass of its loop (`ShellEngine::drawDetune`), after the grid. The new pitch comes in at the loop point: the end of the last pass
+  fades out at its own. Pitch off: none. A pass then lasts a little more or less than its beats; with Detune at 0, exactly them.
 - **Speed** (owner, 2026-12-29): each shape's `moveSpeed`, 0 (still) to 2, 1 as recorded, multiplies the time of its paths, on
   the field and of its vertices, not of its sound. The slider has ×1 in the middle. Absent in a session: 1.
 - **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
@@ -209,7 +209,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 ## 7. Sessions and state
 
 - Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
-  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, `detune`, `detuneDraw`, `moveSpeed`, mute,
+  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, `detune`, `moveSpeed`, mute,
   reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
 - **The sounds inside** (guide §4): a buffer whose content is one of the app's is written as `{ path: "builtin:<name>", name }`
   (`Model::bufferIsBuiltIn`, `readBuiltIn`); an unknown name is told as missing. `Model::loadBuiltInSounds` in the constructor.

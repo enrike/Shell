@@ -204,18 +204,14 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     detuneLbl.setText ("Detune");
     detuneSlider.setRange (0.0, DETUNE_MAX_ST * 100.0, 0.0);   // cents
     detuneSlider.setDoubleClickReturnValue (true, 0.0);
-    detuneSlider.setTooltip ("Random detune, up to +/- 100 cents around the shape's pitch (the number: what it got). It stays the same in every repetition; move the slider "
-                             "for another one. With the Scale and Harmonic grids, around the note that sounds. The loop lasts a little more or less, so it leaves the beat. "
+    detuneSlider.setTooltip ("Random detune, up to +/- 100 cents around the shape's pitch: a new one every time its loop starts and at every repetition. With the Scale and Harmonic "
+                             "grids, around the note that sounds. The loop then lasts a little more or less each time, so it leaves the beat. "
                              "Acts on the selected shapes, or on all of them when none is selected. Double-click: off");
-    detuneSlider.onDragStart = [this] { detuneDragging = detuneNew = true; };
-    detuneSlider.onDragEnd = [this] { detuneDragging = false; };
     detuneSlider.onValueChange = [this]
     {
         if (updating) return;
         const float st = (float) detuneSlider.getValue() / 100.0f;
-        const bool draw = detuneNew || ! detuneDragging;   // while dragging on, the same one, more or less of it
-        detuneNew = false;
-        for (int k : model.cardTargets()) model.setDetune (k, st, draw);
+        for (int k : model.cardTargets()) model.setDetune (k, st);
     };
     speedLbl.setText ("Speed");
     speedSlider.setRange (0.0, MAX_MOVE_SPEED, 0.0);
@@ -530,7 +526,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     rotSlider.setValue (s.rotation, dontSendNotification);
     speedSlider.setValue (s.moveSpeed, dontSendNotification);
     detuneSlider.setValue (s.detune * 100.0f, dontSendNotification);
-    detuneVal.setText (s.detune <= 0 ? String ("off") : (s.detuneSt() > 0 ? "+" : "") + String (roundToInt (s.detuneSt() * 100.0f)) + " ct");
+    detuneVal.setText (s.detune <= 0 ? String ("off") : String::fromUTF8 ("\xc2\xb1") + String (roundToInt (s.detune * 100.0f)) + " ct");
     speedVal.setText ("x" + String (s.moveSpeed, 2));
     rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
     rotVal.setTooltip ("Effect speed x" + String (ShellEngine::speedFor (s.rotation), 2));

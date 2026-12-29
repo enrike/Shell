@@ -959,7 +959,7 @@ String FieldComponent::getTooltip()
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", locked" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
-      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune " + String (roundToInt (s.detuneSt() * 100.0f)) + " ct" : String()) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())

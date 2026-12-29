@@ -323,7 +323,7 @@ void Model::resetShapes (bool random)
         s.fill = Colour (0x00000000);
         s.rotation = 0;
         s.moveSpeed = 1.0f;
-        s.detune = s.detuneDraw = 0;
+        s.detune = 0;
         s.quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
         s.mute = s.reverse = s.lock = false;
         s.regionStart = 0;
@@ -426,7 +426,7 @@ void Model::pushShape (int i)
     t.drive[n].store (drive, relaxed);
     t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
     t.rotation[n].store (jlimit (MIN_ROTATION, MAX_ROTATION, s.rotation), relaxed);
-    t.detune[n].store (jlimit (-DETUNE_MAX_ST, DETUNE_MAX_ST, s.detuneSt()), relaxed);
+    t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
     t.mute[n].store (s.mute ? 1 : 0, relaxed);
@@ -575,15 +575,7 @@ void Model::setEffect (int i, int mode)  { if (auto* s = getShape (i)) { s->effe
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
 void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = jlimit (MIN_ROTATION, MAX_ROTATION, d); pushShape (i); notifyShapes(); } }
 
-void Model::setDetune (int i, float st, bool draw)
-{
-    auto* s = getShape (i);
-    if (s == nullptr) return;
-    s->detune = jlimit (0.0f, DETUNE_MAX_ST, st);
-    if (draw) s->detuneDraw = rng.nextFloat() * 2.0f - 1.0f;
-    pushShape (i);
-    notifyShapes();
-}
+void Model::setDetune (int i, float st) { if (auto* s = getShape (i)) { s->detune = jlimit (0.0f, DETUNE_MAX_ST, st); pushShape (i); notifyShapes(); } }
 void Model::setMoveSpeed (int i, float v) { if (auto* s = getShape (i)) { s->moveSpeed = jlimit (0.0f, MAX_MOVE_SPEED, v); pushShape (i); notifyShapes(); } }
 
 void Model::setRegion (int i, float start, float end)
@@ -1099,7 +1091,6 @@ void Model::copyAll (int from, std::set<int> to)
         t.rotation = s.rotation;
         t.moveSpeed = s.moveSpeed;
         t.detune = s.detune;
-        t.detuneDraw = s.detuneDraw;
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
@@ -1172,7 +1163,6 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
         o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
         o->setProperty ("detune", r4 (s.detune));
-        o->setProperty ("detuneDraw", r4 (s.detuneDraw));   // so that it sounds the same when it comes back
         o->setProperty ("moveSpeed", r4 (s.moveSpeed));
         o->setProperty ("mute", s.mute);
         o->setProperty ("reverse", s.reverse);
@@ -1298,7 +1288,6 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
         s.rotation = (float) num (v["rotation"], MIN_ROTATION, MAX_ROTATION, 0);
         s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
-        s.detuneDraw = (float) num (v["detuneDraw"], -1, 1, 0);
         s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
         s.mute = (bool) v["mute"];
         s.reverse = (bool) v["reverse"];

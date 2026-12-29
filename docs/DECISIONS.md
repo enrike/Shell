@@ -224,9 +224,10 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Speed of the movements** (2026-12-29, owner: a slider in each object; first 0 to 10, then "0 to 2"): in the SHAPE card, for the
   field and the vertices together, ×1 in the middle. Copy all copies it (it copies the vertices' movements); Clear movement and
   Random leave it.
-- **Detune** (2026-12-29, owner): random, per shape, up to ±100 cents. First as Lauki, another at every repetition; the owner prefers
-  **the same in every loop until Detune is changed**. The card shows the cents it got. Not the guide's pending "global detune". A
-  detuned loop leaves the beat, as tape style ties pitch and length.
+- **Detune** (2026-12-29, owner): random, per shape, up to ±100 cents, **another at every start and every repetition**, as Lauki
+  and Clinamen. For a while on the branch it was the same in every loop until the slider was moved: the owner thought that Lauki's
+  was like that; seeing that it is not, they want every app the same (guide session, confirmed here the same day). The card shows
+  the range (±). Not the guide's pending "global detune". A detuned loop leaves the beat, as tape style ties pitch and length.
 - **The first time it is opened: the original's eight sounds** (2026-12-29, owner, guide §4, `SYNC.md` row 26): `newset0_0..7`, FLAC in the
   binary, 1.9 MB (more than the guide's 1 MB: eight buffers). Turned down 6 dB, as they peak at 0 dBFS: the first Play peaks at about
   -7 to -10 dBFS with the limiter off. Sessions and the plugin state name them (`builtin:newset0_3`), without writing WAV files. A state

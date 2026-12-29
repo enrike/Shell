@@ -420,7 +420,7 @@ struct SamplerRig : Rig
 
 void testDetune()
 {
-    // a ramp per pass: its slope is that pass's rate
+    // a ramp per pass: its slope is that pass's rate. Another one at every pass, constant within it, inside +/- the detune
     const int len = (int) (SR * 0.1);
     auto rates = [len] (float detune, bool pitchOn, bool reverse)
     {
@@ -453,13 +453,14 @@ void testDetune()
         return cents;
     };
     for (bool reverse : { false, true })
-        for (float detune : { 0.5f, -0.3f })
-        {
-            const auto c = rates (detune, true, reverse);
-            bool same = c.size() > 60;
-            for (double x : c) same = same && std::abs (x - 100.0 * detune) < 0.5;
-            check (same, "detune " + std::to_string (100.0f * detune) + " ct" + (reverse ? ", reversed" : "") + ": the same in every pass (" + std::to_string (c.empty() ? 0.0 : c.back()) + ")");
-        }
+    {
+        const auto c = rates (0.5f, true, reverse);
+        const auto lo = std::min_element (c.begin(), c.end()), hi = std::max_element (c.begin(), c.end());
+        int same = 0;
+        for (size_t i = 1; i < c.size(); ++i) if (std::abs (c[i] - c[i - 1]) < 0.01) ++same;
+        check (c.size() > 60 && *lo >= -51 && *hi <= 51 && *lo < -30 && *hi > 30 && same < 3,
+               std::string ("detune +/-50 ct") + (reverse ? ", reversed: " : ": ") + std::to_string (c.size()) + " passes, " + (c.empty() ? "" : std::to_string (*lo) + " to " + std::to_string (*hi)) + " ct, a new one each");
+    }
     for (double x : rates (0.0f, true, false)) if (std::abs (x) > 0.5) { check (false, "detune off: the pitch as it is"); break; }
     const auto off = rates (1.0f, false, false);
     bool flat = ! off.empty();
@@ -489,7 +490,7 @@ void testLoopClick()
         r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
         r.e->shapes.regionStart[0] = c.from;
         r.e->shapes.regionEnd[0] = c.to;
-        if (c.from > 0) r.e->shapes.detune[0] = 1.0f;   // and detuned
+        if (c.from > 0) r.e->shapes.detune[0] = 1.0f;   // and with another pitch at each pass
         r.run (r.frames (1.0));
         const float step = maxStep (r, 0.05);
         check (step < 0.9 / (LOOP_XFADE_S * SR) * 1.5, std::string ("no click at the loop point, ") + c.name + " (" + std::to_string (step) + ")");

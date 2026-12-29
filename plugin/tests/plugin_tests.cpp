@@ -48,7 +48,6 @@ struct Runner : private Timer
     int step = 0, waited = 0;
     MemoryBlock state;
     double locked2 = 0;
-    float detuned = 0;
     double phase = 0;
     std::array<int, NUM_SHAPES> lens {};
     std::function<void()> onDone;
@@ -609,7 +608,7 @@ struct Runner : private Timer
                         const auto& z = m.shapes[7];
                         check (l1 == "copy sound" && l2 == "copy all" && toasts.last.startsWith ("Shape 4") && toasts.last.contains ("copied to"),
                                "right-drag: the label follows Shift (" + l1 + ", " + l2 + "; " + toasts.last + ")");
-                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && std::abs (z.detuneSt() - a.detuneSt()) < 1e-6f && z.reverse
+                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && z.reverse
                                    && z.quad == a.quad && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
                                "copy all: sound, volume, effect, fill, rotation, vertices and their movements");
                         check (! z.moving() && m.positionOf (7).getDistanceFrom (place7) < 1e-4f && z.mute && z.lock && m.selected == std::set<int> { 5 },
@@ -618,7 +617,7 @@ struct Runner : private Timer
                         {
                             const int k = w->index;
                             m.stopMovement (k); m.stopVertexPaths (k);
-                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune, false);
+                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune);
                             m.setQuad (k, w->quad); m.setMute (k, w->mute); m.setLock (k, w->lock);
                         }
                     }
@@ -776,7 +775,6 @@ struct Runner : private Timer
                 m.setRotation (4, -45.5f);
                 m.setMoveSpeed (4, 1.5f);
                 m.setDetune (4, 0.35f);
-                detuned = m.shapes[4].detuneSt();
                 m.sequenceVisible = false;
                 m.copySound (3, 5);
                 m.setRecGainDb (RecSource::Output, 7.5f);
@@ -822,7 +820,7 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
-                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f && std::abs (m2.shapes[4].detuneSt() - detuned) < 1e-3f
+                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f
                            && proc2->engine.shapes.effect[4].load() == 1 && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
                        "state: effect, fill, rotation (and pushed to the engine)");
                 check (! m2.sequenceVisible, "state: the sequence bar hidden");
@@ -877,7 +875,7 @@ struct Runner : private Timer
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
                 check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
-                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && std::abs (m.shapes[4].detuneSt() - detuned) < 1e-3f && ! m.sequenceVisible,
+                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
                        "session: effect, fill, rotation, the sequence bar hidden");
                 m.sequenceVisible = true;
                 m.notifySettings();
@@ -975,27 +973,8 @@ struct Runner : private Timer
                         c.detuneSlider.setValue (40.0, sendNotificationSync);
                         check (std::abs (m.shapes[1].detune - 0.4f) < 1e-4f && std::abs (m.shapes[2].detune - 0.4f) < 1e-4f && m.shapes[0].detune <= 0.0f, "Detune: the selected shapes, in cents");
                         snapshot ("detune_speed@2x.png", 2.0f);
-                        {
-                            const int ct = roundToInt (m.shapes[(size_t) m.shown].detuneSt() * 100.0f);
-                            check (c.detuneText() == (m.shapes[(size_t) m.shown].detuneSt() > 0 ? "+" : "") + String (ct) + " ct", "Detune: whole cents in the card (" + c.detuneText() + ")");
-                        }
-                        {
-                            // one draw for each drag; it stays while the shape loops, over Stop and Play and other changes
-                            const float d1 = m.shapes[1].detuneDraw, d2 = m.shapes[2].detuneDraw;
-                            c.detuneSlider.onDragStart();
-                            c.detuneSlider.setValue (50.0, sendNotificationSync);
-                            const float n1 = m.shapes[1].detuneDraw, n2 = m.shapes[2].detuneDraw;
-                            c.detuneSlider.setValue (80.0, sendNotificationSync);
-                            c.detuneSlider.onDragEnd();
-                            const bool scaled = std::abs (m.shapes[1].detuneSt() - 0.8f * n1) < 1e-5f;
-                            const bool playWas = m.isPlaying();
-                            for (bool on : { false, true, playWas }) { m.setPlaying (on); render (60, *proc); }
-                            m.setVolume (1, m.volumeOf (1));
-                            check (std::abs (n1 - d1) > 0 && std::abs (n2 - d2) > 0 && std::abs (n1 - n2) > 0 && scaled
-                                       && std::abs (m.shapes[1].detuneDraw - n1) <= 0 && std::abs (m.shapes[2].detuneDraw - n2) <= 0
-                                       && std::abs (proc->engine.shapes.detune[1].load() - 0.8f * n1) < 1e-5f,
-                                   "Detune: each shape its own, a new one with each drag, the same until then");
-                        }
+                        check (c.detuneText() == String::fromUTF8 ("\xc2\xb1") + "40 ct" && std::abs (proc->engine.shapes.detune[1].load() - 0.4f) < 1e-5f,
+                               "Detune: its range in the card, whole cents (" + c.detuneText() + ")");
                         m.setDetune (1, 0); m.setDetune (2, 0);
                         const bool two = std::abs (m.shapes[1].moveSpeed - 1.6f) < 1e-4f && std::abs (m.shapes[2].moveSpeed - 1.6f) < 1e-4f && std::abs (m.shapes[0].moveSpeed - 1.0f) < 1e-4f;
                         m.setSelection ({});
