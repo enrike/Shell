@@ -69,6 +69,8 @@ private:
     juce::CriticalSection stateCacheLock;
     juce::MemoryBlock stateCache, pendingState;
     bool hasPendingState = false;
+    juce::uint32 stateCounter = 0;                 // one more with every setState (all under stateCacheLock)
+    void forgetPendingState (juce::uint32 applied);
 
     std::atomic<float>* pPlay = nullptr;
     std::atomic<float>* pSampling = nullptr;
@@ -81,6 +83,7 @@ private:
     std::atomic<float>* pScale = nullptr;
     std::atomic<float>* pPitchOn = nullptr;
     std::atomic<float>* pEffectsOn = nullptr;
+    std::atomic<float>* pLimiter = nullptr;
 
     double currentSampleRate = 44100.0;
     // LV2 beat counting (JUCE's LV2 wrapper gives no beats; audio thread only)

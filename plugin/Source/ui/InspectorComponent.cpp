@@ -129,6 +129,7 @@ public:
         // with no fill, start from the shape's colour half transparent: the first click already shows something
         selector.setCurrentColour (c.getAlpha() > 0 ? c : SHAPE_COLOURS[model.shown].withAlpha (0.5f), dontSendNotification);
         selector.addChangeListener (this);
+        wheelOnlyScrolls (selector);   // its sliders come later than the panel
         addAndMakeVisible (selector);
         none.setTooltip ("Back to no fill: the shape's sound without tone or drive (also: right-click the swatch)");
         none.onClick = [this] { for (int k : targets) model.setFill (k, Colour (0x00000000)); };
@@ -303,7 +304,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     pitchScale.setFont (mono (9.0f));
     pitchScale.setColour (muted);
     pitchRange.setRange (-36, 36, 1);
-    pitchRange.setTooltip ("Bottom = minimum, Top = maximum. Double-click: reset to +/-12 st");
+    pitchRange.setTooltip ("Bottom = minimum, Top = maximum. Drag between the two to move the whole range. Double-click: reset to +/-12 st");
     pitchRange.onValueChange = [this]
     {
         if (updating) return;
@@ -347,6 +348,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         auto cs = std::make_unique<ColourSelector> (ColourSelector::showColourspace | ColourSelector::showSliders);
         cs->setCurrentColour (model.background, dontSendNotification);
         cs->setSize (240, 260);
+        wheelOnlyScrolls (*cs);
         struct L : ChangeListener
         {
             Model& m;
@@ -367,10 +369,16 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     add ({ &bgLbl, &bgBtn, &guidesBtn });
     initRow (effectsRow, "Effects", "On: each shape's square, fill and rotation drive its effect. Off: every buffer plays dry");
     effectsRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("effectsOn", on ? 1.0f : 0.0f); syncParams(); };
-    initRow (pitchRow, "Pitch", "On: left / right on the field = pitch. Off: every buffer plays as it is");
+    initRow (pitchRow, "Pitch", "On: down / up on the field = pitch. Off: every buffer plays as it is");
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (syncRow, "Sync to host", "In a plugin: the host's tempo and transport drive the sequence and Play (when the host gives them)");
     syncRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("syncToHost", on ? 1.0f : 0.0f); syncParams(); };
+    const String limiterTip ("On: the output never goes over 0 dBFS; what is under it sounds the same. The amber label says how much it turns the volume "
+                             "down: with a lower Vol it goes away. The output is 3 ms late, on or off");
+    initRow (limiterRow, "Limiter", limiterTip);
+    limiterBadge.setTooltip (limiterTip);
+    addChildComponent (limiterBadge);
+    limiterRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("limiter", on ? 1.0f : 0.0f); syncParams(); };
 
     model.addListener (this);
     rebuildSessions();
@@ -599,6 +607,7 @@ void InspectorContent::syncParams()
     effectsRow.seg.setState (model.flag ("effectsOn"));
     pitchRow.seg.setState (model.flag ("pitchOn"));
     syncRow.seg.setState (model.flag ("syncToHost"));
+    limiterRow.seg.setState (model.flag ("limiter"));
     syncFoldBadges();
 }
 
@@ -627,6 +636,18 @@ void InspectorContent::syncSampling()
     tick();
 }
 
+void InspectorContent::updateLimiterBadge (float db, double now)
+{
+    if (db <= limiterMost || now - limiterWhen > 1000.0) { limiterMost = db; limiterWhen = now; }
+    const bool show = model.settingsOpen && limiterMost <= -0.1f;
+    if (show)
+    {
+        limiterBadge.set (String (limiterMost, 1) + " dB", Badge::Tone::warn);
+        limiterBadge.setBounds (limiterRow.name.getX() + 48, limiterRow.name.getY() + 2, limiterBadge.getIdealWidth(), 16);
+    }
+    limiterBadge.setVisible (show);
+}
+
 void InspectorContent::tick()
 {
     const double now = Time::getMillisecondCounterHiRes();
@@ -635,6 +656,8 @@ void InspectorContent::tick()
     const auto src = model.recSource();
     const bool stereo = src == RecSource::Output || src == RecSource::InputPlusOutput || (src == RecSource::Input12 && model.numInputs.load() != 1);
     recMeter.update (l, r, stereo, model.recThresholdDb(), 1.0 / 15.0);
+
+    updateLimiterBadge (model.takeReductionDb(), now);
 
     // the shown shape moves (paths) and its buffer fills while it records
     const int i = model.shown;
@@ -861,12 +884,14 @@ void InspectorContent::resized()
     for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
                           (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
                           (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
-                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &resetDefaultsBtn,
+                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &limiterRow.name, (Component*) &limiterRow.seg,
+                          (Component*) &resetDefaultsBtn,
                           (Component*) &imgLbl, (Component*) &imgBtn, (Component*) &imgClearBtn, (Component*) &imgAmountLbl, (Component*) &imgAmount,
                           (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
         c->setVisible (model.settingsOpen);
     if (! model.settingsOpen)
     {
+        limiterBadge.setVisible (false);
         y += cardPad;
         cards.push_back ({ x0, top, cw, y - top });
         y += cardGap;
@@ -930,6 +955,8 @@ void InspectorContent::resized()
     row (effectsRow);
     row (pitchRow);
     row (syncRow);
+    row (limiterRow);
+    updateLimiterBadge (0.0f, Time::getMillisecondCounterHiRes());
     y += 5;   // between the widgets of a card (no separator: the panel still fits at 1280 x 960)
     resetDefaultsBtn.setBounds (ix + iw - 104, y, 104, 20);   // the last row (guide §5)
     y += 20 + cardPad;

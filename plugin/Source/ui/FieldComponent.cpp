@@ -903,7 +903,7 @@ void FieldComponent::showShapeMenu (int index)
     SafePointer<FieldComponent> safe (this);
     auto menu = shapeMenu (index);
     menu.setLookAndFeel (&getLookAndFeel());   // or it takes JUCE's own dark colours
-    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index] (int r)
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index, wasPlaying = model.isPlaying()] (int r)
     {
         if (safe == nullptr || r == 0) return;
         auto& md = safe->model;
@@ -924,7 +924,7 @@ void FieldComponent::showShapeMenu (int index)
             case 9: for (int k : targets) md.randomQuad (k); break;
             case 10: md.stopAllPaths(); md.notifyToast ("Every movement stopped."); break;
             case 11: md.randomPlaces(); break;
-            case 12: md.pressPlay(); break;
+            case 12: if (md.isPlaying() == wasPlaying) md.pressPlay(); break;   // only what the menu said
             default:
                 if (r >= 100 && r < 100 + NUM_SHAPES) md.copySound (index, r - 100);
                 if (r >= 300 && r < 300 + NUM_SHAPES) md.copyAll (index, { r - 300 });

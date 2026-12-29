@@ -261,7 +261,7 @@ void TopBar::layout (int without)
     place (panelBtn, kIconButtonWidth);
     place (helpBtn, 52);
     place (recBtn, 128);
-    const int mw = 124 + 22 + 76 + 3 * 6 + (badge ? 86 + 6 : 0) + (peaks ? 2 * (66 + 6) : 0) + (value ? 54 + 6 : 0);
+    const int mw = 124 + 22 + 76 + 4 * 6 + (badge ? 86 + 6 : 0) + (peaks ? 2 * (66 + 6) : 0) + (value ? 54 + 6 : 0);
     masterBox = r.removeFromRight (mw).withSizeKeepingCentre (mw, 32);
     r.removeFromRight (8);
     auto m = masterBox.reduced (6, 0);

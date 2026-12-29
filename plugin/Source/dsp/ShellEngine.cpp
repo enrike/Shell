@@ -12,7 +12,7 @@ namespace
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.141592653589793;
 
-float clampf (float v, float lo, float hi) noexcept { return v < lo ? lo : (v > hi ? hi : v); }
+float clampf (float v, float lo, float hi) noexcept { return ! (v >= lo) ? lo   /* also NaN */ : (v > hi ? hi : v); }
 
 float hermite (float xm1, float x0, float x1, float x2, float t) noexcept
 {
@@ -161,9 +161,14 @@ ShellEngine::ShellEngine()
     }
 }
 
-void ShellEngine::prepare (double sampleRate)
+bool ShellEngine::prepare (double sampleRate)
 {
-    srD = sampleRate > 0 ? sampleRate : 44100.0;
+    const double newRate = sampleRate > 0 && std::isfinite (sampleRate) ? sampleRate : 44100.0;
+    const bool recording = sState == SamplerState::Recording && recBuf != nullptr;
+    if (recording) recBuf->version.fetch_add (1, std::memory_order_relaxed);   // that recording ends here
+    const bool cut = recording && ! sameRate (newRate, srD);
+    if (cut) samplingHeld = true;
+    srD = newRate;
     sr.store (srD);
     kGlide = (float) (1.0 - std::exp (-1.0 / (GLIDE_S * srD)));
     kFx = (float) (1.0 - std::exp (-1.0 / (FX_GLIDE_S * srD)));
@@ -184,9 +189,14 @@ void ShellEngine::prepare (double sampleRate)
         v.stL.assign ((size_t) stutLen, 0.0f);
         v.stR.assign ((size_t) stutLen, 0.0f);
     }
+    const auto late = (size_t) std::max (1, latency());
+    lateL.assign (late, 0.0f);
+    lateR.assign (late, 0.0f);
+    lateEdge.assign (late, (uint8_t) 0);
     frameCounter = 0;
     status.frames = 0;
     reset();
+    return cut;
 }
 
 void ShellEngine::reset() noexcept
@@ -212,6 +222,11 @@ void ShellEngine::reset() noexcept
         clearEffect (v);
         v.rng = 0x9e3779b9u * (uint32_t) (&v - voice.data() + 1);
     }
+    limiter.prepare (srD);
+    std::fill (lateL.begin(), lateL.end(), 0.0f);
+    std::fill (lateR.begin(), lateR.end(), 0.0f);
+    std::fill (lateEdge.begin(), lateEdge.end(), (uint8_t) 0);
+    latePos = 0;
     env = 0;
     wasPlaying = false;
     beatPos = 0;
@@ -241,6 +256,7 @@ void ShellEngine::takeBuffers() noexcept
         }
         v.buf = b;
         v.started = false;
+        v.startAhead = 0;
     }
 }
 
@@ -264,6 +280,7 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
             {
                 v.buf = b = sp;
                 v.started = false;
+                v.startAhead = latency();   // its beat was that long ago
             }
         }
         if (b == nullptr || ! sameRate (b->sr, srD) || b->capacity < 2) continue;   // nothing to record into
@@ -533,7 +550,19 @@ float ShellEngine::readAt (const BufferData& b, const std::vector<float>& ch, do
     const int len = b.len.load (std::memory_order_relaxed);
     const int i = (int) std::floor (pos);
     const float t = (float) (pos - i);
-    auto at = [&] (int k) { return k >= 0 && k < len ? ch[(size_t) k] : 0.0f; };
+    // past an end it reads back from it, as in a mirror: the pass that ends fades out over that, without a step
+    auto at = [&] (int k)
+    {
+        if (k < 0 || k >= len)
+        {
+            if (len < 2) return 0.0f;
+            const int period = 2 * (len - 1);
+            k %= period;
+            if (k < 0) k += period;
+            if (k >= len) k = period - k;
+        }
+        return ch[(size_t) k];
+    };
     return hermite (at (i - 1), at (i), at (i + 1), at (i + 2), t);
 }
 
@@ -552,31 +581,22 @@ void ShellEngine::region (const Voice& v, int len, int& s0, int& s1) const noexc
 
 void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
 {
-    const double span = (double) (s1 - s0);
-    const double pos = v.main.pos;
-    const bool fwd = v.rate >= 0;
-    const double fade = xfadeN * std::abs (v.rate);   // buffer samples the crossfade takes
-    if (pos >= s0 && pos < s1)
-    {
-        // near the loop point: the ending pass fades out over its last 5 ms while the next one fades in from the start
-        const double left = fwd ? (double) s1 - pos : pos - (double) s0;
-        if (v.tail.on || left > fade || span <= 2.0 * fade) return;
-        v.tail = v.main;
-        v.tail.step = -v.tail.amp / (float) xfadeN;
-        v.main.pos = fwd ? (double) s0 + (fade - left) : (double) s1 - 1.0 - (fade - left);
-    }
-    else
-    {
-        // outside the region (it is too short for a crossfade before the end, or the region or the buffer changed)
-        v.tail = v.main;
-        v.tail.step = -v.tail.amp / (float) xfadeN;
-        double p = std::fmod (pos - s0, span);
-        if (p < 0) p += span;
-        v.main.pos = s0 + p;
-    }
+    const double span = (double) (s1 - s0), pos = v.main.pos;
+    if (pos >= s0 && pos < s1) return;
+    // The end of a pass (or the region or the buffer changed). The next one starts exactly there, so a pass lasts the region
+    // divided by the rate; the one that ends fades out under it over what comes after its end (readAt).
+    double fade = std::min (xfadeN, 0.5 * span / std::max (1.0e-6, std::abs (v.rate)));   // over before the next end
+    // a slot recorded in step with its loop: the write head comes `latency` behind and meets what is read back half way
+    if (v.buf == recBuf) fade = std::min (fade, 0.45 * latency());
+    fade = std::max (1.0, fade);
+    v.tail = v.main;
+    v.tail.step = -v.tail.amp / (float) fade;
     v.tail.on = v.tail.amp > 0;
+    double p = std::fmod (pos - s0, span);
+    if (p < 0) p += span;
+    v.main.pos = s0 + p;
     v.main.amp = 0;
-    v.main.step = (float) (1.0 / xfadeN);
+    v.main.step = (float) (1.0 / fade);
 }
 
 void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
@@ -599,7 +619,9 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             v.main = {};
-            v.main.pos = v.rate >= 0 ? (double) s0 : (double) s1 - 1.0;
+            const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
+            v.main.pos = v.rate >= 0 ? (double) s0 + ahead : (double) s1 - 1.0 - ahead;
+            v.startAhead = 0;
             v.main.amp = 1;
             v.main.on = true;
             v.tail.on = false;
@@ -710,11 +732,33 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
 
     outL = yL * v.sw * v.pl;
     outR = yR * v.sw * v.pr;
+    if (! std::isfinite (outL + outR)) { recover (v); outL = outR = 0; }
 }
 
-void ShellEngine::process (const float* inL, const float* inR, float* outL, float* outR, int n, const Params& p) noexcept
+void ShellEngine::recover (Voice& v) noexcept
+{
+    clearEffect (v);
+    std::fill (v.dL.begin(), v.dL.end(), 0.0f);
+    std::fill (v.dR.begin(), v.dR.end(), 0.0f);
+    v.flPhase = v.trPhase = v.lfoPhase = 0;
+    v.toneL.clear();
+    v.toneR.clear();
+    std::copy (std::begin (v.fxT), std::end (v.fxT), std::begin (v.fx));
+    v.g = v.gT; v.pl = v.plT; v.pr = v.prT;
+    v.tone = v.toneT; v.drive = v.driveT; v.speed = v.speedT; v.stereo = v.stereoT;
+    v.started = false;   // it starts again at its pitch
+}
+
+void ShellEngine::process (const float* inL, const float* inR, float* outL, float* outR, int n, const Params& given) noexcept
 {
     buffers.blockSeq.fetch_add (1);   // odd: in process()
+    // a value that is not a number would stay in what glides or counts for ever (guide §10)
+    Params p = given;
+    const Params normal;
+    for (float Params::* f : { &Params::bpm, &Params::masterDb, &Params::pitchMin, &Params::pitchMax, &Params::thresholdDb, &Params::recGainDb })
+        if (! std::isfinite (p.*f)) p.*f = normal.*f;
+    if (! std::isfinite (p.hostBpm) || ! std::isfinite (p.hostPpq)) p.hostValid = false;
+    limiter.on.store (p.limiter, std::memory_order_relaxed);
     takeBuffers();
 
     const bool synced = p.syncToHost && p.hostValid;
@@ -734,7 +778,8 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     if (playing && (! wasPlaying || beatPos < lastBeat)) lastBeat = std::ceil (beatPos - 1e-9) - 1.0;
     wasPlaying = playing;
 
-    const bool samplingOn = p.sampling && playing;
+    if (! p.sampling) samplingHeld = false;
+    const bool samplingOn = p.sampling && playing && ! samplingHeld;
     const bool thresholdOn = p.thresholdDb > kRecThresholdOff + 0.5f;
     const float thrGain = thresholdOn ? dbToGain (p.thresholdDb) : 0.0f;
     if (! playing && sState == SamplerState::Recording && recBuf != nullptr)
@@ -781,6 +826,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         else mGain = mT;
         l *= 0.5f * mGain;
         r *= 0.5f * mGain;
+        limiter.process (&l, &r, 1);   // `latency` late from here on, limited or not
         // a mono output carries the downmix, metered as heard (the sampler keeps Shell's stereo output)
         const float oL = p.monoOut ? 0.5f * (l + r) : l, oR = p.monoOut ? oL : r;
         outL[i] = oL;
@@ -789,8 +835,14 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         pkR = std::max (pkR, std::abs (oR));
 
         // ---- the sampler's source
-        const float a0 = in0 != nullptr && p.numInputs > 0 ? in0[i] : 0.0f;
-        const float a1 = in1 != nullptr && p.numInputs > 0 ? in1[i] : 0.0f;
+        const float x0 = in0 != nullptr && p.numInputs > 0 ? in0[i] : 0.0f;
+        const float x1 = in1 != nullptr && p.numInputs > 0 ? in1[i] : 0.0f;
+        const float a0 = lateL[latePos], a1 = lateR[latePos];   // the input and the beat as late as the output
+        const bool lateBeat = lateEdge[latePos] != 0;
+        lateL[latePos] = std::isfinite (x0) ? x0 : 0.0f;
+        lateR[latePos] = std::isfinite (x1) ? x1 : 0.0f;
+        lateEdge[latePos] = edge ? 1 : 0;
+        if (++latePos >= lateL.size()) latePos = 0;
         float sL = 0, sR = 0;
         switch (p.source)
         {
@@ -816,7 +868,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
                 {
                     nextSlot = 0;
                     sState = thresholdOn ? SamplerState::WaitingInput : SamplerState::WaitingBeat;
-                    if (! thresholdOn && edge) startRecording (p, bpm);
+                    if (! thresholdOn && lateBeat) startRecording (p, bpm);
                 }
                 break;
             case SamplerState::WaitingInput:
@@ -826,7 +878,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
                 break;
             case SamplerState::WaitingBeat:
                 if (! samplingOn) sState = SamplerState::Idle;
-                else if (edge) startRecording (p, bpm);
+                else if (lateBeat) startRecording (p, bpm);
                 break;
             case SamplerState::Recording:
                 break;

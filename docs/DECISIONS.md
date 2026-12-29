@@ -208,3 +208,13 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Icons in the top bar, words of the menus** (2026-12-26, guide §3, rows 22 and 24): as the guide.
 - **The field's menus in the guide's white** (2026-12-26): the shape and vertex menus had JUCE's dark colours, as a menu does
   not take the editor's LookAndFeel by itself. The header colour comes from the template (guide 9ef1b94).
+- **The guide's common changes** (2026-12-29, owner: "apply the common ones"; `SYNC.md` rows 27 to 37): limiter, the wheel
+  over a slider changes nothing, Pitch Range moved whole, `R` held counts once, the system's sound card, a recording ends when
+  the sample rate changes, the pending plugin state. Row 29's `compare_exchange` is not needed: only the audio thread changes
+  the sampler's state. The sampler works 3 ms late with everything, so that the limiter does not shift what is recorded.
+- **Undecided: what SHELL is** (owner, 2026-12-26: to think about): sounds can be imported, but there is no list of them. Only a
+  sampler, or also shapes with sounds of their own as Lauki? Row 26 (a sound inside the app) waits for it.
+- **Loops keep their length** (2026-12-29, owner: "fix the loops"): the 5 ms crossfade took its time from the pass, so a loop of
+  whole beats ran ahead of the beat by 5 ms a pass. Now it comes after the loop point. Sessions made before sound a little
+  different: their loops no longer drift from each other. What is left: a slot is a whole number of samples, so at a tempo whose
+  beat is not one, a pass is up to half a sample off (about 1 ms in 100 passes at most).
