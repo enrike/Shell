@@ -399,8 +399,9 @@ struct SamplerRig : Rig
     }
     void prepareBuffers()
     {
-        for (int n = 0; n < NUM_SHAPES; ++n)
-            pool.ensureCapacity (n, ShellEngine::slotSamples (e->shapes.beats[(size_t) n], bpm, SR), SR);
+        int longest = 0;   // any slot can record into any buffer
+        for (auto& b : e->shapes.beats) longest = std::max (longest, b.load());
+        for (int n = 0; n < NUM_SHAPES; ++n) pool.ensureCapacity (n, ShellEngine::slotSamples (longest, bpm, SR), SR);
     }
     long firstFrame (int n) const   // the input frame its buffer starts with
     {
@@ -497,7 +498,7 @@ void testLoopClick()
     }
     // a slot recorded again over itself, in step with its loop: another sound, no click where the write head comes behind
     SamplerRig s;
-    for (int n = 0; n < NUM_SHAPES; ++n) { s.e->shapes.beats[(size_t) n] = 1; s.e->shapes.slotOn[(size_t) n] = n == 0 ? 1 : 0; }
+    for (int n = 0; n < NUM_SHAPES; ++n) { s.e->shapes.beats[(size_t) n] = 1; s.e->shapes.slotOn[(size_t) n] = n == 0 ? 1 : 0; s.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
     s.prepareBuffers();
     s.shape (0, 0.5f, 1.0f, nullptr);
     const long one = ShellEngine::slotSamples (1, 120, SR);
@@ -859,7 +860,7 @@ float roundTripDb (float gainDb, int rounds)
     const double first = rms (r.pool.bufferOf (0));
     for (int k = 0; k < rounds; ++k)
     {
-        for (int n = 0; n < NUM_SHAPES; ++n) { r.e->shapes.mute[(size_t) n] = n == k ? 0 : 1; r.e->shapes.slotOn[(size_t) n] = n == k + 1 ? 1 : 0; }
+        for (int n = 0; n < NUM_SHAPES; ++n) { r.e->shapes.mute[(size_t) n] = n == k ? 0 : 1; r.e->shapes.slotOn[(size_t) n] = r.e->shapes.locked[(size_t) n] = 0; if (n == k + 1) r.e->shapes.slotOn[(size_t) n] = 1; else r.e->shapes.locked[(size_t) n] = 1; }
         r.e->shapes.x[(size_t) k] = 0.5f;
         r.e->shapes.y[(size_t) k] = 0.5f;
         r.e->shapes.volume[(size_t) k] = DEFAULT_VOLUME;
@@ -916,21 +917,74 @@ void testSampler()
             expect += ShellEngine::slotSamples (beats[n], 120, SR);
         }
         r.run (beat);
-        check (ok, "slot n records into buffer n, one after the other from the first beat");
+        check (ok, "all on, none locked: slot n records into buffer n, one after the other from the first beat");
         check (lens, "each buffer as long as its slot");
         check (cont, "recordings without gaps");
         check (r.e->status.recStarts[0].load() == 2 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
         check (r.e->status.lastRecorded.load() == 7, "the slot that has just recorded");
     }
-    {   // off and locked slots are skipped without taking time
+    {   // the slots and the buffers go round on their own (owner, as the original): eight slots, one buffer that is not locked
+        SamplerRig r;
+        const int beats[8] = { 1, 2, 1, 3, 1, 1, 2, 1 };
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = beats[n]; r.e->shapes.locked[(size_t) n] = n == 4 ? 0 : 1; }
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (r.e->latency() + 10);
+        long at = 0;
+        bool ok = true;
+        for (int n = 0; n < 8; ++n)
+        {
+            ok = ok && r.e->status.recSlot.load() == n && r.e->status.recBuffer.load() == 4 && r.firstFrame (4) == at && r.pool.bufferOf (4)->len.load() == beat * beats[n];
+            at += (long) beat * beats[n];
+            r.run (beat * beats[n]);
+        }
+        check (ok && r.e->status.recStarts[4].load() == 9 && r.e->status.recStarts[2].load() == 0, "eight slots and one buffer: each slot records into it, with its own length");
+    }
+    for (float y : { 0.5f, 0.62f, 0.3f })
+    {   // the same with a steady tone, at several pitches: no click when the next slot is longer or shorter
+        SamplerRig r;
+        const int beats[8] = { 2, 1, 3, 1, 2, 4, 1, 2 };
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = beats[n]; r.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
+        r.prepareBuffers();
+        r.shape (0, 0.5f, y, nullptr);
+        r.input = [] (long f) { return 0.3f * (float) std::sin (2.0 * 3.14159265358979 * 40.0 * (double) f / SR); };   // whole cycles in a beat
+        r.p.sampling = true;
+        r.run (beat * 34);
+        const float step = maxStep (r, 0.2);
+        check (step < 0.6 / (LOOP_XFADE_S * SR) * 2.0, "one buffer, slots of several lengths: no click (" + std::to_string (step) + ")");
+    }
+    {   // two slots, eight buffers
+        SamplerRig r;
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = n == 5 ? 2 : 1; r.e->shapes.slotOn[(size_t) n] = n == 2 || n == 5 ? 1 : 0; }
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (beat * 12 + r.e->latency() + 10, 256, [&] (long) { r.pool.collect(); });
+        bool ok = r.e->status.recStarts[0].load() == 2;
+        for (int n = 1; n < 8; ++n)
+            ok = ok && r.firstFrame (n) == (long) beat * (3 * (n / 2) + n % 2) && r.pool.bufferOf (n)->len.load() == beat * (n % 2 == 0 ? 1 : 2)
+                 && r.e->status.recFrom[(size_t) n].load() == (n % 2 == 0 ? 2 : 5) && r.contiguous (n);
+        check (ok, "two slots and eight buffers: they fill the eight in turn");
+    }
+    {   // everything locked, or every slot off: nothing records, and it goes on when there is something again
+        SamplerRig r;
+        for (auto& l : r.e->shapes.locked) l = 1;
+        r.prepareBuffers();
+        r.p.sampling = true;
+        r.run (beat * 3);
+        const bool none = r.e->status.recSlot.load() == -1 && r.e->status.recBuffer.load() == -1;
+        r.e->shapes.locked[6] = 0;
+        r.run (beat * 2);
+        check (none && r.e->status.recBuffer.load() == 6 && r.pool.bufferOf (6)->len.load() > 0, "all locked: nothing records, until one is not");
+    }
+    {   // off slots and locked buffers are skipped without taking time
         SamplerRig r;
         r.e->shapes.slotOn[1] = 0;
         r.e->shapes.locked[2] = 1;
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (beat * 5 + 10);
-        check (r.firstFrame (0) == 0 && r.firstFrame (3) == beat * 2, "off / locked slots skipped");
-        check (r.firstFrame (1) == -1 && r.firstFrame (2) == -1, "off / locked buffers untouched");
+        check (r.firstFrame (0) == 0 && r.firstFrame (1) == beat * 2 && r.firstFrame (3) == beat * 4, "off slots and locked buffers skipped");
+        check (r.firstFrame (2) == -1, "a locked buffer untouched");
     }
     {   // sampling off: the slot being recorded finishes, then nothing
         SamplerRig r;
@@ -1166,7 +1220,7 @@ void testLimiter()
     // the slots hold the same as without the delay (testSampler: from the beat's own frame), and what is recorded plays on the beat
     SamplerRig r;
     r.prepareBuffers();
-    for (int n = 1; n < NUM_SHAPES; ++n) r.e->shapes.slotOn[(size_t) n] = 0;
+    for (int n = 1; n < NUM_SHAPES; ++n) { r.e->shapes.slotOn[(size_t) n] = 0; r.e->shapes.locked[(size_t) n] = 1; }
     r.shape (0, 0.5f, 1.0f, nullptr);
     r.p.sampling = true;
     const int len = ShellEngine::slotSamples (2, 120, SR);
@@ -1184,7 +1238,7 @@ void testLimiter()
     o.p.recGainDb = 0;
     const int one = ShellEngine::slotSamples (1, 120, SR);
     o.shape (0, 0.5f, 1.0f, makeBuffer (one, SR, [] (int i) { return (float) (i + 1) * 1e-5f; }));
-    for (int n = 0; n < NUM_SHAPES; ++n) { o.e->shapes.beats[(size_t) n] = 1; o.e->shapes.slotOn[(size_t) n] = n == 1 ? 1 : 0; }
+    for (int n = 0; n < NUM_SHAPES; ++n) { o.e->shapes.beats[(size_t) n] = 1; o.e->shapes.slotOn[(size_t) n] = n == 1 ? 1 : 0; o.e->shapes.locked[(size_t) n] = n == 1 ? 0 : 1; }
     o.pool.ensureCapacity (1, one, SR);
     o.run (one / 2);
     o.p.sampling = true;

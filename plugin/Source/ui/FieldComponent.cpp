@@ -17,6 +17,7 @@ static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };
+static constexpr double FINISHED_MS = 400.0;   // a slot that has just recorded is green this long
 
 /** " (stereo phase n°)" for a fill whose hue moves the right channel's effect, else empty. */
 static String stereoText (Colour fill)
@@ -154,6 +155,7 @@ void FieldComponent::timerCallback()
         const uint32_t s = model.recStarts (i);
         if (s != seenStarts[(size_t) i]) { seenStarts[(size_t) i] = s; startedAt[(size_t) i] = now; }
     }
+    if (const int rec = model.recSlot(); rec != seenRec) { if (seenRec >= 0) finishedAt = now; seenRec = rec; }
     updateFrameRate();
     if (needsFrame()) repaint();
 }
@@ -182,6 +184,7 @@ bool FieldComponent::needsFrame()
         const auto& s = model.shapes[(size_t) i];
         if (s.moving() || s.vertexMoving() || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0)) return true;
     }
+    if (now - finishedAt < FINISHED_MS + 100.0) return true;
     // host automation and the host's tempo change these without a notification
     const auto p = model.engineParams();
     const std::array<float, 10> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
@@ -373,7 +376,7 @@ void FieldComponent::paintBar (Graphics& g)
                     Justification::centred, false);
         g.setColour (Colours::white);   // solid (owner): the guides, the background and the shapes do not show through
         g.fillRect (r);
-        if (sampling && k == last && rec != k) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
+        if (sampling && k == last && rec != k && Time::getMillisecondCounterHiRes() - finishedAt < FINISHED_MS) { g.setColour (REC_GREEN.withAlpha (a)); g.fillRect (r); }
         g.setColour (rec == k ? Colour (0xffff0000) : Colour (0xff808080).withAlpha (a));
         g.drawRect (r, rec == k ? 2.0f : 1.0f);
         if (rec == k)
@@ -398,7 +401,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const double now = Time::getMillisecondCounterHiRes();
     const double since = now - startedAt[(size_t) i];
     paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
-    if (model.recSlot() == i)
+    if (model.recBuffer() == i)
     {
         // the original's green frame while its buffer records
         g.setColour (REC_GREEN);
@@ -414,9 +417,9 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
     if (startedAt[(size_t) i] > 0 && since < 200.0 && barVisible())
     {
-        // and the original's green line from its slot to the shape
+        // and the original's green line from the slot that records into it to the shape
         g.setColour (REC_GREEN);
-        g.drawLine (Line<float> (slotArea (i).getCentre(), c), 1.0f);
+        g.drawLine (Line<float> (slotArea (jlimit (0, NUM_SHAPES - 1, model.recFrom (i))).getCentre(), c), 1.0f);
     }
     if (s.lock)
     {
@@ -944,10 +947,10 @@ String FieldComponent::getTooltip()
     if (lastMouse.x >= 0)
     {
         if (const int k = slotAt (lastMouse); k >= 0)
-            return String ("Slot ") + String (k + 1) + ": buffer " + String (k + 1) + " (" + SHAPE_COLOUR_NAMES[k] + ") records "
+            return String ("Slot ") + String (k + 1) + ": records "
                  + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
-                 + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
-        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input round the eight buffers, slot by slot";
+                 + " into the next shape that is not locked" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
+        if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not locked";
         if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm)";
     }
     if (hoverIndex < 0) return {};

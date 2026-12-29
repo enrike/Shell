@@ -81,7 +81,7 @@ void ShapeButton::paint (Graphics& g)
         g.setColour (Colour (0xff2563eb));
         g.fillRect (r.getX() + 4, r.getBottom() - 3, r.getWidth() - 8, 2.0f);
     }
-    if (model.recSlot() == index)
+    if (model.recBuffer() == index)
     {
         g.setColour (Colour (0xff00c000));
         g.drawRoundedRectangle (r.reduced (1.5f), 3.0f, 1.5f);
@@ -289,8 +289,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recThreshold.setRange (kRecThresholdOff, 0.0, 0.0);   // pixel by pixel; shown to 1 dB
     recThreshold.setTooltip ("Wait until the sound reaches this level, then start at once (all the way left = off: start on the next beat)");
     recThreshold.onValueChange = [this] { if (! updating) model.setRecThresholdDb ((float) recThreshold.getValue()); };
-    recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): slot 1 records into buffer 1 "
-                                         "as many beats as it is long, then slot 2 into buffer 2... round the eight, until you stop it. "
+    recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): each slot that is on records as many "
+                                         "beats as it is long into the next shape that is not locked, round and round, until you stop it. "
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
@@ -709,9 +709,9 @@ void InspectorContent::tick()
         recBlink = ! recBlink;
         if (st == SamplerState::Recording)
         {
-            const int slot = model.recSlot();
+            const int slot = std::max (0, model.recSlot()), buffer = std::max (0, model.recBuffer());
             recBadge.set (String::fromUTF8 ("\xe2\x97\x8f REC ") + String (slot + 1) + "/8", Badge::Tone::bad);
-            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (slot + 1) + " (" + SHAPE_COLOUR_NAMES[slot] + ")");
+            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (buffer + 1) + " (" + SHAPE_COLOUR_NAMES[buffer] + ")");
         }
         else if (on && st == SamplerState::WaitingInput) { recBadge.set ("WAITING", Badge::Tone::warn); recBadge.setTooltip ("Waiting for the source to reach the Start at level"); }
         else if (on) { recBadge.set ("NEXT BEAT", Badge::Tone::warn); recBadge.setTooltip ("Starts on the next beat (Play must be on)"); }

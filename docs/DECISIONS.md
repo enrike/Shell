@@ -22,7 +22,7 @@ Decisions taken with the owner while building Shell. Shared ones go to
   lengths in **beats** (1–12), as the original.
 - **(4) Tempo**: own BPM, and as a plugin follow the host's tempo and transport.
 - **(5) Sampling**: as proposed — R (and the SAMPLING card) starts and stops it (see 11), round the eight buffers, locked buffers skipped,
-  slot n always records into buffer n (fixes §6.6), input source as the guide's SAMPLING card; recordings live in
+  slot n always records into buffer n (fixes §6.6; **undone 2026-12-29**, see the end), input source as the guide's SAMPLING card; recordings live in
   memory and are written as WAV files when a session is saved (a deliberate difference from the guide's SAMPLING
   card, which writes one file per recording). **Buffers are stereo.**
 - **(6) Pitch**: as the guide: semitones, linear across the field (x), between Pitch Range min / max (default
@@ -236,3 +236,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Clear sound** (2026-12-29, owner: for each shape, in its menu and in the card): empties the buffer; region, effect, place and
   movements stay. On the selected shapes, as everything in the card and the menu; only over all eight the card asks "Sure?" (guide
   §3). A locked shape is cleared too: Lock keeps it from sampling, as with Clear all buffers.
+- **Slots and shapes are independent** (2026-12-29, owner: "there can be 8 sequences and one active object, or two sequences and 8
+  active objects"): as in the original, one round over the slots that are on and another over the shapes that are not locked. The
+  port had tied slot n to buffer n, taking the original's drift for a bug, so a locked shape also took its slot away. What was a
+  bug there, a buffer with the length of another slot, stays fixed: the slot that records gives the length. A slot that has just
+  recorded is green for 0.4 s, not until the next one finishes.

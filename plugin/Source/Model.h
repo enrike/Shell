@@ -251,6 +251,8 @@ public:
     float playPosOf (int i) const { return engine.status.playPos[(size_t) i].load (std::memory_order_relaxed); }
     SamplerState samplerState() const { return (SamplerState) engine.status.samplerState.load(); }
     int recSlot() const { return engine.status.recSlot.load(); }
+    int recBuffer() const { return engine.status.recBuffer.load(); }           // the buffer it records into
+    int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot that recorded into buffer i last
     float recProgress() const { return engine.status.recProgress.load(); }
     int lastRecorded() const { return engine.status.lastRecorded.load(); }
     uint32_t recStarts (int i) const { return engine.status.recStarts[(size_t) i].load(); }

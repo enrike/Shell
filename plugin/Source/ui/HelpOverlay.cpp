@@ -11,7 +11,7 @@ Shell is a live looping sampler. It records the sound that comes in, a few beats
 
 GET STARTED
 - Press Play (top bar, or Space). The first time, the eight buffers hold the eight sounds of the first Shell (2003), so it already sounds; sampling records over them, and Clear all buffers empties them. They do not come back by themselves.
-- Click sample -> at the top of the field (or press R): on the next beat slot 1 records into buffer 1 (the black shape), then slot 2 into buffer 2 (red)... round the eight, again and again, until you click it (or R) again. Each buffer loops as soon as it has sound.
+- Click sample -> at the top of the field (or press R): on the next beat slot 1 records into the black shape, then slot 2 into the red one... round the eight, again and again, until you click it (or R) again. Each buffer loops as soon as it has sound.
 - Or right-click a shape and import a sound file into its buffer, or drop an audio file on a shape: it gets the sound (a selected shape: the whole selection). Dropped elsewhere it goes to the selected shapes (all of them when none is selected). One sound per drop.
 - With sounds in the buffers, pick a preset in the SESSIONS card (1 Calm to 4 Extreme) to hear what Shell can do with them.
 - Move the shapes. Pull the corners of the square in the SHAPE card, pick its Effect, give it a Fill, turn it.
@@ -19,8 +19,8 @@ GET STARTED
 THE SEQUENCE BAR (top of the field, as the original)
 - sample -> : sampling on / off (R). Red while on.
 - 120 bpm: drag it up / down to change the tempo (30 to 300 bpm). In a plugin with Sync to host on, the host's tempo is used.
-- The eight squares are the eight slots, one per buffer. Drag a square down to make the slot longer: 1 to 12 beats (the number above it). Right-click: the slot off (faint) or on; a slot that is off is skipped. While sampling, the square being recorded is red and the one that has just recorded is green.
-- A new length (or tempo) is used the next time that buffer records. Locked shapes are skipped too.
+- The eight squares are the eight slots: how long each recording is. They are not tied to the shapes: each slot that is on records into the next shape that is not locked, each round at its own pace. Eight slots can feed one shape, or two slots the eight. Drag a square down to make the slot longer: 1 to 12 beats (the number above it). Right-click: the slot off (faint) or on; a slot that is off is skipped. While sampling, the square being recorded is red and the one that has just recorded is green for a moment.
+- A new length (or tempo) is used the next time that slot records. Locked shapes keep their sound; with all of them locked nothing records.
 - Hide Sequence (S, or the button in the SAMPLING card) hides the bar: it is neither drawn nor clickable, and sampling goes on.
 
 SHAPES

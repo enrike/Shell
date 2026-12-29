@@ -754,7 +754,7 @@ struct Runner : private Timer
                 for (int k = 0; k < 200 && m.recSlot() != 0; ++k) render (1, *proc);
                 for (int k = 0; k < 200 && m.recSlot() == 0; ++k) render (1, *proc);
                 render (2, *proc);
-                check (m.lastRecorded() == 0 && m.recSlot() == 2, "slot 1 recorded, slot 2 skipped (locked), slot 3 records (last "
+                check (m.lastRecorded() == 0 && m.recSlot() == 1 && m.recBuffer() == 2, "slot 1 recorded; slot 2 records into shape 3, shape 2 is locked (last "
                                                                        + String (m.lastRecorded()) + ", now " + String (m.recSlot()) + ")");
                 check (std::abs (m.bufferSeconds (0) - 0.5) < 0.001, "buffer 1: one beat at 120 bpm (" + String (m.bufferSeconds (0), 3) + " s)");
                 check (std::abs (m.bufferSeconds (1) - locked2) < 0.001, "buffer 2 (locked) kept its sound");
@@ -1453,10 +1453,10 @@ struct Runner : private Timer
                     check (f.bufferIsBuiltIn (0) && f.info[0].builtIn == "newset0_3", "a copy of a sound inside is one too");
                     // recorded over it is a recording; the state goes to another instance (checked in the next step)
                     fresh.model.stateDir = dir.getChildFile ("state-first");
-                    f.setSlotOn (0, false);
+                    f.setLock (0, true);
                     f.setRecSource (RecSource::Input12);
                     f.setSampling (true);
-                    for (int k = 0; k < 300 && f.recSlot() != 2; ++k) render (1, fresh);
+                    for (int k = 0; k < 300 && f.recBuffer() != 2; ++k) render (1, fresh);
                     check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
                     fresh.getStateInformation (st0);
                     firstBack = std::make_unique<ShellProcessor>();

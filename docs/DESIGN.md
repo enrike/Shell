@@ -71,9 +71,11 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Buffers**: 8 **stereo** buffers. Memory is never allocated on the audio thread: buffers are prepared on the
   message thread (size = the slot's length at the current BPM, or an imported file) and handed over with the
   guide's `AudioBridge`; the old one is freed on the message thread.
-- **Sampler** (original §3.3, bugs fixed): Sampling on → slot 1 starts on the next beat; slot n records as many beats
-  as it is long into **buffer n** (fixes §6.6), then slot n+1, round the eight, overwriting, until Sampling off (the slot
-  being recorded finishes). Slots that are off and locked buffers are skipped without taking time. Writing is in
+- **Sampler** (original §3.3, bugs fixed): Sampling on → the first slot starts on the next beat and records as many beats
+  as it is long, overwriting, then the next one, until Sampling off (the slot being recorded finishes). **Two rounds, independent**
+  (owner, 2026-12-29, as the original): the slots that are on (`nextSlot`) and the buffers that are not locked (`nextBuffer`); each
+  recording takes the next of each, so 8 slots can feed 1 buffer, or 2 slots the 8. The slot gives the length, without the
+  original's gaps (§6.6). Skipped ones take no time. Every unlocked buffer has room for the longest slot (`Model::ensureCapacities`). Writing is in
   place, so a buffer keeps looping while it is recorded (decision 14) and the new sound is heard as the write head
   passes. Changing a slot's length or the BPM affects the **next** recording of that buffer only; imported sounds
   keep their own length (fixes §6.1, §6.4, §6.5). Input source, **Gain** (per source) and **Start at** threshold as the guide's SAMPLING

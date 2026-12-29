@@ -123,6 +123,8 @@ private:
     // recording feedback: when each buffer started recording (ms)
     std::array<uint32_t, NUM_SHAPES> seenStarts {};
     std::array<double, NUM_SHAPES> startedAt {};
+    double finishedAt = 0;                 // when the last slot finished: it is green for a moment
+    int seenRec = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)
 };

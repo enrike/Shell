@@ -50,8 +50,9 @@ inside a DAW, on Windows, macOS and Linux.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
   `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
-- **Sampling** (R): on the next beat slot 1 records its length into buffer 1, then slot 2 into buffer 2, and so on
-  round the eight until you stop it; off slots and locked buffers are skipped. The buffers keep playing while they
+- **Sampling** (R): on the next beat slot 1 records its length into the first shape, then slot 2 into the next, and so on
+  until you stop it. Slots and shapes go round on their own: each slot that is on records into the next shape that is not
+  locked, so eight slots can feed one shape, or two slots the eight. The buffers keep playing while they
   are recorded. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
   output starts at +11.8 dB, so sampling it again and again keeps the level); **Start at** waits for the sound.
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and

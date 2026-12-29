@@ -197,7 +197,9 @@ struct Status
     std::array<std::atomic<float>, NUM_SHAPES> playPos {};                  // 0..1 in the buffer
     std::array<std::atomic<uint32_t>, NUM_SHAPES> recStarts {};             // +1 when a recording into buffer n starts
     std::atomic<int32_t> samplerState { 0 };                                // SamplerState
-    std::atomic<int32_t> recSlot { -1 };                                    // slot / buffer being recorded
+    std::array<std::atomic<int32_t>, NUM_SHAPES> recFrom {};                // the slot that recorded into buffer n last
+    std::atomic<int32_t> recSlot { -1 };                                    // the slot whose turn it is, -1 = none
+    std::atomic<int32_t> recBuffer { -1 };                                  // and the buffer it records into (not always the same number)
     std::atomic<float> recProgress { 0 };                                   // 0..1 of that recording
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
     std::atomic<uint8_t> playing { 0 };
@@ -362,7 +364,9 @@ private:
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen
     bool wasSyncedPlaying = false;
     SamplerState sState = SamplerState::Idle;
-    int nextSlot = 0, recSlot = -1, recPos = 0, recLen = 0;
+    int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...
+    int nextBuffer = 0, recBuffer = -1;  // ...and the buffers that are not locked
+    int recPos = 0, recLen = 0;
     BufferData* recBuf = nullptr;
     float inPkL = 0, inPkR = 0;
     // The limiter gives the output `latency` samples late, so the sampler works that much late with everything: the input and

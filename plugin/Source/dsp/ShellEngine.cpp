@@ -235,9 +235,10 @@ void ShellEngine::reset() noexcept
     recSlot = -1;
     recBuf = nullptr;
     recPos = recLen = 0;
-    nextSlot = 0;
+    recBuffer = -1;
+    nextSlot = nextBuffer = 0;
     status.samplerState = 0;
-    status.recSlot = -1;
+    status.recSlot = status.recBuffer = -1;
 }
 
 void ShellEngine::takeBuffers() noexcept
@@ -251,8 +252,9 @@ void ShellEngine::takeBuffers() noexcept
         {   // the buffer being recorded was replaced: that recording ends here
             recBuf->version.fetch_add (1);
             recBuf = nullptr;
-            recSlot = -1;
-            nextSlot = (n + 1) % NUM_SHAPES;
+            nextSlot = (recSlot + 1) % NUM_SHAPES;
+            nextBuffer = (n + 1) % NUM_SHAPES;
+            recSlot = recBuffer = -1;
             sState = SamplerState::WaitingBeat;
         }
         v.buf = b;
@@ -263,20 +265,24 @@ void ShellEngine::takeBuffers() noexcept
 
 bool ShellEngine::startRecording (const Params&, double bpm) noexcept
 {
+    // the slot gives the length, the next buffer that is not locked gets the sound: eight slots can fill one buffer, or two slots the eight
+    int slot = -1;
+    for (int k = 0; k < NUM_SHAPES && slot < 0; ++k)
+        if (const int s = (nextSlot + k) % NUM_SHAPES; shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) != 0) slot = s;
+    if (slot < 0) return false;
+    const int wanted = slotSamples (shapes.beats[(size_t) slot].load (std::memory_order_relaxed), bpm, srD);
     for (int k = 0; k < NUM_SHAPES; ++k)
     {
-        const int s = (nextSlot + k) % NUM_SHAPES;
-        if (shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) == 0
-            || shapes.locked[(size_t) s].load (std::memory_order_relaxed) != 0)
-            continue;   // off or locked: skipped without taking time
-        int need = slotSamples (shapes.beats[(size_t) s].load (std::memory_order_relaxed), bpm, srD);
-        auto& v = voice[(size_t) s];
+        const int n = (nextBuffer + k) % NUM_SHAPES;
+        if (shapes.locked[(size_t) n].load (std::memory_order_relaxed) != 0) continue;   // skipped without taking time
+        int need = wanted;
+        auto& v = voice[(size_t) n];
         BufferData* b = v.buf;
         const bool fits = b != nullptr && sameRate (b->sr, srD) && b->capacity >= need;
         if (! fits)
         {
             // a bigger buffer (or one at this sample rate) prepared by the message thread
-            BufferData* sp = buffers.spare[(size_t) s].exchange (nullptr);
+            BufferData* sp = buffers.spare[(size_t) n].exchange (nullptr);
             if (sp != nullptr && sameRate (sp->sr, srD) && sp->capacity > 0)
             {
                 v.buf = b = sp;
@@ -291,11 +297,13 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
         b->fromState.store (false, std::memory_order_relaxed);
         b->version.fetch_add (1, std::memory_order_relaxed);
         recBuf = b;
-        recSlot = s;
+        recSlot = slot;
+        recBuffer = n;
         recPos = 0;
         recLen = need;
         sState = SamplerState::Recording;
-        status.recStarts[(size_t) s].fetch_add (1, std::memory_order_relaxed);
+        status.recFrom[(size_t) n].store (slot, std::memory_order_relaxed);
+        status.recStarts[(size_t) n].fetch_add (1, std::memory_order_relaxed);
         return true;
     }
     return false;
@@ -805,7 +813,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     {   // Stop also stops sampling: the recording ends where it is
         recBuf->version.fetch_add (1, std::memory_order_relaxed);
         recBuf = nullptr;
-        recSlot = -1;
+        recSlot = recBuffer = -1;
     }
     if (! playing) sState = SamplerState::Idle;
 
@@ -879,13 +887,13 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         inPkL = std::max (inPkL, std::abs (sL));
         inPkR = std::max (inPkR, std::abs (sR));
 
-        // ---- the sampler (docs/DESIGN.md §3): slot n records its beats into buffer n, round the eight
+        // ---- the sampler (docs/DESIGN.md §3): each slot that is on records its beats into the next buffer that is not locked
         switch (sState)
         {
             case SamplerState::Idle:
                 if (samplingOn)
                 {
-                    nextSlot = 0;
+                    nextSlot = nextBuffer = 0;
                     sState = thresholdOn ? SamplerState::WaitingInput : SamplerState::WaitingBeat;
                     if (! thresholdOn && lateBeat) startRecording (p, bpm);
                 }
@@ -914,8 +922,9 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
                 recBuf->version.fetch_add (1, std::memory_order_relaxed);
                 status.lastRecorded.store (recSlot, std::memory_order_relaxed);
                 nextSlot = (recSlot + 1) % NUM_SHAPES;
+                nextBuffer = (recBuffer + 1) % NUM_SHAPES;
                 recBuf = nullptr;
-                recSlot = -1;
+                recSlot = recBuffer = -1;
                 sState = SamplerState::WaitingBeat;
                 if (! samplingOn) sState = SamplerState::Idle;
                 else startRecording (p, bpm);   // the next slot follows at once (on the beat)
@@ -938,6 +947,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     }
     status.samplerState.store ((int32_t) sState, std::memory_order_relaxed);
     status.recSlot.store (sState == SamplerState::Recording ? recSlot : -1, std::memory_order_relaxed);
+    status.recBuffer.store (sState == SamplerState::Recording ? recBuffer : -1, std::memory_order_relaxed);
     status.recProgress.store (sState == SamplerState::Recording && recLen > 0 ? (float) recPos / (float) recLen : 0.0f,
                               std::memory_order_relaxed);
     status.playing.store (playing ? 1 : 0, std::memory_order_relaxed);
