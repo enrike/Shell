@@ -1192,6 +1192,14 @@ void testLimiter()
     const auto* rec = o.pool.bufferOf (1);
     check (near (rec->L[(size_t) one / 2], 0.5e-5 * (one / 2 + 1), 2e-5), "limiter: the output is sampled from the beat, without delay ("
            + std::to_string (rec->L[(size_t) one / 2] * 2e5) + " for " + std::to_string (one / 2 + 1) + ")");
+
+    // a broken file, with absurd values: never over 0 dBFS, and the sound comes back
+    Rig bad;
+    bad.p.limiter = true;
+    bad.shape (0, 0.5f, 1.0f, makeBuffer (bad.frames (4.0), SR, [] (int i) { return i == 1000 ? 1.0e30f : i == 1010 ? 12345.0f : 0.5f * (float) std::sin (i * 0.05); }));
+    bad.run (bad.frames (3.5));
+    const float top = bad.peak (0, bad.L.size()), after = bad.peak (bad.L.size() - (size_t) bad.frames (0.2), bad.L.size());
+    check (std::isfinite (top) && top <= 1.00001f && after > 0.1f, "limiter: a file with absurd values never goes over 0 dBFS (peak " + std::to_string (top) + "), and it sounds afterwards (" + std::to_string (after) + ")");
 }
 
 void testNotANumber()

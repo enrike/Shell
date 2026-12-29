@@ -632,7 +632,7 @@ void InspectorContent::syncParams()
     const int g = (int) std::lround (model.param ("pitchGrid"));
     gridBox.setSelectedItemIndex (g, dontSendNotification);
     scaleBox.setSelectedItemIndex ((int) std::lround (model.param ("scale")), dontSendNotification);
-    scaleBox.setEnabled (g == (int) PitchGrid::Scale);
+    ixi::ui::enableMenu (scaleBox, g == (int) PitchGrid::Scale);   // the shortcuts go on working (guide §10)
     effectsRow.seg.setState (model.flag ("effectsOn"));
     pitchRow.seg.setState (model.flag ("pitchOn"));
     syncRow.seg.setState (model.flag ("syncToHost"));
