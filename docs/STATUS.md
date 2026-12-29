@@ -166,9 +166,9 @@ on a change; the square in the SHAPE card too). Standalone under Xvfb + JACK dum
 Same branch, rows 22 and 24 of `SYNC.md`: Panel and Full Screen are icons; the shape menu has copy all to, stop / play and
 stop all movements; right-drag with Shift copies all, with a label next to the pointer; an Esc that closed a menu and
 stays held does nothing more. What "all" copies: DECISIONS (owner's OK).
-Then branch **`guide-commons`** (from `main`, 2026-12-29): `SYNC.md` rows 27 to 37 without 26 (DECISIONS, DESIGN §3). Not yet
-tried by the owner. Pushed (f75e329), Linux build 52485275077. On top of it, the loops (DECISIONS): a pass was
-5 ms shorter than its sound, now it is exact.
+Then branch **`guide-commons`** (from `main`, 2026-12-29): `SYNC.md` rows 27 to 37 without 26 (DECISIONS, DESIGN §3), and the
+loops (DECISIONS): a pass was 5 ms shorter than its sound, now it is exact. Tried by the owner on Linux (build 52494229074), all
+OK, and merged (2026-12-29).
 1. No release yet (`v0.1.0`): the owner tries only Linux; macOS and Windows have only the CI's tests and pluginval.
 2. The Release notes must say: a DAW automation of `Scale` recorded before may change scale.
 
