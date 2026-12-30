@@ -428,11 +428,24 @@ void Model::pushShape (int i)
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
-    t.mute[n].store (s.mute ? 1 : 0, relaxed);
+    t.mute[n].store (heard (i) ? 0 : 1, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
     t.locked[n].store (s.lock ? 1 : 0, relaxed);
     t.regionStart[n].store (s.regionStart, relaxed);
     t.regionEnd[n].store (s.regionEnd, relaxed);
+}
+
+void Model::pushMutes()
+{
+    for (int i = 0; i < NUM_SHAPES; ++i) engine.shapes.mute[(size_t) i].store (heard (i) ? 0 : 1, relaxed);
+}
+
+void Model::setSolo (bool on)
+{
+    if (on == solo) return;
+    solo = on;
+    if (on) notifyToast (selected.empty() ? "Solo: select a shape to hear it alone." : "Solo: only the selected shapes are heard.");
+    notifySelection();
 }
 
 void Model::pushSequence()
@@ -1365,6 +1378,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (std::all_of (shapes.begin(), shapes.end(), [] (const Shape& s) { return s.lock; })) { shapes[0].lock = false; pushShape (0); }
     pushSequence();
     selected.clear();
+    solo = false;   // or only what was selected would be heard
     if (const auto* sel = data["selected"].getArray())
         for (const auto& v : *sel)
         {
@@ -1496,6 +1510,7 @@ void Model::newSession()
     }
     pushSequence();
     selected.clear();
+    solo = false;   // or only what was selected would be heard
     shown = 0;
     background = DEFAULT_BACKGROUND;
     ++imageRequest;
@@ -1530,6 +1545,7 @@ void Model::resetToDefault()
     sequenceVisible = true;
     notifySettings();
     notifyShapes();
+    setSolo (false);
     notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");
 }
 

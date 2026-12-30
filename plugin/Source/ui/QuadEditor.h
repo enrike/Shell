@@ -72,7 +72,7 @@ public:
         g.drawRect (a.expanded (1.0f), 1.0f);
         const int i = model.shown;
         const auto q = model.quadOf (i);
-        const float alpha = model.shapes[(size_t) i].mute ? 0.4f : 1.0f;
+        const float alpha = model.heard (i) ? 1.0f : 0.4f;
         drawShape (g, a, q, SHAPE_COLOURS[i].withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
         g.setFont (mono (9.0f));
         for (int k = 0; k < 4; ++k)

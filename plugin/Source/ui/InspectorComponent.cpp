@@ -68,7 +68,7 @@ void ShapeButton::paint (Graphics& g)
     g.setColour (isShown ? slate700 : slate200);
     g.drawRoundedRectangle (r, 3.0f, isShown ? 1.5f : 1.0f);
     const float s = std::min (r.getWidth(), r.getHeight()) - 10.0f;
-    const float alpha = model.shapes[(size_t) index].mute ? 0.25f : 1.0f;
+    const float alpha = model.heard (index) ? 1.0f : 0.25f;
     drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index), SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
                model.shapes[(size_t) index].fill.withMultipliedAlpha (alpha));
     if (model.selected.count (index) > 0)
@@ -165,7 +165,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -237,6 +237,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // when every one of them is on, and a click sets them all (on, when they are mixed)
     muteBtn.setTooltip ("Mute the shape (also in its right-click menu); lit when every one is muted. Acts on the selected shapes, or on all of them when none is selected.");
     muteBtn.onClick = [this] { toggleOnCard (0); };
+    soloBtn.setTooltip ("Solo: only the selected shapes are heard, and it follows the selection (none selected: all of them). The others go on moving and "
+                        "recording; a muted one stays silent. Not saved in the sessions");
+    soloBtn.onClick = [this] { model.setSolo (! model.solo); };
     reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
     reverseBtn.onClick = [this] { toggleOnCard (1); };
     lockBtn.setTooltip ("Protect the sound: sampling does not record over it, it goes on to the next shape (one at least always stays unprotected); lit when every one is protected. Acts on the selected shapes, or on all of them when none is selected.");
@@ -509,6 +512,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     clearSoundBtn.setEnabled (model.anySound (targets));
     if (clearSoundBtn.isArmed() && (! model.cardActsOnAll() || ! clearSoundBtn.isEnabled())) clearSoundBtn.disarm();   // "Sure?" never stays over another target
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
+    soloBtn.setStyle (model.solo ? Btn::play() : Btn::normal());
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
@@ -833,7 +837,9 @@ void InspectorContent::resized()
     y += 13;
     values2.setBounds (ix, y, iw - clearW - 4, 13);
     y += 13 + 5;
-    rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
+    rowOf ({ &muteBtn, &soloBtn, &reverseBtn }, btnH);
+    y += 4;
+    rowOf ({ &lockBtn, &resetBtn, &randomBtn }, btnH);
     y += 4;
     labelled (volLbl, volSlider, &volVal, 52, 56, 20);
     y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")

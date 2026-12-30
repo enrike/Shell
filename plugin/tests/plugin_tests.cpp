@@ -1342,6 +1342,36 @@ struct Runner : private Timer
                     snapshot ("clear_sound@2x.png", 2.0f);
                 }
                 {
+                    // ---- Solo: only the selected shapes are heard, as in Clinamen
+                    const auto selWas = m.selected;
+                    auto& c = editor->getInspector().content;
+                    auto& em = proc->engine.shapes.mute;
+                    std::array<bool, NUM_SHAPES> mutes {};
+                    for (int k = 0; k < NUM_SHAPES; ++k) { mutes[(size_t) k] = m.shapes[(size_t) k].mute; m.setMute (k, k == 5); }
+                    auto only = [&] (std::set<int> on) { bool ok = true; for (int k = 0; k < NUM_SHAPES; ++k) ok = ok && (em[(size_t) k].load() == 0) == (on.count (k) > 0); return ok; };
+                    m.clearSelection();
+                    c.soloBtn.onClick();
+                    check (m.solo && only ({ 0, 1, 2, 3, 4, 6, 7 }) && toasts.last.contains ("select a shape"), "Solo with none selected: all are heard");
+                    m.selectOnly (2);
+                    const bool one = only ({ 2 });
+                    m.toggleSelected (5);
+                    check (one && only ({ 2 }) && ! m.shapes[3].mute, "Solo follows the selection; Mute wins and does not change");
+                    m.selectOnly (3);
+                    m.setVolume (0, m.shapes[0].volume);   // a change of one that is left out does not bring it back
+                    check (only ({ 3 }), "Solo: another selected, that one is heard");
+                    const var js = JSON::parse (JSON::toString (m.toSessionJson ({}, {}, false)));
+                    check (! (bool) js["shapes"][0]["mute"], "Solo is not saved, nor as Mute");
+                    c.soloBtn.onClick();
+                    check (! m.solo && only ({ 0, 1, 2, 3, 4, 6, 7 }), "Solo off: all again");
+                    const auto other = std::make_unique<ShellProcessor>();
+                    other->model.selectOnly (1);
+                    other->model.setSolo (true);
+                    other->model.applySessionJson (js, {});
+                    check (! other->model.solo, "opening a session turns Solo off");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setMute (k, mutes[(size_t) k]);
+                    m.setSelection (selWas);
+                }
+                {
                     // ---- one slot always on, one shape always unprotected
                     std::array<bool, NUM_SHAPES> on {}, locks {};
                     for (int k = 0; k < NUM_SHAPES; ++k) { on[(size_t) k] = m.slotOn[(size_t) k]; locks[(size_t) k] = m.shapes[(size_t) k].lock; m.setLock (k, false); m.setSlotOn (k, true); }

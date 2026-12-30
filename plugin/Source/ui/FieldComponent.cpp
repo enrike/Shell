@@ -188,7 +188,7 @@ void FieldComponent::updateFrameRate()
     for (const auto& s : model.shapes) moving = moving || s.moving() || s.vertexMoving();
     bool sounding = false;
     if (! moving && model.isPlaying())
-        for (int i = 0; i < NUM_SHAPES; ++i) sounding = sounding || (! model.shapes[(size_t) i].mute && model.bufferSeconds (i) > 0);
+        for (int i = 0; i < NUM_SHAPES; ++i) sounding = sounding || (model.heard (i) && model.bufferSeconds (i) > 0);
     const int ms = 1000 / (moving ? 60 : sounding ? 30 : 15);
     if (getTimerInterval() != ms) startTimer (ms);
 }
@@ -428,7 +428,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const auto c = toPx (model.positionOf (i));
     const float sz = shapePx (i);
     const auto r = Rectangle<float> (sz, sz).withCentre (c);
-    const float a = s.mute ? MUTED_ALPHA : 1.0f;
+    const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (a);
     const auto drawn = drawShape (g, r, model.quadOf (i), col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation).getUnion (r);
 
@@ -507,7 +507,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
     t = jlimit (0.0f, 1.0f, t);
     const float height = std::min (9.0f, 0.2f * shapePx (i));   // how far it swings, each way
     const float x0 = r.getX(), w = r.getWidth(), y0 = r.getBottom() + 4.0f + height;   // r: the turned shape's bounds
-    const float a = s.mute ? MUTED_ALPHA : 1.0f;
+    const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour rest = (ink() == Colours::black ? Colour (0xff94a3b8) : Colour (0xff6b7280)).withAlpha (a), played = Colour (0xffe11d48).withAlpha (a);
 
     constexpr int window = 276;   // points: 25 ms
@@ -1046,7 +1046,7 @@ String FieldComponent::getTooltip()
     const float pan = pos.x * 2.0f - 1.0f;
     const auto v = ShellEngine::quadValues (model.quadOf (i).data());
     String t;
-    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : "") << (s.lock ? ", protected" : "")
+    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : model.heard (i) ? "" : ", left out by Solo") << (s.lock ? ", protected" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
