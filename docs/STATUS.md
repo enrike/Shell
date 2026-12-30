@@ -205,3 +205,4 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
   shape started late, and a path whose memory was reused did not start again: `PathData::id`, `Model::setMovePaths`). Not reproduced: the owner
   saw one of the eight stay still after M + drag (its Speed at x0?).
   Checks (owner, 2026-12-30): while ideas are tried, only the quick tests (g++ 13, engine at 48 kHz, plugin tests); everything before a merge.
+  For later: `docs/IDEAS.md` (effects from a shape of N vertices).
