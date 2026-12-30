@@ -66,6 +66,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
 - **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
   shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
+- **Edit Paths** (owner, 2026-12-30; `E`, `Model::editPaths`, not saved): the paths of the selected shapes over the shapes, in their colour, with handles (`PathEdit.h`). The
+  points of a path keep their times, and its `id`, so the engine goes on from the same moment (`BufferPool::changeMovePath`).
 - **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed
   in a loop, in real time (positions with time stamps, interpolated), **on the audio thread** (guide §6), so they
   play with the editor closed and offline; the UI reads the positions back to draw them.
@@ -210,7 +212,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
   label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  M (held) + drag record · G guides · S sequence bar · Q square · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
+  M (held) + drag record · G guides · S sequence bar · Q square · E edit paths · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
   (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
   Shift + drag and the context menu.)
 

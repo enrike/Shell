@@ -1116,6 +1116,17 @@ void BufferPool::setMovePath (int n, std::unique_ptr<PathData> p)
     collect();
 }
 
+void BufferPool::changeMovePath (int n, std::unique_ptr<PathData> p)
+{
+    if (n < 0 || n >= NUM_SHAPES || p == nullptr) return;
+    const PathData* now = engine.shapes.movePath[(size_t) n].load();
+    p->id = now != nullptr ? now->id : nextPathId++;   // the engine tells a new path by its id
+    const PathData* raw = p.get();
+    paths.push_back (std::move (p));
+    engine.shapes.movePath[(size_t) n].exchange (raw);
+    collect();
+}
+
 void BufferPool::setVertexPath (int n, int vertex, std::unique_ptr<PathData> p)
 {
     if (n < 0 || n >= NUM_SHAPES || vertex < 0 || vertex >= 4) return;

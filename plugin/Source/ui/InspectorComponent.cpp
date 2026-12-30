@@ -160,7 +160,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &squareBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &squareBtn, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -251,6 +251,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
     squareBtn.setTooltip ("Hide or show the window with the shape's square, at the top left of the field while a shape is selected (Q)");
     squareBtn.onClick = [this] { if (onToggleSquare) onToggleSquare(); };
+    editPathsBtn.setTooltip ("Draw the movement of the selected shapes on the field, with points to drag: the line follows and keeps its timing (E)");
+    editPathsBtn.onClick = [this] { if (onToggleEditPaths) onToggleEditPaths(); };
     clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
     clearMoveBtn.onClick = [this]
     {
@@ -579,6 +581,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
     squareBtn.setButtonText (model.squareVisible ? "Hide Square (Q)" : "Show Square (Q)");
     squareBtn.setStyle (model.squareVisible ? Btn::normal() : Btn::active());
+    editPathsBtn.setStyle (model.editPaths ? Btn::active() : Btn::normal());
     seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
     seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
 }
@@ -840,7 +843,9 @@ void InspectorContent::resized()
     values3.setBounds (ix, y, iw / 2, 13);
     values4.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13 + 5;
-    rowOf ({ &squareBtn, &clearMoveBtn }, btnH);
+    rowOf ({ &squareBtn }, btnH);
+    y += 4;
+    rowOf ({ &editPathsBtn, &clearMoveBtn }, btnH);
     y += 4;
     rowOf ({ &muteBtn, &soloBtn, &reverseBtn }, btnH);
     y += 4;

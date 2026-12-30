@@ -28,6 +28,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onToggleSequence = [this] { toggleSequence(); };
     c.onToggleSquare = [this] { toggleSquare(); };
+    c.onToggleEditPaths = [this] { toggleEditPaths(); };
     c.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
     field.onImport = [this] (std::set<int> t) { chooseSound (t); };
@@ -154,6 +155,17 @@ void ShellEditor::toggleSquare()
     proc.model.notifySettings();
 }
 
+void ShellEditor::toggleEditPaths()
+{
+    auto& m = proc.model;
+    field.cancelDrag();
+    m.editPaths = ! m.editPaths;
+    bool any = false;
+    for (int i : m.selected) any = any || m.shapes[(size_t) i].moving();
+    if (m.editPaths && ! any) m.notifyToast ("Edit Paths: select a shape that moves (hold M and drag one to record its movement).");
+    m.notifySettings();
+}
+
 void ShellEditor::placeSquare()
 {
     // the original's edit window: 200 of the field's 600 units, at its top left. Right of the pitch ruler, under the "+ PITCH" label,
@@ -254,6 +266,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
             return true;
         case 's': toggleSequence(); return true;
         case 'q': toggleSquare(); return true;
+        case 'e': toggleEditPaths(); return true;
         case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
         case 'r':
             if (! rDown) { rDown = true; model.toggleSampling(); }   // held: it does not start and stop again and again

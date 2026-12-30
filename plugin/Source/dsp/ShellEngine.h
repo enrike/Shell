@@ -450,6 +450,8 @@ public:
 
     /** Replaces a path (nullptr stops it). */
     void setMovePath (int n, std::unique_ptr<PathData> p);
+    /** The path edited while it plays: the shape goes on from where it is in it. */
+    void changeMovePath (int n, std::unique_ptr<PathData> p);
     void setVertexPath (int n, int vertex, std::unique_ptr<PathData> p);
 
     void collect();
