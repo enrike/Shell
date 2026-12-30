@@ -23,6 +23,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 - **The field is the whole usable space of the window** (guide §3). Positions normalised 0–1; sizes in units of the
   field's height (600 = the original stage height).
+  Not more than a quarter of a shape goes out of it (owner, 2026-12-31): 0 and 1 are at a margin inside the field (`FieldComponent::stage`), and the pitch ruler and guides with them.
 - **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
@@ -55,7 +56,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
 - **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
   last 25 ms of that shape (effects and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
-  stopped or silent. 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
+  stopped or silent. Over the shape when there is no room under it (`playheadY`). 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
 - **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
   (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected

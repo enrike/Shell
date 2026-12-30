@@ -455,6 +455,26 @@ struct Runner : private Timer
                             check (field.toPx (m.positionOf (2)).getDistanceFrom (a + Point<float> (40, 0)) < 1.5f, "and it is under the pointer");
                         }
                         {
+                            // ---- the edges of the field: not more than a quarter of a shape goes out, with the whole range of pan and pitch
+                            const auto all = field.getLocalBounds().toFloat();
+                            const auto low = field.toPx ({ 0.0f, 0.0f }), high = field.toPx ({ 1.0f, 1.0f });
+                            const float size = SHAPE_UNITS * field.unitPx() * shapeScaleFor (1.0f);
+                            check (std::abs (low.x - 0.25f * size) < 0.01f && std::abs (all.getBottom() - low.y - 0.25f * size) < 0.01f
+                                       && std::abs (all.getRight() - high.x - 0.25f * size) < 0.01f && std::abs (high.y - 0.25f * size) < 0.01f, "a quarter of a shape at most out of the field");
+                            const auto back = field.toNorm (field.toPx ({ 0.3f, 0.8f })), out = field.toNorm ({ -50.0f, all.getBottom() + 50.0f });
+                            check (std::abs (back.x - 0.3f) < 1.0e-5f && std::abs (back.y - 0.8f) < 1.0e-5f && out.x == 0.0f && out.y == 0.0f, "from pixels and back; outside is the edge");
+                            m.stopAllPaths();
+                            m.selectOnly (4);
+                            const auto from = field.toPx (m.positionOf (4));
+                            field.mouseDown (mouseAt (field, from));
+                            field.mouseDrag (dragAt (field, from, { 0.15f * all.getWidth(), all.getBottom() + 80.0f }));
+                            field.mouseUp (dragAt (field, from, { 0.15f * all.getWidth(), all.getBottom() + 80.0f }));
+                            check (m.positionOf (4).y == 0.0f, "dragged past the bottom: it stays on it, at the lowest pitch");
+                            const Rectangle<float> atBottom (100.0f, all.getBottom() - 40.0f, 50.0f, 50.0f), higher (100.0f, 200.0f, 50.0f, 50.0f);
+                            check (field.playheadY (atBottom, 9.0f) < atBottom.getY() && field.playheadY (higher, 9.0f) > higher.getBottom(), "the line of a shape at the bottom is over it");
+                            snapshot ("field_edge@2x.png", 2.0f);
+                        }
+                        {
                             // ---- Edit Paths: a line with a corner and a wobble too small for a handle; drag the corner
                             m.stopAllPaths();
                             PathData p;
@@ -1386,8 +1406,8 @@ struct Runner : private Timer
                             if (img.getPixelAt (x, y).getBrightness() < 0.9f) ++n;
                         return (float) n / (img.getWidth() / 2);
                     };
-                    const int yLine = (int) std::round ((1.0 - yFor (1.2)) * fld.getHeight());
-                    const int yNot = (int) std::round ((1.0 - yFor (1.6)) * fld.getHeight());
+                    const int yLine = (int) std::round (fld.toPx ({ 0.0f, yFor (1.2) }).y);
+                    const int yNot = (int) std::round (fld.toPx ({ 0.0f, yFor (1.6) }).y);
                     check (rowInk (yLine) > 0.6f && rowInk (yNot) < 0.3f,
                            "scales: Pelog's line at +1.2 st, between semitones (" + String (rowInk (yLine), 2) + " / " + String (rowInk (yNot), 2) + ")");
                     m.setParam ("pitchGrid", gridWas);

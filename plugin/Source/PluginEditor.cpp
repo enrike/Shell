@@ -241,7 +241,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
 
     const float step = (mods.isShiftDown() ? 5.0f : 1.0f);
-    const float fw = (float) std::max (1, field.getWidth()), fh = (float) std::max (1, field.getHeight());
+    const float fw = field.stage().getWidth(), fh = field.stage().getHeight();
     if (k.isKeyCode (KeyPress::leftKey))  { model.nudgeSelected (-step / fw, 0); return true; }
     if (k.isKeyCode (KeyPress::rightKey)) { model.nudgeSelected (step / fw, 0); return true; }
     if (k.isKeyCode (KeyPress::upKey))    { model.nudgeSelected (0, step / fh); return true; }

@@ -294,6 +294,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   a host parameter. Off, a tone is cut where the loop ends. Only the fit is optional: the sound is never read back as in a mirror.
 - **Open: the effects** (2026-12-31, owner): that part has to be thought over again, and perhaps they are all taken out. If they stay, they are checked well first, because strange
   sounds have been heard (STATUS).
+- **A shape does not go out of the field more than a quarter** (2026-12-31, owner, who had one half out at the bottom and did not see where a low sound came from): the centres move
+  inside a margin, with the whole range of pan and pitch in it; the ruler and the guides go with them. The line of a shape with no room under it is drawn over it.
 - **Edit Paths** (2026-12-30, owner's idea: "draw the path that each one goes along, with some points to drag"): `E` or a button in the SHAPE card; only the selected
   shapes, or eight paths would fill the field. A recording's hundreds of points show as 20 handles at most (`PathEdit.h`); one takes the line along up to the
   ones next to it: where it goes changes, not when. The shape goes on from where it was. Not saved. The owner tried

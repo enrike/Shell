@@ -29,10 +29,18 @@ public:
     float unitPx() const { return (float) std::max (1, getHeight()) / FIELD_H; }   // pixels per unit
     /** A shape's size on the field: its volume (shapeScaleFor). */
     float shapePx (int index) const { return std::max (8.0f, SHAPE_UNITS * unitPx() * shapeScaleFor (model.volumeOf (index))); }
-    juce::Point<float> toPx (juce::Point<float> n) const { return { n.x * (float) getWidth(), (1.0f - n.y) * (float) getHeight() }; }
+    /** Where the centres of the shapes can be: a little inside the field, so that not more than a quarter of a shape goes out of it (the biggest;
+        turned, its corners a little more). Pan and pitch have their whole range in it. */
+    juce::Rectangle<float> stage() const
+    {
+        const float in = std::max (2.0f, 0.25f * SHAPE_UNITS * unitPx() * shapeScaleFor (1.0f));
+        return { in, in, std::max (1.0f, (float) getWidth() - 2 * in), std::max (1.0f, (float) getHeight() - 2 * in) };
+    }
+    juce::Point<float> toPx (juce::Point<float> n) const { const auto s = stage(); return { s.getX() + n.x * s.getWidth(), s.getY() + (1.0f - n.y) * s.getHeight() }; }
     juce::Point<float> toNorm (juce::Point<float> px) const;
     int shapeAt (juce::Point<float> px) const;              // index, -1 = none (the top one)
     int pitchStepCents() const;
+    float playheadY (juce::Rectangle<float> shape, float height) const;   // the middle of the line of a shape with those bounds
 
     // Edit Paths: the movement of the selected shapes, with points to drag
     struct PathPoint { int shape = -1, handle = -1; bool operator== (const PathPoint& o) const { return shape == o.shape && handle == o.handle; } };
@@ -118,7 +126,7 @@ private:
     float slotDragY = 0;                                    // units, the square's top while it is dragged
     float bpmFrom = 120;
     juce::Point<float> dragStart;                           // px
-    float aspect() const { return (float) std::max (1, getWidth()) / (float) std::max (1, getHeight()); }
+    float aspect() const { const auto s = stage(); return s.getWidth() / s.getHeight(); }
     PathPoint pathPoint, hoverPoint;                        // Drag::PathPoint, and the one under the pointer
     PathData pathWas;                                       // before that drag
     struct Handles { size_t size = 0; double duration = 0; std::vector<int> at; };
