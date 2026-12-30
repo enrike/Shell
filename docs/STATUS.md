@@ -5,15 +5,17 @@ docs/DESIGN.md.
 
 ## Next session, start here (2026-12-30)
 
-- **Branch `metronome`** (from `main` ee38c30), **not merged**. Pushed up to a426b38 (Linux build 52803795189): the end of a loop in step with its beginning. The owner
-  likes it with and without, so on top of it there is a switch, Smooth loops in SETTINGS (DECISIONS).
-- The owner tried a426b38 on Linux: all OK (2026-12-30), and said to merge. ctest passes whole with g++ 13 and g++ 11.
-- To propose to the guide, once the owner has tried it: `dsp/LoopEnds.h` (its §6 says "read back as in a mirror", which is what knocked; Lauki does the same).
-- **Before the merge**: everything, not only the quick tests: ctest with g++ 13 and g++ 11 (since 0f09a64 + ac19c02 only g++ 13 has run them) and
-  `scripts/asan-build.sh`. Then ask the owner, PR and merge with the REST API.
-- **After the merge**: tell the guide session (`session_01UHj6KeN8Fkw14wf1H3qfT4`) the commit, that Isolate is in, and that `dsp/CleanReader.h` and
-  `dsp/Oversampler.h` (and `dsp/LoopEnds.h`) stand on their own, for the apps that change the pitch of a recorded sound or bend the wave (only if the owner likes how
-  they sound). Clinamen reads its samples with linear interpolation and no filter; the other apps were not looked at.
+- `metronome` is merged into `main` (PR 9, 9aee275, 2026-12-30), tried by the owner; ctest with g++ 13 and g++ 11 and `scripts/asan-build.sh` clean. The Smooth loops switch
+  came after the build they tried.
+- `edit-path` (Edit Paths, DECISIONS) goes into `main` after it: the owner tried the build of 4f3549a (run 52818433998), all OK, Smooth loops too. No second part.
+- **The effects are to be thought over again** (owner, 2026-12-31): perhaps they all go. Do not work on them before the owner decides. If they stay, go through them with care first:
+  strange sounds have been heard.
+- **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is not one of those: it sounds with Effects off too. It measures as a second voice: a recorded note
+  with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some
+  28 % from the left by its pan. A sound of 2 or 3 s lasts 20 s there, mostly under what is heard. The owner confirmed it:
+  there was a shape at the bottom edge. Not a bug. The line under a shape, which shows that it sounds, falls outside the field there: proposed to the owner to keep it in sight.
+- For the guide: `dsp/CleanReader.h`, `dsp/Oversampler.h` and `dsp/LoopEnds.h` stand on their own. Its §6 says "read back as in a mirror", which is what knocked; Lauki does the
+  same. Told to the guide session after the merge.
 - **Then v0.1.0**, only when the owner asks: the guide's row 39 (`Limiter.h`) first, and the pending points further down.
 - To think about with the owner: `docs/IDEAS.md`. A menu or card for the imported sounds was also left for later (owner: "to think about before going on").
 - How the owner works: ask before every push and merge; they only test on Linux; chat in Spanish, everything in the project in English.

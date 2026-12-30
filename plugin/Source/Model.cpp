@@ -651,6 +651,18 @@ void Model::setMovePath (int i, PathData p)
     notifyShapes();
 }
 
+void Model::changeMovePath (int i, PathData p)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || ! s->moving() || ! p.valid()) return;
+    s->x = p.x.front();
+    s->y = p.y.front();
+    pushShape (i);
+    s->movePath = p;
+    pool.changeMovePath (i, std::make_unique<PathData> (std::move (p)));
+    notifyShapes();
+}
+
 void Model::setMovePaths (std::vector<std::pair<int, PathData>> group)
 {
     // the engine gets them one after the other with nothing in between: told one by one, the drawing of each delays the next

@@ -67,6 +67,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **Sessions** store the shapes (with their effect, fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
   as WAV files next to the session, imported sounds and the background image are referenced by path. Four presets
   (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start: they keep your sounds.
+- **Edit Paths** (E): the movement of the selected shapes, drawn on the field with a few points to drag; the timing stays.
 - **Smooth loops** (SETTINGS, on at first): the end of a loop is fitted to its beginning, so a held tone goes on without a knock.
   Off, it is cut where it ends. It lasts the same either way.
 - **Limiter** (SETTINGS, on at first): the output never goes over 0 dBFS. An amber label says how much it takes off; a

@@ -2,6 +2,7 @@
 // A JUCE app with a real message loop: the steps advance on a Timer (as in the other ixi apps).
 // Usage: shell_plugin_tests [screenshot_folder]
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "PathEdit.h"
 #include "BinaryData.h"
 #include <thread>
 #include <JuceHeader.h>
@@ -452,6 +453,65 @@ struct Runner : private Timer
                             field.mouseUp (dragAt (field, a, a + Point<float> (40, 0), {}, 350));
                             check (goesOn && little && ! m.shapes[2].moving() && m.shapes[5].moving(), "held and dragged, it stops");
                             check (field.toPx (m.positionOf (2)).getDistanceFrom (a + Point<float> (40, 0)) < 1.5f, "and it is under the pointer");
+                        }
+                        {
+                            // ---- Edit Paths: a line with a corner and a wobble too small for a handle; drag the corner
+                            m.stopAllPaths();
+                            PathData p;
+                            for (int i = 0; i <= 200; ++i)
+                            {
+                                const float u = (float) i / 200.0f;
+                                p.t.push_back (u * 4.0f);
+                                p.x.push_back (0.3f + 0.3f * u);
+                                p.y.push_back ((i < 100 ? 0.4f + 0.3f * u * 2.0f : 0.7f - 0.3f * (u - 0.5f) * 2.0f) + 0.002f * std::sin ((float) i));
+                            }
+                            p.duration = 4.1;
+                            m.setMovePath (2, p);
+                            m.selectOnly (2);
+                            const auto corner = field.toPx ({ p.x[100], p.y[100] });
+                            check (field.pathPointAt (corner).shape < 0, "Edit Paths off: no points");
+                            editor->keyPressed (KeyPress ('e', ModifierKeys(), 'e'));
+                            const auto at = field.pathHandles (2);
+                            const auto hit = field.pathPointAt (corner);
+                            check (m.editPaths && at.size() == 3 && at.front() == 0 && at.back() == 200 && std::abs (at[1] - 100) <= 2 && hit.shape == 2 && hit.handle == 1,
+                                   "Edit Paths (E): the ends and the corner (" + String ((int) at.size()) + " points)");
+                            render (60, *proc);
+                            const auto before = m.positionOf (2);
+                            field.mouseDown (mouseAt (field, corner));
+                            field.mouseDrag (dragAt (field, corner, corner + Point<float> (50, 40)));
+                            render (1, *proc);
+                            const auto after = m.positionOf (2);
+                            check (std::abs (after.x - before.x) < 0.05f && before.x > 0.305f, "it goes on from where it was (" + String (before.x, 3) + " to " + String (after.x, 3) + ")");
+                            const auto& now = m.shapes[2].movePath;
+                            const auto cornerNow = field.toPx ({ now.x[(size_t) at[1]], now.y[(size_t) at[1]] });
+                            check (cornerNow.getDistanceFrom (field.toPx ({ p.x[(size_t) at[1]], p.y[(size_t) at[1]] }) + Point<float> (50, 40)) < 1.0f && now.t == p.t
+                                       && now.x.front() == p.x.front() && now.y.back() == p.y.back(), "the point goes with the pointer; the ends and the times stay");
+                            snapshot ("edit_paths@2x.png", 2.0f);
+                            check (field.cancelDrag() && m.shapes[2].movePath.x == p.x && m.shapes[2].movePath.y == p.y, "Esc: the path as it was");
+                            field.mouseUp (dragAt (field, corner, corner + Point<float> (50, 40)));
+                            field.mouseDown (mouseAt (field, corner));
+                            field.mouseUp (dragAt (field, corner, corner));
+                            check (m.shapes[2].moving() && m.shapes[2].movePath.x == p.x && m.selected == std::set<int> { 2 }, "a click on a point changes nothing");
+                            // a closed path: its two ends go together; a scribble does not fill with points
+                            PathData loop, scribble;
+                            for (int i = 0; i <= 100; ++i)
+                            {
+                                const float a = 6.2831853f * (float) i / 100.0f;
+                                loop.t.push_back ((float) i * 0.02f);
+                                loop.x.push_back (0.5f + 0.2f * std::cos (a));
+                                loop.y.push_back (0.5f + 0.2f * std::sin (a));
+                            }
+                            loop.duration = 2.02;
+                            Random dice (5);
+                            for (int i = 0; i < 900; ++i) { scribble.t.push_back ((float) i * 0.02f); scribble.x.push_back (dice.nextFloat()); scribble.y.push_back (dice.nextFloat()); }
+                            scribble.duration = 18.1;
+                            const auto h = pathedit::handles (loop, 1.3f), many = pathedit::handles (scribble, 1.3f);
+                            const auto pulled = pathedit::moved (loop, h, 0, 0.1f, 0.0f, 1.3f);
+                            check (h.size() >= 6 && (int) h.size() <= pathedit::MAX_HANDLES && std::abs (pulled.x.front() - 0.8f) < 0.001f && std::abs (pulled.x.back() - 0.8f) < 0.001f,
+                                   "a closed path (" + String ((int) h.size()) + " points): its ends go together");
+                            check ((int) many.size() == pathedit::MAX_HANDLES && std::adjacent_find (many.begin(), many.end(), std::greater_equal<int>()) == many.end(), "a scribble: " + String ((int) many.size()) + " points");
+                            editor->keyPressed (KeyPress ('e', ModifierKeys(), 'e'));
+                            check (! m.editPaths, "E again: off");
                         }
                         field.recordKeyDown = recordMovementKeyDown;
                         m.stopAllPaths();

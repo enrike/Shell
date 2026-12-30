@@ -1,5 +1,6 @@
 // Shell — the field. SPDX-License-Identifier: GPL-3.0-or-later
 #include "FieldComponent.h"
+#include "../PathEdit.h"
 #include "../ixi/look/IxiUiKit.h"
 
 namespace shell
@@ -195,6 +196,58 @@ void FieldComponent::timerCallback()
     if (needsFrame()) repaint();
 }
 
+const std::vector<int>& FieldComponent::pathHandles (int shape) const
+{
+    auto& h = handles[(size_t) shape];
+    const auto& p = model.shapes[(size_t) shape].movePath;
+    if (h.size != p.t.size() || h.duration != p.duration) h = { p.t.size(), p.duration, pathedit::handles (p, aspect()) };
+    return h.at;
+}
+
+FieldComponent::PathPoint FieldComponent::pathPointAt (Point<float> px) const
+{
+    PathPoint found;
+    if (! model.editPaths) return found;
+    float nearest = 9.0f;
+    for (int i : model.selected)
+    {
+        const auto& p = model.shapes[(size_t) i].movePath;
+        if (! p.valid()) continue;
+        const auto& at = pathHandles (i);
+        for (int k = 0; k < (int) at.size(); ++k)
+            if (const float d = toPx ({ p.x[(size_t) at[(size_t) k]], p.y[(size_t) at[(size_t) k]] }).getDistanceFrom (px); d < nearest) { nearest = d; found = { i, k }; }
+    }
+    return found;
+}
+
+void FieldComponent::paintPath (Graphics& g, int index)
+{
+    const auto& p = model.shapes[(size_t) index].movePath;
+    if (! p.valid()) return;
+    const Colour col = shapeColourOn (index, ink() != Colours::black);
+    Path line;
+    for (size_t i = 0; i < p.t.size(); ++i)
+    {
+        const auto at = toPx ({ p.x[i], p.y[i] });
+        if (i == 0) line.startNewSubPath (at);
+        else line.lineTo (at);
+    }
+    g.setColour (col.withAlpha (0.55f));
+    g.strokePath (line, PathStrokeType (1.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    const auto& at = pathHandles (index);
+    for (int k = (int) at.size() - 1; k >= 0; --k)
+    {
+        const PathPoint me { index, k };
+        const bool lit = drag == Drag::PathPoint ? pathPoint == me : hoverPoint == me;
+        const float d = lit ? 12.0f : 9.0f;
+        const auto r = Rectangle<float> (d, d).withCentre (toPx ({ p.x[(size_t) at[(size_t) k]], p.y[(size_t) at[(size_t) k]] }));
+        g.setColour (k == 0 || lit ? col : (ink() == Colours::black ? Colours::white : Colour (0xff1e293b)));   // the first one is solid: where it starts
+        g.fillEllipse (r);
+        g.setColour (col);
+        g.drawEllipse (r, 1.5f);
+    }
+}
+
 void FieldComponent::updateFrameRate()
 {
     // 60 frames a second while something moves, 30 while a shape sounds (the oscilloscope under it) or a slot records (its bar falls), 15 otherwise. Only on a change: startTimer begins its wait again, and
@@ -236,6 +289,7 @@ void FieldComponent::updateCursor()
 {
     updateFrameRate();
     if (drag == Drag::Sound && soundMoved) setMouseCursor (MouseCursor::CopyingCursor);
+    else if (drag == Drag::PathPoint || (drag == Drag::None && hoverPoint.shape >= 0)) setMouseCursor (MouseCursor::PointingHandCursor);
     else if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (lastMouse.x >= 0 && (slotAt (lastMouse) >= 0 || (barVisible() && bpmArea().contains (lastMouse)))) setMouseCursor (MouseCursor::UpDownResizeCursor);
@@ -594,6 +648,7 @@ void FieldComponent::paint (Graphics& g)
     for (int pass = 0; pass < 2; ++pass)   // the selected ones on top
         for (int i = 0; i < NUM_SHAPES; ++i)
             if ((model.selected.count (i) > 0) == (pass == 1)) paintShape (g, i);
+    if (model.editPaths) for (int i : model.selected) paintPath (g, i);
     if (barVisible()) paintBar (g);
     if (drag == Drag::Box && ! box.isEmpty())
     {
@@ -732,6 +787,7 @@ bool FieldComponent::cancelDrag()
         model.moveShapes (back);
         model.setMovePaths (stopped);   // the ones that were moving go on
     }
+    else if (what == Drag::PathPoint && moved && model.shapes[(size_t) pathPoint.shape].movePath.t.size() == pathWas.t.size()) model.changeMovePath (pathPoint.shape, pathWas);
     else if (what == Drag::Box) model.setSelection (selectedBefore);
     else if (what == Drag::Bpm) model.setParam ("bpm", bpmFrom);
     return true;   // Slot: its length changes only when it is let go; Sound: nothing is copied
@@ -815,6 +871,19 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         return;
     }
 
+    // a point of a path, over the shapes: one that moves passes over them. M held: a drag records, as always
+    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! (recordKeyDown != nullptr && recordKeyDown()))
+    {
+        drag = Drag::PathPoint;
+        pathPoint = point;
+        pathWas = model.shapes[(size_t) point.shape].movePath;
+        dragStart = pos;
+        moved = false;
+        updateFrameRate();
+        updateCursor();
+        return;
+    }
+
     const int index = shapeAt (pos);
     if (mods.isPopupMenu())
     {
@@ -893,6 +962,17 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         updateCopyAll (e.mods.isShiftDown());
         updateCursor();
         repaint();
+        return;
+    }
+    if (drag == Drag::PathPoint)
+    {
+        if (! moved && e.position.getDistanceFrom (dragStart) < 2.0f) return;
+        const auto now = model.shapes[(size_t) pathPoint.shape].movePath;
+        if (now.t.size() != pathWas.t.size()) { endDrag(); return; }   // it was cleared or recorded again meanwhile
+        moved = true;
+        const auto d = e.position - dragStart;
+        model.changeMovePath (pathPoint.shape, pathedit::moved (pathWas, pathHandles (pathPoint.shape), pathPoint.handle,
+                                                                d.x / (float) std::max (1, getWidth()), -d.y / (float) std::max (1, getHeight()), aspect()));
         return;
     }
     if (drag == Drag::Slot)
@@ -991,7 +1071,7 @@ void FieldComponent::mouseUp (const MouseEvent& e)
 void FieldComponent::mouseDoubleClick (const MouseEvent& e)
 {
     const int index = shapeAt (e.position);
-    if (index < 0 || slotAt (e.position) >= 0) return;
+    if (index < 0 || slotAt (e.position) >= 0 || pathPointAt (e.position).shape >= 0) return;
     const auto targets = model.targetsFor (index);
     for (int k : targets) model.resetQuad (k);   // as the original: back to the square, vertex paths stopped
     model.notifyToast (targets.size() > 1 ? String ("The selected shapes: back to the square (no effects).")
@@ -1002,6 +1082,7 @@ void FieldComponent::mouseMove (const MouseEvent& e)
 {
     lastMouse = e.position;
     hoverIndex = slotAt (e.position) >= 0 ? -1 : shapeAt (e.position);
+    if (const auto over = slotAt (e.position) >= 0 ? PathPoint() : pathPointAt (e.position); ! (over == hoverPoint)) { hoverPoint = over; repaint(); }
     updateCursor();
 }
 

@@ -292,6 +292,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   ends are not alike (a rhythm). The owner's sound at +36 st, cut at half a wave: from a dip of 4.1 dB to 0.4.
 - **Smooth loops, a switch** (2026-12-30, owner: "can it be optional? I like both"): in SETTINGS, for all the shapes, as Lauki's Loop crossfade; on at first, in sessions,
   a host parameter. Off, a tone is cut where the loop ends. Only the fit is optional: the sound is never read back as in a mirror.
+- **Open: the effects** (2026-12-31, owner): that part has to be thought over again, and perhaps they are all taken out. If they stay, they are checked well first, because strange
+  sounds have been heard (STATUS).
+- **Edit Paths** (2026-12-30, owner's idea: "draw the path that each one goes along, with some points to drag"): `E` or a button in the SHAPE card; only the selected
+  shapes, or eight paths would fill the field. A recording's hundreds of points show as 20 handles at most (`PathEdit.h`); one takes the line along up to the
+  ones next to it: where it goes changes, not when. The shape goes on from where it was. Not saved. The owner tried
+  it and it is enough: no adding or deleting points, no drawing a path from nothing, no paths of the vertices.
 - **A quick press on what moves is a click** (2026-12-30, owner: one chases it, so "it nearly always ends up as a drag and it stops"): for the first
   0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
   What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).

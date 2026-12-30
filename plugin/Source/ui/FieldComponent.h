@@ -34,6 +34,11 @@ public:
     int shapeAt (juce::Point<float> px) const;              // index, -1 = none (the top one)
     int pitchStepCents() const;
 
+    // Edit Paths: the movement of the selected shapes, with points to drag
+    struct PathPoint { int shape = -1, handle = -1; bool operator== (const PathPoint& o) const { return shape == o.shape && handle == o.handle; } };
+    const std::vector<int>& pathHandles (int shape) const;    // points of its path
+    PathPoint pathPointAt (juce::Point<float> px) const;      // shape -1 = none
+
     // the sequence bar (as the original: sample ->, 120 bpm, eight slots dragged between y 35 and 140)
     float barLeft() const;                                  // px
     juce::Rectangle<float> sampleLabelArea() const;
@@ -88,6 +93,7 @@ private:
     void paintGuides (juce::Graphics&);
     void paintBar (juce::Graphics&);
     void paintShape (juce::Graphics&, int index);
+    void paintPath (juce::Graphics&, int index);
     void paintPlayhead (juce::Graphics&, int index, juce::Rectangle<float> shapeBounds);
     void paintRings (juce::Graphics&, const std::set<int>& targets);   // the shapes a sound goes to
     void endDrag();
@@ -101,7 +107,7 @@ private:
     juce::Image guides;
     juce::String guidesKey;
 
-    enum class Drag { None, Shapes, Box, Slot, Bpm, Sound } drag = Drag::None;
+    enum class Drag { None, Shapes, Box, Slot, Bpm, Sound, PathPoint } drag = Drag::None;
     int soundFrom = -1;                                     // Drag::Sound: the right-button drag's source shape
     bool soundMoved = false;                                // more than 4 px: a copy, not a click (the menu)
     bool copyingAll = false;                                // Shift: all of the shape, not only its sound
@@ -112,6 +118,11 @@ private:
     float slotDragY = 0;                                    // units, the square's top while it is dragged
     float bpmFrom = 120;
     juce::Point<float> dragStart;                           // px
+    float aspect() const { return (float) std::max (1, getWidth()) / (float) std::max (1, getHeight()); }
+    PathPoint pathPoint, hoverPoint;                        // Drag::PathPoint, and the one under the pointer
+    PathData pathWas;                                       // before that drag
+    struct Handles { size_t size = 0; double duration = 0; std::vector<int> at; };
+    mutable std::array<Handles, NUM_SHAPES> handles;        // worked out once for each recording: they stay while it is edited
     ClickOrDrag clickOrDrag;                                // Drag::Shapes
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;

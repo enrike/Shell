@@ -155,6 +155,7 @@ public:
     /** The field reads as dark (the colour and the image together): light ink on it. */
     bool isFieldDark() const;
     bool guidesVisible = true;
+    bool editPaths = false;                 // Edit Paths (E): the paths of the selected shapes, with points to drag; not saved
     bool squareVisible = true;               // Hide Square (Q): the window with the shown shape's square, over the field
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
@@ -220,6 +221,7 @@ public:
     void snapToPitch0 (int i);
     void randomPlaces();
     void setMovePath (int i, PathData p);
+    void changeMovePath (int i, PathData p);   // edited while it plays: it goes on from where it is
     void setMovePaths (std::vector<std::pair<int, PathData>> group);   // they start together
     void stopMovement (int i);                     // stays where it is now
     void setVertexPath (int i, int vertex, PathData p);
