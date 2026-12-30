@@ -273,3 +273,4 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Solo stays when the selection is cleared** (2026-12-30, owner): a click on the background let all the shapes be heard again, which was odd.
   The last ones selected go on alone (`Model::soloed`). Clinamen still lets all be heard; told to the guide session.
 - **Solo is called Isolate** (2026-12-30, owner, in the guide): it is not the Solo of a mixer but one switch that follows the selection. In the code, `solo`.
+- **A click does not stop a movement** (2026-12-30, owner): a shape or a vertex that moves lost its movement with a click; now only a drag stops it.

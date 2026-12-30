@@ -668,6 +668,12 @@ void FieldComponent::paint (Graphics& g)
 // ---------------------------------------------------------------- mouse
 void FieldComponent::endDrag()
 {
+    if (recordingPath && ! moved)   // M + click: nothing to record, what moved goes on
+    {
+        recordingPath = false;
+        paths.clear();
+        model.setMovePaths (stoppedPaths);
+    }
     if (recordingPath)
     {
         recordingPath = false;
@@ -719,7 +725,7 @@ bool FieldComponent::cancelDrag()
     recordingPath = false;   // a movement being recorded is dropped
     paths.clear();
     endDrag();
-    if (what == Drag::Shapes)
+    if (what == Drag::Shapes && (moved || ! stopped.empty()))
     {
         std::vector<std::pair<int, Point<float>>> back;
         for (auto& [index, p] : from) back.push_back ({ index, p });
@@ -743,6 +749,21 @@ void FieldComponent::showDropTargets (std::set<int> targets, const String& label
     dropTo = std::move (targets);
     dropLabel = label;
     repaint();
+}
+
+void FieldComponent::grabShapes (bool stop)
+{
+    // a drag stops the shapes that move; a click does not (owner: they lost their movement)
+    dragFrom.clear();
+    for (int i : model.selected)
+    {
+        if (stop && model.shapes[(size_t) i].moving())
+        {
+            stoppedPaths.push_back ({ i, model.shapes[(size_t) i].movePath });
+            model.stopMovement (i);
+        }
+        dragFrom.push_back ({ i, model.positionOf (i) });
+    }
 }
 
 void FieldComponent::recordPoint()
@@ -833,16 +854,8 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         axis = -1;
         dragFrom.clear();
         stoppedPaths.clear();
-        for (int i : model.selected)
-        {
-            if (model.shapes[(size_t) i].moving())   // grabbing a moving shape stops it
-            {
-                stoppedPaths.push_back ({ i, model.shapes[(size_t) i].movePath });
-                model.stopMovement (i);
-            }
-            dragFrom.push_back ({ i, model.positionOf (i) });
-        }
         recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
+        grabShapes (recordingPath);
         if (recordingPath)
         {
             pathStart = Time::getMillisecondCounterHiRes();
@@ -894,6 +907,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     {
         auto delta = e.position - dragStart;
         if (! moved && delta.getDistanceFromOrigin() < 2.0f) return;
+        if (! moved && ! recordingPath) grabShapes (true);   // from where they are now
         moved = true;
         if (axisLock)
         {

@@ -202,7 +202,7 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
   Same branch: the oscilloscope in the line under each shape, Isolate (Solo at first), and the square as a window over the field (DECISIONS). Later, the selector beat / bar (DECISIONS).
   Then, all from the owner's tests: the square's window is see-through and goes with the selection; a recording goes to its shape when it is
   complete (written into memory first), with the green line; the falling bar and the red numbers. A group recorded with M replays together (each
-  shape started late, and a path whose memory was reused did not start again: `PathData::id`, `Model::setMovePaths`). Not reproduced: the owner
-  saw one of the eight stay still after M + drag (its Speed at x0?).
+  shape started late, and a path whose memory was reused did not start again: `PathData::id`, `Model::setMovePaths`). The one of the eight
+  that stayed still after M + drag was the one clicked next: a click stopped it, and no longer does.
   Checks (owner, 2026-12-30): while ideas are tried, only the quick tests (g++ 13, engine at 48 kHz, plugin tests); everything before a merge.
   For later: `docs/IDEAS.md` (effects from a shape of N vertices).

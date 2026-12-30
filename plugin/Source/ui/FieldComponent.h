@@ -91,6 +91,7 @@ private:
     void paintRings (juce::Graphics&, const std::set<int>& targets);   // the shapes a sound goes to
     void endDrag();
     void updateCursor();
+    void grabShapes (bool stop);
     void recordPoint();
     juce::Colour ink() const;     // text and slots: black on light fields, light grey on dark ones (colour and image)
     ixi::BackImage::Scaled backScaled;   // the background image scaled to the field, kept between paints

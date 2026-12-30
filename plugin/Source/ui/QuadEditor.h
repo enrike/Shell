@@ -88,15 +88,15 @@ public:
             const auto p = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
             const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
             g.setColour (vertexColour (k));
-            g.fillEllipse (p.x - 4.0f, p.y - 4.0f, 8.0f, 8.0f);
+            g.fillEllipse (p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f);
             if (moving)   // it replays a movement: a red ring
             {
                 g.setColour (juce::Colour (0xffdc2626));
-                g.drawEllipse (p.x - 6.5f, p.y - 6.5f, 13.0f, 13.0f, 1.5f);
+                g.drawEllipse (p.x - 8.5f, p.y - 8.5f, 17.0f, 17.0f, 1.5f);
                 g.setColour (vertexColour (k));
             }
             // the number inside the quad, next to its vertex (as the original)
-            const float dx = (k == 0 || k == 3) ? 9.0f : -19.0f, dy = (k == 0 || k == 1) ? 8.0f : -18.0f;
+            const float dx = (k == 0 || k == 3) ? 11.0f : -21.0f, dy = (k == 0 || k == 1) ? 10.0f : -20.0f;
             g.drawText (juce::String (k + 1), juce::Rectangle<float> (p.x + dx, p.y + dy, 10, 10), juce::Justification::centred);
         }
         if (recording)
@@ -135,19 +135,11 @@ public:
         }
         vertex = v;
         // the drag moves the same vertex (or the four) by the same amount in every selected shape, as a group drag
-        // on the field; grabbing a vertex (or the quad) stops its recorded movement
-        targets.clear();
-        for (int k : model.cardTargets())
-        {
-            std::array<bool, 4> moved {};
-            for (int n = 0; n < 4; ++n)
-                moved[(size_t) n] = (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
-            if (vertex >= 0) model.stopVertexPath (k, vertex);
-            else model.stopVertexPaths (k);
-            targets.push_back ({ k, model.shapes[(size_t) k].quad, {}, moved });
-        }
+        // on the field; dragging a vertex (or the quad) stops its recorded movement, a click does not
+        dragged = false;
         start = e.position;
         recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
+        grab (recording);
         if (recording)
         {
             recStart = juce::Time::getMillisecondCounterHiRes();
@@ -156,8 +148,25 @@ public:
         startTimerHz (60);
     }
 
+    void grab (bool stop)
+    {
+        targets.clear();
+        for (int k : model.cardTargets())
+        {
+            std::array<bool, 4> moved {};
+            for (int n = 0; n < 4; ++n)
+                moved[(size_t) n] = stop && (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
+            if (stop && vertex >= 0) model.stopVertexPath (k, vertex);
+            else if (stop) model.stopVertexPaths (k);
+            targets.push_back ({ k, model.shapes[(size_t) k].quad, {}, moved });
+        }
+    }
+
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (! dragged && e.position.getDistanceFrom (start) < 2.0f) return;
+        if (! dragged && ! recording) grab (true);   // from where they are now
+        dragged = true;
         const auto d = (e.position - start) / scale();
         for (const auto& t : targets)
         {
@@ -186,6 +195,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        if (recording && ! dragged) { cancelDrag(); startTimerHz (15); return; }   // M + click: nothing to record
         if (recording)
         {
             record();
@@ -217,6 +227,7 @@ public:
         vertex = -1;
         for (const auto& t : were)
         {
+            if (! dragged && t.moved == std::array<bool, 4> {}) continue;   // nothing was touched
             model.setQuad (t.shape, t.from);
             for (int k = 0; k < 4; ++k) if (t.moved[(size_t) k]) model.startVertexPath (t.shape, k);
         }
@@ -260,6 +271,7 @@ private:
     struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; std::array<bool, 4> moved; };   // moved: the vertices that were moving
     std::vector<Target> targets;   // the shapes a drag moves: the shown one, or every selected one if it is selected
     juce::Point<float> start;
+    bool dragged = false;   // more than a click
     bool recording = false;
     double recStart = 0;
 };

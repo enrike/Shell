@@ -420,6 +420,27 @@ struct Runner : private Timer
                         }
                         check (still.isEmpty(), "the eight selected, M + drag by each: all move" + still);
                         check (apart < 1.0e-3f, "and they go on moving together (" + String (apart, 4) + ")");
+                        {
+                            // a click (with or without M) on one that moves: it goes on with its movement; a drag stops it
+                            const auto points = m.shapes[2].movePath.t.size();
+                            auto press = [&] (float dx)
+                            {
+                                const auto a = field.toPx (m.positionOf (2));
+                                field.mouseDown (mouseAt (field, a));
+                                Thread::sleep (30);
+                                if (dx > 0) field.mouseDrag (dragAt (field, a, a + Point<float> (dx, 0)));
+                                field.mouseUp (dragAt (field, a, a + Point<float> (dx, 0)));
+                            };
+                            m.selectAll();
+                            press (0);
+                            const bool withM = m.shapes[2].movePath.t.size() == points && m.shapes[5].moving();
+                            field.recordKeyDown = [] { return false; };
+                            press (0);
+                            check (withM && m.shapes[2].moving() && m.shapes[2].movePath.t.size() == points && m.shapes[5].moving(), "a click on a shape that moves: it goes on moving");
+                            m.selectOnly (2);
+                            press (30);
+                            check (! m.shapes[2].moving() && m.shapes[5].moving(), "a drag stops it");
+                        }
                         field.recordKeyDown = recordMovementKeyDown;
                         m.stopAllPaths();
                         m.moveShapes (were);
