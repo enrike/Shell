@@ -1182,6 +1182,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     if (bgImage.has()) settings->setProperty ("image", imageToJson());   // linked, like the buffers (guide §3)
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("sequenceVisible", sequenceVisible);
+    if (! squareVisible) settings->setProperty ("squareVisible", false);   // shown when it says nothing
     root->setProperty ("settings", var (settings.release()));
 
     Array<var> arr, seq, sel;
@@ -1270,6 +1271,7 @@ void Model::applyLook (const var& g, bool keepImage, const File& sessionFile)
         imageFromJson (g["image"], sessionFile);
     guidesVisible = g.hasProperty ("guides") ? (bool) g["guides"] : true;
     sequenceVisible = g.hasProperty ("sequenceVisible") ? (bool) g["sequenceVisible"] : true;
+    squareVisible = g.hasProperty ("squareVisible") ? (bool) g["squareVisible"] : true;
 }
 
 void Model::applySettingsJson (const var& g, bool keepImage, const File& sessionFile)
@@ -1517,6 +1519,7 @@ void Model::newSession()
     bgImage = {};   // as the background colour (guide)
     guidesVisible = true;
     sequenceVisible = true;
+    squareVisible = true;
     {
         const ScopedLock sl (store.lock);
         store.selected = {};
@@ -1543,6 +1546,7 @@ void Model::resetToDefault()
     bgImage = {};
     guidesVisible = true;
     sequenceVisible = true;
+    squareVisible = true;
     notifySettings();
     notifyShapes();
     setSolo (false);

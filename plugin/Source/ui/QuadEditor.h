@@ -1,4 +1,4 @@
-// Shell — the quad editor of the SHAPE card (the original's 200 x 200 edit area, docs/ORIGINAL.md §2.4): the shown
+// Shell — the quad editor, a window over the field's top left (the original's 200 x 200 edit area, docs/ORIGINAL.md §2.4): the shown
 // shape's quad in large, the vertex numbers, the tail. Drag a vertex (near it) to move it, drag inside to move the
 // four (it stops when a vertex would leave the square), M + drag records the movement, double-click = the square,
 // right-click a vertex = Reset / Stop. SPDX-License-Identifier: GPL-3.0-or-later
@@ -66,10 +66,9 @@ public:
     {
         using namespace ixi::ui;
         const auto a = area();
-        g.setColour (juce::Colours::white);
-        g.fillRect (a);
-        g.setColour (slate200);
-        g.drawRect (a.expanded (1.0f), 1.0f);
+        g.fillAll (juce::Colours::white);
+        g.setColour (slate300);
+        g.drawRect (getLocalBounds(), 1);
         const int i = model.shown;
         const auto q = model.quadOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;

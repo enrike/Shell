@@ -57,6 +57,9 @@ private:
     void toggleInspector();
     void toggleGuides();
     void toggleSequence();   // Hide Sequence (S)
+    void toggleSquare();     // Hide Square (Q)
+    void placeSquare();
+    void settingsChanged() override { placeSquare(); }
     void chooseSound (std::set<int> targets);
     void saveSession();
     void importSession();

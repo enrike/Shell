@@ -165,7 +165,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &squareBtn, &values, &values2, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -254,6 +254,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
     randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
     randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
+    squareBtn.setTooltip ("Hide or show the window with the shape's square, at the top left of the field (Q)");
+    squareBtn.onClick = [this] { if (onToggleSquare) onToggleSquare(); };
     clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
     clearMoveBtn.onClick = [this]
     {
@@ -578,6 +580,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
+    squareBtn.setButtonText (model.squareVisible ? "Hide Square (Q)" : "Show Square (Q)");
+    squareBtn.setStyle (model.squareVisible ? Btn::normal() : Btn::active());
     seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
     seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
 }
@@ -827,16 +831,13 @@ void InspectorContent::resized()
         effectBox.setBounds (r);
         y += 22 + 6;
     }
-    // the square: smaller than in v0.1.0 so that the whole panel still fits at 1280 x 960
-    const int qs = std::min (iw, 124);   // 124 since SESSIONS became a card of its own
-    quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
-    y += qs + 2;
-    const int clearW = 98;   // Clear movement: right of the two lines of values
-    clearMoveBtn.setBounds (ix + iw - clearW, y + 1, clearW, btnH);
-    values.setBounds (ix, y, iw - clearW - 4, 13);
+    // the values of the square, which is a window over the field (ShellEditor::placeSquare)
+    values.setBounds (ix, y, iw, 13);
     y += 13;
-    values2.setBounds (ix, y, iw - clearW - 4, 13);
+    values2.setBounds (ix, y, iw, 13);
     y += 13 + 5;
+    rowOf ({ &squareBtn, &clearMoveBtn }, btnH);
+    y += 4;
     rowOf ({ &muteBtn, &soloBtn, &reverseBtn }, btnH);
     y += 4;
     rowOf ({ &lockBtn, &resetBtn, &randomBtn }, btnH);

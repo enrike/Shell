@@ -151,6 +151,7 @@ public:
     /** The field reads as dark (the colour and the image together): light ink on it. */
     bool isFieldDark() const;
     bool guidesVisible = true;
+    bool squareVisible = true;               // Hide Square (Q): the window with the shown shape's square, over the field
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
         SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */

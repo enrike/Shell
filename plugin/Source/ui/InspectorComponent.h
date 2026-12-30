@@ -99,7 +99,9 @@ public:
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
     std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
     ixi::SessionRow sessionRow { "Shell" };
-    QuadEditor quad;
+    QuadEditor quad;   // the shape's square: ShellEditor puts it over the field, not in the panel
+    std::function<void()> onToggleSquare;
+    ixi::ui::StyledButton squareBtn { "Hide Square (Q)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::RegionSection region;
     /** A slider whose double-click runs onDoubleClick (Volume: every shape of the card back to the default). */
     struct ResetSlider : juce::Slider

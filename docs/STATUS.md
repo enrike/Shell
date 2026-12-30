@@ -199,3 +199,5 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
 
 - 2026-12-30: `clear-sound` merged (PR 8, ee38c30). Branch `metronome` (from main): a dot that lights up on each beat and the countdown
   over the slot that records (DECISIONS). Pending for v0.1.0: the guide's row 39 (`Limiter.h`, guide main d305884).
+  Same branch: the oscilloscope in the line under each shape, Solo, and the square as a window over the field (DECISIONS). The owner
+  likes Shell best at 30 bpm with slots of 5 to 8 beats: defaults or longer slots to be decided.

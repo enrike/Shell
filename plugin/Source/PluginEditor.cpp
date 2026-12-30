@@ -13,6 +13,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
     addAndMakeVisible (inspector);
+    addAndMakeVisible (inspector.content.quad);   // over the field, at the top left (owner, as the original)
     addChildComponent (help);
     addChildComponent (toastView);
     toastView.relayout = [this] { toastView.placeIn (field.getBounds()); };
@@ -26,6 +27,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onToggleSequence = [this] { toggleSequence(); };
+    c.onToggleSquare = [this] { toggleSquare(); };
     c.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
     field.onImport = [this] (std::set<int> t) { chooseSound (t); };
@@ -73,6 +75,7 @@ void ShellEditor::resized()
     if (fullView)
     {
         field.setBounds (r);
+        placeSquare();
         exitFullBtn.setBounds (r.getRight() - 12 - 128, 10, 128, 26);
         help.setBounds (r);
         if (toastView.isVisible()) toastView.placeIn (field.getBounds());
@@ -86,6 +89,7 @@ void ShellEditor::resized()
         r.removeFromRight (1);
     }
     field.setBounds (r);
+    placeSquare();
     help.setBounds (getLocalBounds());
     if (toastView.isVisible()) toastView.placeIn (field.getBounds());
 }
@@ -141,6 +145,29 @@ void ShellEditor::toggleSequence()
 {
     proc.model.sequenceVisible = ! proc.model.sequenceVisible;
     proc.model.notifySettings();
+}
+
+void ShellEditor::toggleSquare()
+{
+    inspector.content.quad.cancelDrag();
+    proc.model.squareVisible = ! proc.model.squareVisible;
+    proc.model.notifySettings();
+}
+
+void ShellEditor::placeSquare()
+{
+    // the original's edit window: 200 of the field's 600 units, at its top left. Right of the pitch ruler, under the "+ PITCH" label,
+    // and left of the sequence bar; where that leaves no room, under the bar
+    auto& square = inspector.content.quad;
+    square.setVisible (proc.model.squareVisible);
+    const float x = 56.0f, u = field.unitPx();
+    float y = 36.0f, size = std::min (320.0f, 200.0f * u);
+    if (const float room = field.barLeft() - x - 14.0f; field.barVisible() && room < size)
+    {
+        if (room >= 150.0f) size = room;
+        else y = std::max (y, 165.0f * u);
+    }
+    square.setBounds (Rectangle<float> (x, y, size, size).toNearestInt() + field.getPosition());
 }
 
 void ShellEditor::timerCallback()
@@ -226,6 +253,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
             if (! vDown) { vDown = true; setFullView (! fullView); }   // held: the auto-repeat does not toggle again
             return true;
         case 's': toggleSequence(); return true;
+        case 'q': toggleSquare(); return true;
         case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
         case 'r':
             if (! rDown) { rDown = true; model.toggleSampling(); }   // held: it does not start and stop again and again
@@ -250,6 +278,7 @@ std::set<int> ShellEditor::dropTargetsAt (const StringArray& files, int x, int y
         audio = audio || (! File (f).isDirectory() && ! File (f).hasFileExtension ("json") && ! Model::isImageFile (File (f)) && isInterestedInFileDrag ({ f }));
     if (! audio || ! field.isVisible()) return {};
     const auto p = field.getLocalPoint (this, Point<int> (x, y)).toFloat();
+    if (auto& square = inspector.content.quad; square.isVisible() && square.getBounds().contains (x, y)) return {};   // not a shape hidden under it
     if (! field.getLocalBounds().toFloat().contains (p) || field.slotAt (p) >= 0) return {};
     const int i = field.shapeAt (p);
     return i >= 0 ? proc.model.targetsFor (i) : std::set<int> {};

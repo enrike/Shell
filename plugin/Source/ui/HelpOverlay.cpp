@@ -37,7 +37,7 @@ THE SHAPE CARD
 - The eight buttons select a shape (Shift / Ctrl / Cmd + click adds or removes; right-click: its menu).
 - With several shapes: Mute, Reverse and Protect are lit only when every one is on, and a click sets them all; Volume shows the loudest and moves them all keeping their differences in dB (double-click: all to the default); Effect says (mixed) when they differ; Reset and Random reset or randomise each one; a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer. The square and the region show one of the selected shapes; with none selected they are disabled (Region says "Select a shape").
 - Effect: what the square drives, per shape. Fill: the colour inside the shape and its opacity (click the swatch; right-click or No fill: none). Its lightness is a tone (dark = low-pass, light = high-pass, mid grey = neutral), its saturation a drive (soft clipping); the more opaque, the stronger. Its hue is the stereo phase of the effect's movement: red = both sides move together, yellow / green = the right side a little behind, cyan = opposite (the tremolo pans, the flanger and the filter turn round you), blue / magenta = the right side a little ahead; in Granular / Stutter it spreads the grains across the stereo. Grey or no fill: no stereo phase; the more saturated and opaque, the stronger.
-- The square: drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its value (1H = vertex 1 across, 1V = vertex 1 up / down...). The values are shown under it; hover the square to see what they do in the shape's effect:
+- The square: the window at the top left of the field, with the selected shape in large (Q, or Hide Square in the card, hides it: a shape under it can then be reached). Drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. The further a vertex is from its corner, the stronger its value (1H = vertex 1 across, 1V = vertex 1 up / down...). The values are in the card; hover the square to see what they do in the shape's effect:
   Flanger + Tremolo: 1H tremolo rate, 1V tremolo depth, 2H flanger delay, 2V feedback, 3H flanger depth, 3V flanger speed, 4H flanger level (4V does nothing, as in the original).
   Filter + Delay: 1H low-pass, 1V resonance, 2H high-pass, 2V filter LFO depth, 3H filter LFO speed, 3V delay time (1/16 to 1 beat), 4H delay level, 4V ping-pong feedback.
   Granular / Stutter: 1H stutter length (beats), 1V stutter amount, 2H grain size, 2V grain density, 3H grain position spread, 3V grain pitch spread, 4H grain level, 4V reversed grains.
@@ -83,6 +83,7 @@ Right-drag ............ Copy a shape's sound onto another shape (or the selectio
 Mouse wheel ........... Volume (size) of the shape under it
 Ctrl / Cmd + wheel .... Rotation (effect speed) of the shape under it
 G ..................... Show / hide guides
+Q ..................... Show / hide the square
 S ..................... Show / hide the sequence bar
 V / F11 ............... Full screen (only the field) / back
 Esc ................... One step back: cancel a drag / close this help / leave a text box / leave full screen / select none

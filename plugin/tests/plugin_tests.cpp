@@ -1226,6 +1226,27 @@ struct Runner : private Timer
                     snapshot ("all_shapes@2x.png", 2.0f);
                     m.setSelection (selWas);
                 }
+                {
+                    // ---- the square: a window over the field, right of the pitch ruler and clear of the sequence bar
+                    auto& sq = editor->getInspector().content.quad;
+                    const auto sizeWas = editor->getBounds();
+                    bool clear = true, big = sq.getWidth() > 200;
+                    for (auto wh : { Point<int> (1280, 960), Point<int> (820, 560), Point<int> (1800, 700), Point<int> (900, 1000) })
+                    {
+                        editor->setSize (wh.x, wh.y);
+                        const auto r = sq.getBounds() - editor->getField().getPosition();
+                        bool over = false;
+                        for (int k = 0; k < NUM_SHAPES; ++k) over = over || editor->getField().slotArea (k).intersects (r.toFloat());
+                        over = over || editor->getField().bpmArea().intersects (r.toFloat()) || editor->getField().sampleLabelArea().intersects (r.toFloat());
+                        clear = clear && ! over && editor->getField().getLocalBounds().contains (r) && r.getWidth() >= 124;
+                    }
+                    editor->setSize (sizeWas.getWidth(), sizeWas.getHeight());
+                    check (big && clear, "the square's window: on the field, not over the sequence bar, at four window sizes (" + String (sq.getWidth()) + " px)");
+                    editor->keyPressed (KeyPress ('q', ModifierKeys(), 'q'));
+                    const bool hidden = ! sq.isVisible() && ! m.squareVisible;
+                    editor->getInspector().content.squareBtn.onClick();
+                    check (hidden && sq.isVisible(), "Q and its button hide and show the square");
+                }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
                 check (need <= 960 - 44, "the panel fits without scrolling at 1280x960, SETTINGS closed (" + String (need) + " px)");
@@ -1819,7 +1840,7 @@ struct Runner : private Timer
                     auto still = [&] (int i) { return ! pm.shapes[(size_t) i].moving() && ! pm.shapes[(size_t) i].vertexMoving(); };
                     pm.selectOnly (2);
                     card.syncFromModel();
-                    check (card.clearMoveBtn.isEnabled() && card.clearMoveBtn.getX() >= card.quad.getX(), "Clear movement: enabled while the shape moves");
+                    check (card.clearMoveBtn.isEnabled(), "Clear movement: enabled while the shape moves");
                     const auto at = pm.positionOf (2);
                     card.clearMoveBtn.onClick();
                     int others = 0;
