@@ -306,6 +306,7 @@ void ShellEngine::finishRecording() noexcept
     recSlot = -1;
     nextSlot = (slot + 1) % NUM_SHAPES;
     b->len.store (std::min (recLen, b->capacity), std::memory_order_relaxed);
+    b->ends.make (b->L.data(), b->R.data(), b->len.load (std::memory_order_relaxed), b->sr);
     b->version.fetch_add (1, std::memory_order_relaxed);
     status.lastRecorded.store (slot, std::memory_order_relaxed);
 
@@ -602,27 +603,25 @@ void ShellEngine::effectGranular (Voice& v, float& l, float& r) noexcept
 void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept
 {
     const int len = b.len.load (std::memory_order_relaxed);
-    // past an end it reads back from it, as in a mirror: the pass that ends fades out over that, without a step
-    auto mirror = [len] (int k)
-    {
-        if (len < 2) return 0;
-        const int period = 2 * (len - 1);
-        k %= period;
-        if (k < 0) k += period;
-        return k >= len ? period - k : k;
-    };
+    // past an end the sound goes on with its last period (LoopEnds.h): the pass that ends fades out over that, without a knock
+    auto outside = [&b, len] (int k, float& x, float& y) { b.ends.sample (b.L.data(), b.R.data(), len, k, x, y); };
     // faster than recorded: without aliasing (CleanReader.h)
     const float clean = ixi::CleanReader::mix (rate);
     float cl = 0, cr = 0;
-    if (clean > 0) cleanReader.read (b.L.data(), b.R.data(), len, pos, rate, cl, cr, mirror);
+    if (clean > 0) cleanReader.read (b.L.data(), b.R.data(), len, pos, rate, cl, cr, outside);
     if (clean >= 1.0f) { l = cl; r = cr; return; }
 
     const int i = (int) std::floor (pos);
     const float t = (float) (pos - i);
-    size_t k[4];
-    for (int n = 0; n < 4; ++n) { const int at = i - 1 + n; k[n] = (size_t) (at >= 0 && at < len ? at : mirror (at)); }
-    l = hermite (b.L[k[0]], b.L[k[1]], b.L[k[2]], b.L[k[3]], t);
-    r = hermite (b.R[k[0]], b.R[k[1]], b.R[k[2]], b.R[k[3]], t);
+    float x[4], y[4];
+    for (int n = 0; n < 4; ++n)
+    {
+        const int k = i - 1 + n;
+        if (k >= 0 && k < len) { x[n] = b.L[(size_t) k]; y[n] = b.R[(size_t) k]; }
+        else outside (k, x[n], y[n]);
+    }
+    l = hermite (x[0], x[1], x[2], x[3], t);
+    r = hermite (y[0], y[1], y[2], y[3], t);
     if (clean > 0) { l += (cl - l) * clean; r += (cr - r) * clean; }
 }
 
@@ -1046,6 +1045,7 @@ void BufferPool::publish (int n, std::unique_ptr<BufferData> b)
 {
     if (n < 0 || n >= NUM_SHAPES || b == nullptr) return;
     BufferData* raw = b.get();
+    raw->ends.make (raw->L.data(), raw->R.data(), raw->len.load(), raw->sr);
     buffers.push_back (std::move (b));
     engine.buffers.incoming[(size_t) n].exchange (raw);   // a buffer still waiting there was never taken
     collect();

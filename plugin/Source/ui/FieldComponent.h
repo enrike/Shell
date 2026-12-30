@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include "../Model.h"
+#include "ClickOrDrag.h"
 #include "HeldKeys.h"
 
 namespace shell
@@ -111,6 +112,7 @@ private:
     float slotDragY = 0;                                    // units, the square's top while it is dragged
     float bpmFrom = 120;
     juce::Point<float> dragStart;                           // px
+    ClickOrDrag clickOrDrag;                                // Drag::Shapes
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;
     bool boxAdds = false, moved = false, clickedInGroup = false, modClick = false, addedOnDown = false;

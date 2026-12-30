@@ -93,7 +93,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
   Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
-  after its end, or read back as in a mirror where there is none.
+  after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`).
 - **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
   `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
   (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
@@ -198,7 +198,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`setMouseClickGrabsKeyboardFocus (false)` on the panel, its viewport and its content, guide §10): the arrows go on
   moving the shapes, and a menu in use keeps them.
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
-  group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
+  group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
   mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch

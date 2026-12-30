@@ -25,12 +25,12 @@ static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {},
     return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), p, Time::getCurrentTime(), clicks, false);
 }
 
-/** A drag event: the button held since `down`. */
-static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, ModifierKeys mods = {})
+/** A drag event: the button held since `down`; `laterMs`, as if that much time had gone by. */
+static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, ModifierKeys mods = {}, int laterMs = 0)
 {
     auto src = Desktop::getInstance().getMainMouseSource();
     mods = mods.withFlags (ModifierKeys::leftButtonModifier);
-    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), down, Time::getCurrentTime(), 1, true);
+    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime() + RelativeTime::milliseconds (laterMs), down, Time::getCurrentTime(), 1, true);
 }
 
 struct Runner : private Timer
@@ -438,8 +438,20 @@ struct Runner : private Timer
                             press (0);
                             check (withM && m.shapes[2].moving() && m.shapes[2].movePath.t.size() == points && m.shapes[5].moving(), "a click on a shape that moves: it goes on moving");
                             m.selectOnly (2);
-                            press (30);
-                            check (! m.shapes[2].moving() && m.shapes[5].moving(), "a drag stops it");
+                            press (30);   // quick: the pointer that chases it moves during the click
+                            check (m.shapes[2].moving(), "a quick press on it is a click, also if the pointer moves 30 px");
+                            // held for a moment: a drag from there on, and it comes to the pointer
+                            const auto a = field.toPx (m.positionOf (2));
+                            field.mouseDown (mouseAt (field, a));
+                            render (4, *proc);
+                            field.mouseDrag (dragAt (field, a, a + Point<float> (12, 0), {}, 300));
+                            const bool goesOn = m.shapes[2].moving();
+                            field.mouseDrag (dragAt (field, a, a + Point<float> (14, 0), {}, 320));
+                            const bool little = m.shapes[2].moving();
+                            field.mouseDrag (dragAt (field, a, a + Point<float> (40, 0), {}, 340));
+                            field.mouseUp (dragAt (field, a, a + Point<float> (40, 0), {}, 350));
+                            check (goesOn && little && ! m.shapes[2].moving() && m.shapes[5].moving(), "held and dragged, it stops");
+                            check (field.toPx (m.positionOf (2)).getDistanceFrom (a + Point<float> (40, 0)) < 1.5f, "and it is under the pointer");
                         }
                         field.recordKeyDown = recordMovementKeyDown;
                         m.stopAllPaths();
@@ -477,6 +489,25 @@ struct Runner : private Timer
                     recordVertex ({});
                     q.recordKeyDown = recordMovementKeyDown;
                     check (m.shapes[1].vertexPaths[2].valid(), "quad editor: M + drag records vertex 3");
+                    {
+                        // it moves: a quick press is a click, held it is a drag and the vertex comes to the pointer
+                        const auto vertexNow = [&] { const auto n = m.quadOf (1); return q.toPx (n[4], n[5]); };
+                        q.recordKeyDown = [] { return false; };
+                        auto a = vertexNow();
+                        q.mouseDown (mouseAt (q, a));
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (-20, 0)));
+                        q.mouseUp (dragAt (q, a, a + Point<float> (-20, 0)));
+                        const bool goesOn = m.shapes[1].vertexPaths[2].valid();
+                        a = vertexNow();
+                        q.mouseDown (mouseAt (q, a));
+                        render (3, *proc);
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (-5, 0), {}, 300));
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (-25, 0), {}, 320));
+                        q.mouseUp (dragAt (q, a, a + Point<float> (-25, 0), {}, 330));
+                        q.recordKeyDown = recordMovementKeyDown;
+                        check (goesOn && ! m.shapes[1].vertexPaths[2].valid(), "quad editor: a vertex that moves goes on after a quick press, a held drag stops it");
+                        check (vertexNow().getDistanceFrom (a + Point<float> (-25, 0)) < 1.5f, "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (-25, 0)), 1) + " px)");
+                    }
                     m.resetQuad (1);
                 }
                 // several selected shapes edit together (the SHAPE card, the quad editor, the field's double-click)
@@ -1156,7 +1187,8 @@ struct Runner : private Timer
                         const int grabbed = fld.shapeAt (c4);
                         fld.mouseDown (mouseAt (fld, c4));
                         const auto from = m.positionOf (grabbed);
-                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (60, 40)));
+                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (10, 0), {}, 300));   // it moves: held for a moment
+                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (60, 40), {}, 320));
                         const bool dragged = std::abs (m.positionOf (grabbed).x - from.x) > 0.01f;
                         const auto selWas = m.selected;
                         esc();

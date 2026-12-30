@@ -282,3 +282,11 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   harmonics folded back 18 dB under a high tone; it now runs at four times the rate (`dsp/Oversampler.h`, a file on its own too) and they are gone.
   At -36 st a hum went down to 6 Hz, not heard, and took nearly all the level at the limiter: a second order high-pass before it. The eight
   shapes with full drive: from 3.2 % to 7.5 % of a core. The grains of Granular / Stutter still have aliasing.
+- **No knock where a loop ends** (2026-12-30, owner: "a plock when I get near +36, a little before as I go up", with two recordings): at the end of the
+  sound the pass that ends was read back as in a mirror, which folds a low tone; a longer crossfade does not help. Now the sound goes on with its own last
+  period (`dsp/LoopEnds.h`, a file on its own too). The owner's sound at +36 st: from 8.7 dB over its level at the loop point to 0.7. The
+  crossfade is still 5 ms and a pass its exact length: at the original pitch, a very low tone that does not fit the loop still has a soft step.
+- **A quick press on what moves is a click** (2026-12-30, owner: one chases it, so "it nearly always ends up as a drag and it stops"): for the first
+  0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
+  What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).
+- **SAMPLING does not fold, also with the cards that move** (2026-12-30, owner; guide's row 40): it can be dragged to another place, but stays open.

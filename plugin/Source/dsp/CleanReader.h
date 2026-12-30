@@ -30,7 +30,7 @@ public:
     /** 0: the plain interpolation; 1: this one. In between from a rate of 1 to 1.1, so that a glide has no step. */
     static float mix (double rate) noexcept { return (float) std::clamp ((std::abs (rate) - 1.0) * 10.0, 0.0, 1.0); }
 
-    /** Both channels at a position. `outside (k)` gives the index to read for a k that is not in 0..len - 1. */
+    /** Both channels at a position. `outside (k, l, r)` gives the samples for a k that is not in 0..len - 1. */
     template <class Outside>
     void read (const float* L, const float* R, int len, double pos, double rate, float& l, float& r, Outside&& outside) const noexcept
     {
@@ -47,9 +47,12 @@ public:
                 const float u = (from + (float) n) * inc;
                 const int j = std::min ((int) u, ZEROS * STEPS - 1);
                 const float w = table[(size_t) j] + (u - (float) j) * slope[(size_t) j];
-                const int k = inside ? first + dir * n : at (first + dir * n, len, outside);
-                sumL += w * L[k];
-                sumR += w * R[k];
+                const int k = first + dir * n;
+                float a, b;
+                if (inside || (k >= 0 && k < len)) { a = L[k]; b = R[k]; }
+                else outside (k, a, b);
+                sumL += w * a;
+                sumR += w * b;
                 sum += w;
             }
         };
@@ -62,9 +65,6 @@ public:
 private:
     static constexpr int ZEROS = 12, STEPS = 256;
     static constexpr double CUTOFF = 0.9, BETA = 5.65;
-
-    template <class Outside>
-    static int at (int k, int len, Outside& outside) noexcept { return k >= 0 && k < len ? k : outside (k); }
 
     static double bessel (double x)   // I0
     {

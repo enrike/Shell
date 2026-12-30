@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "CleanReader.h"
+#include "LoopEnds.h"
 #include "Oversampler.h"
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/Limiter.h"
@@ -117,6 +118,7 @@ struct BufferData
     int capacity = 0;
     double sr = 44100.0;
     std::atomic<int> len { 0 };                            // samples in use
+    ixi::LoopEnds ends;                                    // how it goes on past its ends: made when it is complete or published
     std::atomic<bool> imported { false };                  // from a file (keeps its length); false once recorded
     std::atomic<bool> fromState { false };                 // read from a session / state file, unchanged since
     std::atomic<uint32_t> version { 0 };                   // +1 when a recording into it starts and ends (odd: being written)

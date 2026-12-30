@@ -138,7 +138,13 @@ public:
         // on the field; dragging a vertex (or the quad) stops its recorded movement, a click does not
         dragged = false;
         start = e.position;
+        bool moves = false;
+        for (int k : model.cardTargets())
+            for (int n = 0; n < 4; ++n)
+                moves = moves || ((vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid());
         recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
+        clickOrDrag.press (e, moves && ! recording);
+        pressed = model.quadOf (i);
         grab (recording);
         if (recording)
         {
@@ -164,8 +170,15 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (! dragged && e.position.getDistanceFrom (start) < 2.0f) return;
-        if (! dragged && ! recording) grab (true);   // from where they are now
+        if (! dragged && ! clickOrDrag.isDrag (e)) return;
+        if (! dragged && ! recording)
+        {
+            // from where they are now; the vertex under the pointer from where it was pressed, so that it comes to the pointer
+            grab (true);
+            for (auto& t : targets)
+                if (vertex >= 0 && t.shape == model.shown)
+                    for (int n = 2 * vertex; n < 2 * vertex + 2; ++n) t.from[(size_t) n] = pressed[(size_t) n];
+        }
         dragged = true;
         const auto d = (e.position - start) / scale();
         for (const auto& t : targets)
@@ -271,6 +284,8 @@ private:
     struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; std::array<bool, 4> moved; };   // moved: the vertices that were moving
     std::vector<Target> targets;   // the shapes a drag moves: the shown one, or every selected one if it is selected
     juce::Point<float> start;
+    ClickOrDrag clickOrDrag;
+    std::array<float, 8> pressed {};   // the shown shape's quad when the button went down
     bool dragged = false;   // more than a click
     bool recording = false;
     double recStart = 0;

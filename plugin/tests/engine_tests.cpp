@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -509,6 +510,42 @@ void testLoopClick()
     s.run ((int) one * 9);
     const float step = maxStep (s, 1.02);
     check (s.peak ((size_t) one * 4, s.L.size()) > 0.2f && step < 0.01f * (float) (44100.0 / SR), "no click when a slot is recorded again in step with its loop (" + std::to_string (step) + ")");
+}
+
+void testLoopKnock()
+{
+    // a low tone in a loop that does not hold whole cycles, up to the end of the sound (owner: a knock near +36 st): the sharpest bend of the
+    // wave at the loop point against the tone's own. Read back as in a mirror it was up to 4 times what is allowed here
+    struct Case { const char* name; float st; bool reverse; };
+    for (const auto& c : { Case { "no pitch", 0, false }, Case { "+12 st", 12, false }, Case { "+36 st", 36, false }, Case { "+36 st reversed", 36, true } })
+        for (double part : { 0.2, 0.35, 0.5, 0.8 })
+        {
+            const double hz = 47.0, w = 6.283185307179586 * hz / SR * std::exp2 (c.st / 12.0);
+            Rig r;
+            r.p.pitchMin = -36;
+            r.p.pitchMax = 36;
+            r.p.limiter = false;
+            r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
+            r.shape (0, (c.st + 36.0f) / 72.0f, 1.0f, makeBuffer ((int) (SR / hz * (40 + part)), SR, [hz] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * hz / SR * i); }));
+            r.run (r.frames (c.st > 20 ? 0.8 : 2.0));
+            double bend = 0;
+            float top = 0;
+            const int d = std::max (1, (int) (SR / 8000.0));
+            for (size_t i = (size_t) r.frames (0.2); i + (size_t) d < r.L.size(); ++i)
+            {
+                bend = std::max (bend, (double) std::abs (r.L[i + (size_t) d] - 2 * r.L[i] + r.L[i - (size_t) d]));
+                top = std::max (top, std::abs (r.L[i]));
+            }
+            // the crossfade itself has two corners, of up to 2 / its length
+            const double own = 0.25 * (w * w * d * d + 2.0 * d / (LOOP_XFADE_S * SR));
+            if (part == 0.35) std::printf ("  loop of a low tone, %s: bend %.2f of what is allowed\n", c.name, bend / own);
+            check (bend < own * 1.2 && top < 0.27f, std::string ("no knock at the end of a sound that loops, ") + c.name + ", " + std::to_string (part) + " (" + std::to_string (bend / own) + ", " + std::to_string (top) + ")");
+        }
+    // how long it takes: it is done in the audio thread when a recording is complete
+    auto b = makeBuffer ((int) SR * 2, SR, [] (int i) { return (float) std::sin (i * 0.0067); });
+    const auto from = std::chrono::steady_clock::now();
+    for (int k = 0; k < 50; ++k) b->ends.make (b->L.data(), b->R.data(), b->len.load(), b->sr);
+    std::printf ("  the ends of a sound: %.0f us\n", std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - from).count() / 50);
 }
 
 void testEffects()
@@ -1457,6 +1494,7 @@ int main (int argc, char** argv)
     testLoopSeamless();
     testLoopLength();
     testLoopClick();
+    testLoopKnock();
     testDetune();
     testEffects();
     testEffectModes();

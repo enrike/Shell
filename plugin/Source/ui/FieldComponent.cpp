@@ -855,6 +855,9 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         dragFrom.clear();
         stoppedPaths.clear();
         recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
+        bool moving = false;
+        for (int i : model.selected) moving = moving || model.shapes[(size_t) i].moving();
+        clickOrDrag.press (e, moving && ! recordingPath);
         grabShapes (recordingPath);
         if (recordingPath)
         {
@@ -906,8 +909,15 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
     else if (drag == Drag::Shapes)
     {
         auto delta = e.position - dragStart;
-        if (! moved && delta.getDistanceFromOrigin() < 2.0f) return;
-        if (! moved && ! recordingPath) grabShapes (true);   // from where they are now
+        if (! moved && ! clickOrDrag.isDrag (e)) return;
+        if (! moved && ! recordingPath)
+        {
+            // from where they are now; the one under the pointer from where it was pressed, so that it comes to the pointer
+            const auto pressed = dragFrom;
+            grabShapes (true);
+            for (size_t k = 0; k < dragFrom.size() && k < pressed.size(); ++k)
+                if (dragFrom[k].first == grabbedIndex && pressed[k].first == grabbedIndex) dragFrom[k].second = pressed[k].second;
+        }
         moved = true;
         if (axisLock)
         {
