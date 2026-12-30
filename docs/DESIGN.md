@@ -27,13 +27,15 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
   (25 %). Protected (`lock`): a small umbrella. Selected: the guide's selection frame. While its buffer records: the original's
-  green frame, and a green line from its slot to the shape for 200 ms when the recording starts. Trigger feedback
-  (guide): a ring when its buffer starts a new recording.
+  green frame, and a green line from the slot to the shape for 200 ms, when a recording reaches it. Trigger feedback
+  (guide): a ring at the same time.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
   left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
-  original); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
+  original), with a dot that lights up on each beat while Shell plays (silent metronome; red while sampling); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
   (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
-  original's drag), the number of beats above it; right-click = slot off (30 %) / on; the slot that has just
+  original's drag), the number of beats above it (while it records, the beats left, in red); right-click = slot off (30 %) / on. Under the tempo, `beat bar`:
+  what the numbers count (owner, 2026-12-30; `Model::slotBars`, a bar = 4 beats; key `sequenceUnit`, only when "bar"). A recording starts on
+  the next beat in both. The slot that has just
   recorded turns green. Sizes in units of the field's height, so it keeps the original's proportions; the whole
   strip is **centred horizontally** at the top of the field (owner, 2026-12-17) and stays centred when the window is
   resized.
@@ -51,12 +53,17 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
-- **Playhead**: a line under each shape, grey, red up to the play position in its region.
+- **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
+  last 25 ms of that shape (effects and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
+  stopped or silent. 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
 - **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
   (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
   the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
+- **The square's window** (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
+  the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
+  screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
 - **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
   shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
 - **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed
@@ -73,19 +80,21 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   guide's `AudioBridge`; the old one is freed on the message thread.
 - **Sampler** (original §3.3, bugs fixed): Sampling on → the first slot starts on the next beat and records as many beats
   as it is long, overwriting, then the next one, until Sampling off (the slot being recorded finishes). **Two rounds, independent**
-  (owner, 2026-12-29, as the original): the slots that are on (`nextSlot`) and the buffers that are not locked (`nextBuffer`); each
+  (owner, 2026-12-29, as the original): the slots that are on (`nextSlot`) and the shapes that are not locked (`nextShape`); each
   recording takes the next of each, so 8 slots can feed 1 buffer, or 2 slots the 8. The slot gives the length, without the
   original's gaps (§6.6). Skipped ones take no time. The model keeps at least one
-  slot on and one shape unlocked (`setSlotOn`, `setLocks`, also when a session is read). Every unlocked buffer has room for the longest slot (`Model::ensureCapacities`). Writing is in
-  place, so a buffer keeps looping while it is recorded (decision 14) and the new sound is heard as the write head
-  passes. Changing a slot's length or the BPM affects the **next** recording of that buffer only; imported sounds
+  slot on and one shape unlocked (`setSlotOn`, `setLocks`, also when a session is read). **A slot records into memory**
+  (owner, 2026-12-30: a blank buffer, `BufferSlots::blank`), and when it is complete the next unlocked shape gets it, chosen then
+  (`finishRecording`): the shape keeps its sound until that moment, the old one fades out under the new, which starts on the beat. The
+  replaced buffer is the blank of a later recording. Stop drops a recording that is not complete. Changing a slot's length or the BPM affects the **next** recording of that slot only; imported sounds
   keep their own length (fixes §6.1, §6.4, §6.5). Input source, and **Gain** (per source) as the guide's SAMPLING
   card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
-  Hermite interpolation (as Lauki), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
+  Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
-  after its end, or read back as in a mirror where there is none.
+  after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
+  or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
 - **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
   `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
   (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
@@ -93,7 +102,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   eight steps, 4H level, 4V feedback). **Granular / Stutter**: beat-repeat slice (1H 1/32…1/2 beat) and amount (1V),
   grains (2H size, 2V density, 3H position spread, 3V pitch spread, 4H level, 4V reversed probability). Then the
   **fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light =
-  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation), both scaled by the fill's alpha; the
+  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha; the
   **hue** is a stereo phase (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1 × π, owner 2026-12-21): the right
   channel's flanger, tremolo and filter LFOs run that far from the left ones (red = 0, cyan = ±π, yellow-green
   +π/2, blue-violet -π/2; the hue is a circle, so saturation × alpha scales the offset round red), and in
@@ -104,7 +113,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
   Vertex values in units of the 200 px edit square, as the original. Effects off → dry.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
-  moves) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
+  moves) → nothing under 20 Hz (`Params::lowCut`, always on in the app) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
   counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
   the sampler keeps Shell's stereo output); the other channels of the buffer are cleared. Host bypass = silence
   (`processBlockBypassed`).
@@ -171,7 +180,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      badge then names the session ("None selected", "No sessions").
   4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
      with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host
-     on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
+     on / off, Smooth loops on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
   **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
   key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
@@ -190,7 +199,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`setMouseClickGrabsKeyboardFocus (false)` on the panel, its viewport and its content, guide §10): the arrows go on
   moving the shapes, and a menu in use keeps them.
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
-  group); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
+  group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **M + drag** (hold M) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
   mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch
@@ -201,13 +210,13 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
   label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  M (held) + drag record · G guides · S sequence bar · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
+  M (held) + drag record · G guides · S sequence bar · Q square · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
   (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
   Shift + drag and the context menu.)
 
 ## 6. Host parameters (APVTS, automatable)
 
-play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off, limiter.
+play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off, limiter, smooth loops.
 Shape positions, quads, paths, regions and slots are **state, not parameters** (guide §6: they move by themselves).
 
 ## 7. Sessions and state

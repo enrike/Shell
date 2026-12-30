@@ -99,7 +99,9 @@ public:
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
     std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
     ixi::SessionRow sessionRow { "Shell" };
-    QuadEditor quad;
+    QuadEditor quad;   // the shape's square: ShellEditor puts it over the field, not in the panel
+    std::function<void()> onToggleSquare;
+    ixi::ui::StyledButton squareBtn { "Hide Square (Q)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::RegionSection region;
     /** A slider whose double-click runs onDoubleClick (Volume: every shape of the card back to the default). */
     struct ResetSlider : juce::Slider
@@ -124,7 +126,7 @@ public:
     FillSwatch fillSwatch;
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
-    ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
+    ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Protect", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f },
         clearMoveBtn { "Clear movement", ixi::ui::StyledButton::normal(), 11.0f };   // enabled while a shape of the card moves
@@ -167,7 +169,9 @@ private:
 
     // SHAPE
     ixi::ui::Heading shapeHead { "Shape" };
-    Txt values { ixi::ui::mono (9.5f), ixi::ui::slate700 }, values2 { ixi::ui::mono (9.5f), ixi::ui::slate700 };
+    // each vertex's two values, in its colour
+    Txt values { ixi::ui::mono (9.5f), QuadEditor::vertexColour (0) }, values2 { ixi::ui::mono (9.5f), QuadEditor::vertexColour (1) },
+        values3 { ixi::ui::mono (9.5f), QuadEditor::vertexColour (2) }, values4 { ixi::ui::mono (9.5f), QuadEditor::vertexColour (3) };
     Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
     Txt volLbl, volVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
@@ -207,7 +211,7 @@ private:
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     bool laidOutImage = false;
-    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) }, limiterRow { juce::Colour (0xff059669) };
+    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) }, smoothRow { juce::Colour (0xff059669) }, limiterRow { juce::Colour (0xff059669) };
     ixi::ui::Badge limiterBadge;      // how much it takes off, the most of the last second
     float limiterMost = 0;
     double limiterWhen = 0;

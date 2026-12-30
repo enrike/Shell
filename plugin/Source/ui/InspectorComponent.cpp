@@ -68,18 +68,13 @@ void ShapeButton::paint (Graphics& g)
     g.setColour (isShown ? slate700 : slate200);
     g.drawRoundedRectangle (r, 3.0f, isShown ? 1.5f : 1.0f);
     const float s = std::min (r.getWidth(), r.getHeight()) - 10.0f;
-    const float alpha = model.shapes[(size_t) index].mute ? 0.25f : 1.0f;
+    const float alpha = model.heard (index) ? 1.0f : 0.25f;
     drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index), SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
                model.shapes[(size_t) index].fill.withMultipliedAlpha (alpha));
     if (model.selected.count (index) > 0)
     {
         g.setColour (Colour (0xff2563eb));
         g.fillRect (r.getX() + 4, r.getBottom() - 3, r.getWidth() - 8, 2.0f);
-    }
-    if (model.recBuffer() == index)
-    {
-        g.setColour (Colour (0xff00c000));
-        g.drawRoundedRectangle (r.reduced (1.5f), 3.0f, 1.5f);
     }
 }
 
@@ -165,7 +160,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &quad, &values, &values2, &muteBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &squareBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -237,6 +232,9 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // when every one of them is on, and a click sets them all (on, when they are mixed)
     muteBtn.setTooltip ("Mute the shape (also in its right-click menu); lit when every one is muted. Acts on the selected shapes, or on all of them when none is selected.");
     muteBtn.onClick = [this] { toggleOnCard (0); };
+    soloBtn.setTooltip ("Only the selected shapes are heard, and it follows the selection; a click on the background changes nothing. The others go on moving and "
+                        "recording; a muted one stays silent. Not saved in the sessions");
+    soloBtn.onClick = [this] { model.setSolo (! model.solo); };
     reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
     reverseBtn.onClick = [this] { toggleOnCard (1); };
     lockBtn.setTooltip ("Protect the sound: sampling does not record over it, it goes on to the next shape (one at least always stays unprotected); lit when every one is protected. Acts on the selected shapes, or on all of them when none is selected.");
@@ -251,6 +249,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
     randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
     randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
+    squareBtn.setTooltip ("Hide or show the window with the shape's square, at the top left of the field while a shape is selected (Q)");
+    squareBtn.onClick = [this] { if (onToggleSquare) onToggleSquare(); };
     clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
     clearMoveBtn.onClick = [this]
     {
@@ -281,7 +281,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                         "level). Double-click: the default");
     recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
     recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): each slot that is on records as many "
-                                         "beats as it is long into the next shape that is not protected, round and round, until you stop it. "
+                                         "beats as it is long, and then its sound goes to the next shape that is not protected; round and round, until you stop it. "
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
@@ -392,6 +392,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (syncRow, "Sync to host", "In a plugin: the host's tempo and transport drive the sequence and Play (when the host gives them)");
     syncRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("syncToHost", on ? 1.0f : 0.0f); syncParams(); };
+    initRow (smoothRow, "Smooth loops", "On: the end of a loop is fitted to its beginning, so a held tone goes on without a knock (its pitch moves 26 cents at the most, less in long loops). Off: the loop is cut where it ends, at its exact pitch. It lasts the same either way");
+    smoothRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("smoothLoops", on ? 1.0f : 0.0f); syncParams(); };
     const String limiterTip ("On: the output never goes over 0 dBFS; what is under it sounds the same. The amber label says how much it turns the volume "
                              "down: with a lower Vol it goes away. The output is 3 ms late, on or off");
     initRow (limiterRow, "Limiter", limiterTip);
@@ -509,10 +511,11 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     clearSoundBtn.setEnabled (model.anySound (targets));
     if (clearSoundBtn.isArmed() && (! model.cardActsOnAll() || ! clearSoundBtn.isEnabled())) clearSoundBtn.disarm();   // "Sure?" never stays over another target
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
+    soloBtn.setStyle (model.solo ? Btn::play() : Btn::normal());
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
-    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &bufferInfo })
+    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &values3, (Component*) &values4, (Component*) &bufferInfo })
     {
         c->setEnabled (! none);
         c->setAlpha (none ? 0.35f : 1.0f);
@@ -531,7 +534,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     else effectBox.setSelectedId (0, dontSendNotification);   // mixed: no effect shown, so any choice applies
     fillSwatch.setColour (s.fill);
     values.setTooltip ("Each vertex's distance in from its own corner. " + QuadEditor::mappingText (s.effect));
-    values2.setTooltip (values.getTooltip());
+    for (auto* t : { &values2, &values3, &values4 }) t->setTooltip (values.getTooltip());
     {
         const float gain = ShellEngine::gainFor (loudest);
         volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
@@ -574,6 +577,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
+    squareBtn.setButtonText (model.squareVisible ? "Hide Square (Q)" : "Show Square (Q)");
+    squareBtn.setStyle (model.squareVisible ? Btn::normal() : Btn::active());
     seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
     seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
 }
@@ -634,6 +639,7 @@ void InspectorContent::syncParams()
     pitchRow.seg.setState (model.flag ("pitchOn"));
     syncRow.seg.setState (model.flag ("syncToHost"));
     limiterRow.seg.setState (model.flag ("limiter"));
+    smoothRow.seg.setState (model.flag ("smoothLoops"));
     syncFoldBadges();
 }
 
@@ -697,9 +703,9 @@ void InspectorContent::tick()
         recBlink = ! recBlink;
         if (st == SamplerState::Recording)
         {
-            const int slot = std::max (0, model.recSlot()), buffer = std::max (0, model.recBuffer());
+            const int slot = std::max (0, model.recSlot());
             recBadge.set (String::fromUTF8 ("\xe2\x97\x8f REC ") + String (slot + 1) + "/8", Badge::Tone::bad);
-            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (buffer + 1) + " (" + SHAPE_COLOUR_NAMES[buffer] + ")");
+            recBadge.setTooltip ("Recording slot " + String (slot + 1) + ". When it ends, the sound goes to the next shape that is not protected");
         }
         else if (on) { recBadge.set ("NEXT BEAT", Badge::Tone::warn); recBadge.setTooltip ("Starts on the next beat (Play must be on)"); }
         else { recBadge.set ("READY", Badge::Tone::neutral); recBadge.setTooltip ("Sampling is off"); }
@@ -719,8 +725,12 @@ void InspectorContent::tick()
         // the vertex values follow vertex paths, and parameters can change from the host (automation)
         const auto v = ShellEngine::quadValues (model.quadOf (i).data());
         auto f = [] (float x) { return String (roundToInt (x)).paddedLeft (' ', 3); };
-        values.setText ("1H " + f (v[0]) + "  1V " + f (v[1]) + "  2H " + f (v[2]) + "  2V " + f (v[3]));
-        values2.setText ("3H " + f (v[4]) + "  3V " + f (v[5]) + "  4H " + f (v[6]) + "  4V " + f (v[7]));
+        Txt* const each[] = { &values, &values2, &values3, &values4 };
+        for (int k = 0; k < 4; ++k)
+        {
+            const String n (k + 1);
+            each[k]->setText (n + "H " + f (v[(size_t) (2 * k)]) + "  " + n + "V " + f (v[(size_t) (2 * k + 1)]));
+        }
         syncFromModel (false);
         syncParams();
     }
@@ -823,17 +833,18 @@ void InspectorContent::resized()
         effectBox.setBounds (r);
         y += 22 + 6;
     }
-    // the square: smaller than in v0.1.0 so that the whole panel still fits at 1280 x 960
-    const int qs = std::min (iw, 124);   // 124 since SESSIONS became a card of its own
-    quad.setBounds (ix + (iw - qs) / 2, y, qs, qs);
-    y += qs + 2;
-    const int clearW = 98;   // Clear movement: right of the two lines of values
-    clearMoveBtn.setBounds (ix + iw - clearW, y + 1, clearW, btnH);
-    values.setBounds (ix, y, iw - clearW - 4, 13);
+    // the values of the square, which is a window over the field (ShellEditor::placeSquare)
+    values.setBounds (ix, y, iw / 2, 13);
+    values2.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13;
-    values2.setBounds (ix, y, iw - clearW - 4, 13);
+    values3.setBounds (ix, y, iw / 2, 13);
+    values4.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13 + 5;
-    rowOf ({ &muteBtn, &reverseBtn, &lockBtn, &resetBtn, &randomBtn }, btnH);
+    rowOf ({ &squareBtn, &clearMoveBtn }, btnH);
+    y += 4;
+    rowOf ({ &muteBtn, &soloBtn, &reverseBtn }, btnH);
+    y += 4;
+    rowOf ({ &lockBtn, &resetBtn, &randomBtn }, btnH);
     y += 4;
     labelled (volLbl, volSlider, &volVal, 52, 56, 20);
     y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
@@ -908,7 +919,7 @@ void InspectorContent::resized()
     for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
                           (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
                           (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
-                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &limiterRow.name, (Component*) &limiterRow.seg,
+                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &smoothRow.name, (Component*) &smoothRow.seg, (Component*) &limiterRow.name, (Component*) &limiterRow.seg,
                           (Component*) &resetDefaultsBtn,
                           (Component*) &imgLbl, (Component*) &imgBtn, (Component*) &imgClearBtn, (Component*) &imgAmountLbl, (Component*) &imgAmount,
                           (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
@@ -976,9 +987,20 @@ void InspectorContent::resized()
     }
     sep();
     y -= 2;
-    row (effectsRow);
-    row (pitchRow);
+    {
+        // the two short names on one row; the limiter needs its own, for the label of what it takes off
+        const int half = (iw - 14) / 2;
+        int x = ix;
+        for (auto* r : { &effectsRow, &pitchRow })
+        {
+            r->name.setBounds (x, y + 2, half - 80, 20);
+            r->seg.setBounds (x + half - 76, y + 2, 76, 20);
+            x = ix + iw - half;
+        }
+        y += rowH;
+    }
     row (syncRow);
+    row (smoothRow);
     row (limiterRow);
     updateLimiterBadge (0.0f, Time::getMillisecondCounterHiRes());
     y += 5;   // between the widgets of a card (no separator: the panel still fits at 1280 x 960)

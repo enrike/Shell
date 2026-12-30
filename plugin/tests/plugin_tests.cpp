@@ -25,12 +25,12 @@ static MouseEvent mouseAt (Component& c, Point<float> p, ModifierKeys mods = {},
     return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), p, Time::getCurrentTime(), clicks, false);
 }
 
-/** A drag event: the button held since `down`. */
-static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, ModifierKeys mods = {})
+/** A drag event: the button held since `down`; `laterMs`, as if that much time had gone by. */
+static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, ModifierKeys mods = {}, int laterMs = 0)
 {
     auto src = Desktop::getInstance().getMainMouseSource();
     mods = mods.withFlags (ModifierKeys::leftButtonModifier);
-    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime(), down, Time::getCurrentTime(), 1, true);
+    return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime() + RelativeTime::milliseconds (laterMs), down, Time::getCurrentTime(), 1, true);
 }
 
 struct Runner : private Timer
@@ -279,6 +279,26 @@ struct Runner : private Timer
                 check (! m.slotOn[1], "right-click: slot off");
                 field.mouseDown (mouseAt (field, field.slotArea (1).getCentre(), ModifierKeys::rightButtonModifier));
                 check (m.slotOn[1], "right-click: slot on again");
+                {
+                    // beat / bar, under the tempo
+                    const auto bar = field.unitArea (true), beatWord = field.unitArea (false);
+                    check (! bar.intersects (beatWord) && ! bar.intersects (field.bpmArea().reduced (0, 2)) && bar.getRight() < field.slotArea (0).getX(), "beat and bar have their own place");
+                    const bool plain = ! m.toSessionJson (File(), {}, false).hasProperty ("sequenceUnit");
+                    field.mouseDown (mouseAt (field, bar.getCentre()));
+                    field.mouseUp (mouseAt (field, bar.getCentre()));
+                    check (plain && m.slotBars && proc->engine.shapes.slotUnit.load() == 4 && m.toSessionJson (File(), {}, false)["sequenceUnit"].toString() == "bar"
+                               && proc->engine.buffers.blankSize.load() == ShellEngine::slotSamples (*std::max_element (m.beats.begin(), m.beats.end()), m.param ("bpm"), proc->engine.sampleRate(), 4),
+                           "bar: the slots count bars, with room for them, and the session says it");
+                    snapshot ("bars@2x.png", 2.0f);
+                    MemoryBlock st;
+                    proc->getStateInformation (st);
+                    const auto other = std::make_unique<ShellProcessor>();
+                    other->setStateInformation (st.getData(), (int) st.getSize());
+                    check (other->model.slotBars && other->engine.shapes.slotUnit.load() == 4, "bar: kept in the state");
+                    field.mouseDown (mouseAt (field, beatWord.getCentre()));
+                    field.mouseUp (mouseAt (field, beatWord.getCentre()));
+                    check (! m.slotBars && proc->engine.shapes.slotUnit.load() == 1, "beat: back to beats");
+                }
                 const auto b = field.bpmArea().getCentre();
                 field.mouseDown (mouseAt (field, b));
                 field.mouseDrag (dragAt (field, b, b + Point<float> (0, -20 * u)));
@@ -361,6 +381,83 @@ struct Runner : private Timer
                     check (anyMoving(), "M + drag records the movement");
                     m.stopAllPaths();
                     check (editor->keyPressed (KeyPress ('m', ModifierKeys(), 'm')), "the editor keeps M from the host");
+                    {
+                        // the eight selected, M + drag by each of them in turn: all of them move (owner: one stayed still)
+                        const auto selWas = m.selected;
+                        std::vector<std::pair<int, Point<float>>> were, spread;
+                        for (int i = 0; i < NUM_SHAPES; ++i)
+                        {
+                            were.push_back ({ i, m.positionOf (i) });
+                            spread.push_back ({ i, { 0.15f + 0.2f * (float) (i % 4), 0.3f + 0.3f * (float) (i / 4) } });
+                        }
+                        field.recordKeyDown = [] { return true; };
+                        String still;
+                        float apart = 0;
+                        for (int by = 0; by < NUM_SHAPES; ++by)
+                        {
+                            m.stopAllPaths();
+                            m.moveShapes (spread);
+                            m.selectAll();
+                            recordDrag (by, {});
+                            render (1, *proc);
+                            std::array<float, NUM_SHAPES> lo {}, hi {};
+                            lo.fill (2.0f);
+                            hi.fill (-1.0f);
+                            for (int k = 0; k < 40; ++k)
+                            {
+                                render (1, *proc);
+                                for (int i = 0; i < NUM_SHAPES; ++i)
+                                {
+                                    const auto d = (m.positionOf (i) - spread[(size_t) i].second) - (m.positionOf (0) - spread[0].second);
+                                    apart = std::max (apart, std::abs (d.x));
+                                    lo[(size_t) i] = std::min (lo[(size_t) i], m.positionOf (i).x);
+                                    hi[(size_t) i] = std::max (hi[(size_t) i], m.positionOf (i).x);
+                                }
+                            }
+                            for (int i = 0; i < NUM_SHAPES; ++i)
+                                if (! m.shapes[(size_t) i].moving() || hi[(size_t) i] - lo[(size_t) i] < 0.01f)
+                                    still << " " << i + 1 << " (by " << by + 1 << ", x" << m.shapes[(size_t) i].moveSpeed << ", " << m.shapes[(size_t) i].movePath.t.size() << ")";
+                        }
+                        check (still.isEmpty(), "the eight selected, M + drag by each: all move" + still);
+                        check (apart < 1.0e-3f, "and they go on moving together (" + String (apart, 4) + ")");
+                        {
+                            // a click (with or without M) on one that moves: it goes on with its movement; a drag stops it
+                            const auto points = m.shapes[2].movePath.t.size();
+                            auto press = [&] (float dx)
+                            {
+                                const auto a = field.toPx (m.positionOf (2));
+                                field.mouseDown (mouseAt (field, a));
+                                Thread::sleep (30);
+                                if (dx > 0) field.mouseDrag (dragAt (field, a, a + Point<float> (dx, 0)));
+                                field.mouseUp (dragAt (field, a, a + Point<float> (dx, 0)));
+                            };
+                            m.selectAll();
+                            press (0);
+                            const bool withM = m.shapes[2].movePath.t.size() == points && m.shapes[5].moving();
+                            field.recordKeyDown = [] { return false; };
+                            press (0);
+                            check (withM && m.shapes[2].moving() && m.shapes[2].movePath.t.size() == points && m.shapes[5].moving(), "a click on a shape that moves: it goes on moving");
+                            m.selectOnly (2);
+                            press (30);   // quick: the pointer that chases it moves during the click
+                            check (m.shapes[2].moving(), "a quick press on it is a click, also if the pointer moves 30 px");
+                            // held for a moment: a drag from there on, and it comes to the pointer
+                            const auto a = field.toPx (m.positionOf (2));
+                            field.mouseDown (mouseAt (field, a));
+                            render (4, *proc);
+                            field.mouseDrag (dragAt (field, a, a + Point<float> (12, 0), {}, 300));
+                            const bool goesOn = m.shapes[2].moving();
+                            field.mouseDrag (dragAt (field, a, a + Point<float> (14, 0), {}, 320));
+                            const bool little = m.shapes[2].moving();
+                            field.mouseDrag (dragAt (field, a, a + Point<float> (40, 0), {}, 340));
+                            field.mouseUp (dragAt (field, a, a + Point<float> (40, 0), {}, 350));
+                            check (goesOn && little && ! m.shapes[2].moving() && m.shapes[5].moving(), "held and dragged, it stops");
+                            check (field.toPx (m.positionOf (2)).getDistanceFrom (a + Point<float> (40, 0)) < 1.5f, "and it is under the pointer");
+                        }
+                        field.recordKeyDown = recordMovementKeyDown;
+                        m.stopAllPaths();
+                        m.moveShapes (were);
+                        m.setSelection (selWas);
+                    }
                 }
                 // the quad editor
                 auto& q = editor->getInspector().content.quad;
@@ -392,6 +489,25 @@ struct Runner : private Timer
                     recordVertex ({});
                     q.recordKeyDown = recordMovementKeyDown;
                     check (m.shapes[1].vertexPaths[2].valid(), "quad editor: M + drag records vertex 3");
+                    {
+                        // it moves: a quick press is a click, held it is a drag and the vertex comes to the pointer
+                        const auto vertexNow = [&] { const auto n = m.quadOf (1); return q.toPx (n[4], n[5]); };
+                        q.recordKeyDown = [] { return false; };
+                        auto a = vertexNow();
+                        q.mouseDown (mouseAt (q, a));
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (-20, 0)));
+                        q.mouseUp (dragAt (q, a, a + Point<float> (-20, 0)));
+                        const bool goesOn = m.shapes[1].vertexPaths[2].valid();
+                        a = vertexNow();
+                        q.mouseDown (mouseAt (q, a));
+                        render (3, *proc);
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (-5, 0), {}, 300));
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (-25, 0), {}, 320));
+                        q.mouseUp (dragAt (q, a, a + Point<float> (-25, 0), {}, 330));
+                        q.recordKeyDown = recordMovementKeyDown;
+                        check (goesOn && ! m.shapes[1].vertexPaths[2].valid(), "quad editor: a vertex that moves goes on after a quick press, a held drag stops it");
+                        check (vertexNow().getDistanceFrom (a + Point<float> (-25, 0)) < 1.5f, "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (-25, 0)), 1) + " px)");
+                    }
                     m.resetQuad (1);
                 }
                 // several selected shapes edit together (the SHAPE card, the quad editor, the field's double-click)
@@ -748,19 +864,21 @@ struct Runner : private Timer
                 locked2 = m.bufferSeconds (1);
                 m.setPlaying (true);
                 render (2, *proc);
-                if (! waitFor (proc->engine.buffers.spare[0].load() != nullptr || m.bufferSeconds (0) >= 0.5, "spare buffers")) return;
+                if (! waitFor (proc->engine.buffers.blankSize.load() >= 24000, "blank buffers")) return;
                 m.setSampling (true);
-                // it starts on the next beat; then slot 1 (0.5 s at 120 bpm), slot 2 is locked, slot 3 records
+                // it starts on the next beat; slot 1 (0.5 s at 120 bpm) goes to shape 1; shape 2 is locked, slot 2 goes to shape 3
                 for (int k = 0; k < 200 && m.recSlot() != 0; ++k) render (1, *proc);
                 for (int k = 0; k < 200 && m.recSlot() == 0; ++k) render (1, *proc);
                 render (2, *proc);
-                check (m.lastRecorded() == 0 && m.recSlot() == 1 && m.recBuffer() == 2, "slot 1 recorded; slot 2 records into shape 3, shape 2 is locked (last "
+                const uint32_t placed3 = m.placed (2);
+                check (m.lastRecorded() == 0 && m.recSlot() == 1 && m.placed (0) > 0 && m.recFrom (0) == 0, "slot 1 recorded and shape 1 has it; slot 2 records (last "
                                                                        + String (m.lastRecorded()) + ", now " + String (m.recSlot()) + ")");
                 check (std::abs (m.bufferSeconds (0) - 0.5) < 0.001, "buffer 1: one beat at 120 bpm (" + String (m.bufferSeconds (0), 3) + " s)");
                 check (std::abs (m.bufferSeconds (1) - locked2) < 0.001, "buffer 2 (locked) kept its sound");
                 m.setSampling (false);
                 render (60, *proc);
                 check (m.recSlot() == -1, "sampling off: the slot being recorded finishes");
+                check (m.placed (2) == placed3 + 1 && m.recFrom (2) == 1 && m.placed (1) == 0, "slot 2 went to shape 3: shape 2 is locked");
                 ++step; return;
             }
             case 6:
@@ -1069,7 +1187,8 @@ struct Runner : private Timer
                         const int grabbed = fld.shapeAt (c4);
                         fld.mouseDown (mouseAt (fld, c4));
                         const auto from = m.positionOf (grabbed);
-                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (60, 40)));
+                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (10, 0), {}, 300));   // it moves: held for a moment
+                        fld.mouseDrag (dragAt (fld, c4, c4 + Point<float> (60, 40), {}, 320));
                         const bool dragged = std::abs (m.positionOf (grabbed).x - from.x) > 0.01f;
                         const auto selWas = m.selected;
                         esc();
@@ -1226,6 +1345,59 @@ struct Runner : private Timer
                     snapshot ("all_shapes@2x.png", 2.0f);
                     m.setSelection (selWas);
                 }
+                {
+                    // ---- the square: a window over the field, right of the pitch ruler and clear of the sequence bar
+                    auto& sq = editor->getInspector().content.quad;
+                    const auto sizeWas = editor->getBounds();
+                    bool clear = true, big = sq.getWidth() > 200;
+                    for (auto wh : { Point<int> (1280, 960), Point<int> (820, 560), Point<int> (1800, 700), Point<int> (900, 1000) })
+                    {
+                        editor->setSize (wh.x, wh.y);
+                        const auto r = sq.getBounds() - editor->getField().getPosition();
+                        bool over = false;
+                        for (int k = 0; k < NUM_SHAPES; ++k) over = over || editor->getField().slotArea (k).intersects (r.toFloat());
+                        over = over || editor->getField().bpmArea().intersects (r.toFloat()) || editor->getField().sampleLabelArea().intersects (r.toFloat());
+                        clear = clear && ! over && editor->getField().getLocalBounds().contains (r) && r.getWidth() >= 124;
+                    }
+                    editor->setSize (sizeWas.getWidth(), sizeWas.getHeight());
+                    check (big && clear, "the square's window: on the field, not over the sequence bar, at four window sizes (" + String (sq.getWidth()) + " px)");
+                    {
+                        const auto placeWas = Point<float> (m.shapes[3].x, m.shapes[3].y);
+                        const auto selWas = m.selected;
+                        const auto bgWas = m.background;
+                        m.selectOnly (2);
+                        auto& f = editor->getField();
+                        const auto centre = (sq.getBounds().getCentre() - f.getPosition()).toFloat();
+                        m.moveShapes ({ { 3, f.toNorm (centre) } });
+                        snapshot ("square_window@2x.png", 2.0f);
+                        m.background = Colour (0xff202020);
+                        m.notifySettings();
+                        snapshot ("square_window_dark@2x.png", 2.0f);
+                        const auto edge = sq.getBounds().getTopLeft().translated (4, 4);
+                        const float under = editor->createComponentSnapshot (editor->getLocalBounds()).getPixelAt (edge.x, edge.y).getBrightness();
+                        check (under < 0.3f, "the square's window takes the field's colour (" + String (under, 2) + " on a dark one)");
+                        m.background = bgWas;
+                        m.moveShapes ({ { 3, placeWas } });
+                        m.setSelection (selWas);
+                        m.notifySettings();
+                    }
+                    editor->keyPressed (KeyPress ('q', ModifierKeys(), 'q'));
+                    const bool hidden = ! sq.isVisible() && ! m.squareVisible;
+                    {
+                        // shown while a shape is selected: a click on the background puts it away (owner)
+                        const auto selWas = m.selected;
+                        m.squareVisible = true;
+                        m.clearSelection();
+                        const bool away = ! sq.isVisible();
+                        m.selectOnly (4);
+                        check (away && sq.isVisible() && m.squareVisible, "the square's window goes with the selection");
+                        m.setSelection (selWas);
+                        m.squareVisible = false;
+                        m.notifySettings();
+                    }
+                    editor->getInspector().content.squareBtn.onClick();
+                    check (hidden && sq.isVisible(), "Q and its button hide and show the square");
+                }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
                 check (need <= 960 - 44, "the panel fits without scrolling at 1280x960, SETTINGS closed (" + String (need) + " px)");
@@ -1246,6 +1418,56 @@ struct Runner : private Timer
                         white = white && (m.recSlot() == k || img.getPixelAt (c.x, c.y) == Colours::white);
                     }
                     check (white, "the sequence's squares are solid white on a dark background, an off one too");
+                    {
+                        // ---- the metronome: the dot on the beat and before the next one, the countdown over the slot that records
+                        using F = FieldComponent;
+                        check (F::pulseAt (4.0, 120) >= 1.0f && F::pulseAt (4.1, 120) >= 1.0f && F::pulseAt (4.5, 120) < 0.3f && F::pulseAt (4.99, 120) < 0.01f, "the dot is lit on the beat and fades");
+                        check (F::beatsLeft (4, 0) == 4 && F::beatsLeft (4, 0.24f) == 4 && F::beatsLeft (4, 0.26f) == 3 && F::beatsLeft (4, 0.8f) == 1 && F::beatsLeft (4, 1) == 1 && F::beatsLeft (1, 0.5f) == 1,
+                               "the countdown: 4, 3, 2, 1");
+                        auto& st = proc->engine.status;
+                        const bool playWas = m.isPlaying();
+                        const double beatWas = st.beat.load();
+                        const int slotRec = st.recSlot.load();
+                        m.setPlaying (true);
+                        auto dotAt = [&] (double beat)
+                        {
+                            st.beat = beat;
+                            const auto im = f.createComponentSnapshot (f.getLocalBounds());
+                            const auto c = f.pulseArea().getCentre().roundToInt();
+                            return im.getPixelAt (c.x, c.y).getBrightness();
+                        };
+                        const float lit = dotAt (8.0), dim = dotAt (8.95);
+                        check (lit > dim + 0.3f, "the dot is painted: " + String (lit, 2) + " on the beat, " + String (dim, 2) + " before the next");
+                        check (f.pulseArea().getRight() < f.slotArea (0).getX() && f.bpmArea().contains (f.pulseArea()), "the dot stays before the slots");
+                        st.beat = 8.0;
+                        st.recSlot = 2;
+                        st.recBeats = 4;
+                        st.recProgress = 0.3f;
+                        const auto redAt = [&] (float progress)
+                        {
+                            st.recProgress = progress;
+                            const auto im = f.createComponentSnapshot (f.getLocalBounds());
+                            const auto r = f.slotArea (2);
+                            const float u = r.getHeight() / 13.0f;
+                            const int y = roundToInt (F::fallAt (r.getY() / u, progress) * u);
+                            for (int k = -3; k <= 1; ++k)
+                                if (const auto p = im.getPixelAt (roundToInt (r.getCentreX()), y + k); p.getRed() > 200 && p.getGreen() < 60) return true;
+                            return false;
+                        };
+                        check (redAt (0.3f) && redAt (0.6f) && redAt (1.0f) && std::abs (F::fallAt (65, 0) - 27) < 0.01f && std::abs (F::fallAt (65, 1) - 78) < 0.01f,
+                               "a bar falls from the number and crosses the square as the slot records");
+                        st.recProgress = 0.6f;
+                        const bool wasOn = m.isSampling();
+                        m.setSampling (true);
+                        snapshot ("metronome@2x.png", 2.0f);
+                        m.setSampling (wasOn);
+                        st.recSlot = slotRec;
+                        st.recProgress = 0.0f;
+                        st.beat = beatWas;
+                        m.setPlaying (playWas);
+                        const float up[] = { 0.2f, -0.1f, -0.2f, 0.1f, 0.3f }, dc[] = { 0.2f, 0.2f, 0.2f };
+                        check (F::scopeStart (up, 5) == 3 && F::scopeStart (dc, 3) == 0, "the oscilloscope starts on a rising zero");
+                    }
                     m.setSlotOn (3, slotWas);
                     if (samplingWas) m.setSampling (true);
                 }
@@ -1307,6 +1529,38 @@ struct Runner : private Timer
                     c.syncFromModel();
                     check (asked && ! c.clearSoundBtn.isArmed() && count() == NUM_SHAPES - 3, "clear sound: with none selected it asks, and a selection takes the question back");
                     snapshot ("clear_sound@2x.png", 2.0f);
+                }
+                {
+                    // ---- Solo: only the selected shapes are heard, as in Clinamen
+                    const auto selWas = m.selected;
+                    auto& c = editor->getInspector().content;
+                    auto& em = proc->engine.shapes.mute;
+                    std::array<bool, NUM_SHAPES> mutes {};
+                    for (int k = 0; k < NUM_SHAPES; ++k) { mutes[(size_t) k] = m.shapes[(size_t) k].mute; m.setMute (k, k == 5); }
+                    auto only = [&] (std::set<int> on) { bool ok = true; for (int k = 0; k < NUM_SHAPES; ++k) ok = ok && (em[(size_t) k].load() == 0) == (on.count (k) > 0); return ok; };
+                    m.clearSelection();
+                    c.soloBtn.onClick();
+                    check (m.solo && only ({ 0, 1, 2, 3, 4, 6, 7 }) && toasts.last.startsWith ("Isolate: select a shape"), "Solo with none selected: all are heard");
+                    m.selectOnly (2);
+                    const bool one = only ({ 2 });
+                    m.toggleSelected (5);
+                    check (one && only ({ 2 }) && ! m.shapes[3].mute, "Solo follows the selection; Mute wins and does not change");
+                    m.selectOnly (3);
+                    m.setVolume (0, m.shapes[0].volume);   // a change of one that is left out does not bring it back
+                    check (only ({ 3 }), "Solo: another selected, that one is heard");
+                    m.clearSelection();
+                    check (m.solo && only ({ 3 }), "Solo: the selection cleared, the last one goes on alone");
+                    const var js = JSON::parse (JSON::toString (m.toSessionJson ({}, {}, false)));
+                    check (! (bool) js["shapes"][0]["mute"], "Solo is not saved, nor as Mute");
+                    c.soloBtn.onClick();
+                    check (! m.solo && only ({ 0, 1, 2, 3, 4, 6, 7 }), "Solo off: all again");
+                    const auto other = std::make_unique<ShellProcessor>();
+                    other->model.selectOnly (1);
+                    other->model.setSolo (true);
+                    other->model.applySessionJson (js, {});
+                    check (! other->model.solo, "opening a session turns Solo off");
+                    for (int k = 0; k < NUM_SHAPES; ++k) m.setMute (k, mutes[(size_t) k]);
+                    m.setSelection (selWas);
                 }
                 {
                     // ---- one slot always on, one shape always unprotected
@@ -1476,7 +1730,7 @@ struct Runner : private Timer
                     f.setLock (0, true);
                     f.setRecSource (RecSource::Input12);
                     f.setSampling (true);
-                    for (int k = 0; k < 300 && f.recBuffer() != 2; ++k) render (1, fresh);
+                    for (int k = 0; k < 300 && f.placed (1) == 0; ++k) render (1, fresh);
                     check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
                     fresh.getStateInformation (st0);
                     firstBack = std::make_unique<ShellProcessor>();
@@ -1517,6 +1771,48 @@ struct Runner : private Timer
                         worst = std::max (worst, peak);
                     }
                     check (worst < 1.0f, "first time: Play stays under 0 dBFS, limiter off (" + peaks.joinIntoString (" ") + ")");
+                }
+                {
+                    // ---- the line under each shape: timeline and oscilloscope, 30 frames a second while a shape sounds
+                    const auto qHeap = std::make_unique<ShellProcessor>();
+                    auto& q = *qHeap;
+                    q.prepareToPlay (48000, 512);
+                    std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (q.createEditor()));
+                    ed->setSize (1280, 960);
+                    auto& f = ed->getField();
+                    auto look = [&] { return f.createComponentSnapshot (f.getLocalBounds()); };
+                    auto rateNow = [&] { f.mouseMove (mouseAt (f, { 20.0f, 200.0f })); return f.frameInterval(); };
+                    auto rows = [&] (const Image& im)   // rows with red in the band under shape 1: 2 when the line is straight
+                    {
+                        const auto c = f.toPx (q.model.positionOf (0));
+                        const int half = roundToInt (f.shapePx (0) * 0.5f), y0 = roundToInt (c.y) + half + 3;
+                        int count = 0;
+                        for (int y = y0; y < jmin (im.getHeight(), y0 + 24); ++y)
+                        {
+                            bool red = false;
+                            for (int x = roundToInt (c.x) - half; x < roundToInt (c.x) + half; ++x)
+                                if (im.getBounds().contains (x, y)) { const auto p = im.getPixelAt (x, y); red = red || (p.getRed() > 190 && p.getGreen() < 120 && p.getBlue() < 140); }
+                            count += red ? 1 : 0;
+                        }
+                        return count;
+                    };
+                    for (int i = 0; i < NUM_SHAPES; ++i) q.model.moveShapes ({ { i, { 0.1f + 0.11f * (float) i, 0.5f } } });
+                    const int slow = rateNow();
+                    q.model.setPlaying (true);
+                    render (140, q, 0.0f);
+                    const int playing = rateNow(), wavy = rows (look());
+                    if (shots != File())
+                    {
+                        const File out = shots.getChildFile ("oscilloscope@2x.png");
+                        out.deleteFile();
+                        FileOutputStream os (out);
+                        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), os);
+                    }
+                    for (int i = 0; i < NUM_SHAPES; ++i) q.model.setMute (i, true);
+                    render (60, q, 0.0f);
+                    const int mutedRate = rateNow(), stillRows = rows (look());
+                    check (slow == 1000 / 15 && playing == 1000 / 30 && mutedRate == 1000 / 15, "the field: 30 frames a second while a shape sounds, 15 when stopped or all muted");
+                    check (wavy > 4 && stillRows <= 3, "the line under a shape vibrates with its sound (" + String (wavy) + " rows), straight when muted (" + String (stillRows) + ")");
                 }
                 presetProc = std::make_unique<ShellProcessor>();
                 presetProc->prepareToPlay (48000, 512);
@@ -1681,6 +1977,17 @@ struct Runner : private Timer
                     o->getProperty ("settings").getDynamicObject()->removeProperty ("limiter");
                     pm.applySessionJson (saved, File());
                     check (pm.flag ("limiter"), "session: an older one, without the limiter, opens with it on");
+                    {
+                        pm.setParam ("smoothLoops", 0.0f);
+                        const bool toEngine = ! pm.engineParams().smoothLoops;
+                        const var off = pm.toSessionJson();
+                        pm.setParam ("smoothLoops", 1.0f);
+                        pm.applySessionJson (off, File());
+                        const bool kept = ! pm.flag ("smoothLoops");
+                        off["settings"].getDynamicObject()->removeProperty ("smoothLoops");
+                        pm.applySessionJson (off, File());
+                        check (toEngine && kept && pm.flag ("smoothLoops"), "session: Smooth loops is saved; an older one opens with it on");
+                    }
                     check (std::abs (pm.shapes[0].moveSpeed - 1.0f) < 1e-6f, "session: an older one, without Speed, moves as recorded");
                     pm.selectSession (pm.store.displayNames().indexOf ("4 Extreme"));
                 }
@@ -1714,7 +2021,7 @@ struct Runner : private Timer
                     auto still = [&] (int i) { return ! pm.shapes[(size_t) i].moving() && ! pm.shapes[(size_t) i].vertexMoving(); };
                     pm.selectOnly (2);
                     card.syncFromModel();
-                    check (card.clearMoveBtn.isEnabled() && card.clearMoveBtn.getX() >= card.quad.getX(), "Clear movement: enabled while the shape moves");
+                    check (card.clearMoveBtn.isEnabled(), "Clear movement: enabled while the shape moves");
                     const auto at = pm.positionOf (2);
                     card.clearMoveBtn.onClick();
                     int others = 0;

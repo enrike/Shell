@@ -31,7 +31,7 @@ inside a DAW, on Windows, macOS and Linux.
   their meaning: **Flanger + Tremolo** (the original's: tremolo speed and depth, flanger delay, feedback, depth,
   speed and level), **Filter + Delay** (low-pass, resonance, high-pass, a filter LFO, a beat-synced ping-pong
   delay) or **Granular / Stutter** (beat-repeat slices and grains). The untouched square is the dry sound in every
-  mode. Edit it in the SHAPE card; double-click a shape for the square again. The SHAPE card acts on the selected
+  mode. Edit it in the window at the top left of the field (**Q** hides it); double-click a shape for the square again. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue is the stereo phase of the
@@ -48,12 +48,13 @@ inside a DAW, on Windows, macOS and Linux.
   when none is selected. Esc never stops the sound or a movement: it cancels a drag, closes the help, leaves full
   screen or clears the selection, one thing per press.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
-  `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
+  `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats, or bars of 4 beats with the `beat bar` selector under the tempo);
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
-- **Sampling** (R): on the next beat slot 1 records its length into the first shape, then slot 2 into the next, and so on
-  until you stop it. Slots and shapes go round on their own: each slot that is on records into the next shape that is not
-  protected, so eight slots can feed one shape, or two slots the eight. The buffers keep playing while they
-  are recorded. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
+- **Sampling** (R): on the next beat slot 1 records its length, and when it ends its sound goes to the first shape (a green line);
+  then slot 2, to the next one, and so on until you stop it. Slots and shapes go round on their own, and a protected shape is
+  skipped, so eight slots can feed one shape, or two slots the eight. A dot after the tempo lights up on each beat; the slot that
+  records counts down its beats while a red bar falls from its number to its square. A shape keeps its sound until it gets the
+  new one. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
   output starts at +11.8 dB, so sampling it again and again keeps the level).
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
   its slots start on the song's beats.
@@ -66,6 +67,8 @@ inside a DAW, on Windows, macOS and Linux.
 - **Sessions** store the shapes (with their effect, fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
   as WAV files next to the session, imported sounds and the background image are referenced by path. Four presets
   (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start: they keep your sounds.
+- **Smooth loops** (SETTINGS, on at first): the end of a loop is fitted to its beginning, so a held tone goes on without a knock.
+  Off, it is cut where it ends. It lasts the same either way.
 - **Limiter** (SETTINGS, on at first): the output never goes over 0 dBFS. An amber label says how much it takes off; a
   lower Vol makes it go. The output is 3 ms late, on or off (a DAW compensates it).
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings (Play, Sampling, BPM, Volume…) are

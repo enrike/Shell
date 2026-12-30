@@ -253,7 +253,7 @@ struct Runner : private Timer
                 const float r = run (20, 512);
                 check (r > 0.01f, "the restored state still sounds (rms " + String (r, 3) + ")");
                 head.playing = false;
-                run (4, 512);
+                run (20, 512);   // the cut under 20 Hz rings for a moment
                 const float s0 = run (10, 512);
                 check (s0 < 1.0e-6f, "the host stops: silence (rms " + String (s0, 7) + ")");
                 // Sync to Host off: Play is a parameter (automatable)
@@ -267,7 +267,7 @@ struct Runner : private Timer
                     const float r2 = run (20, 512);
                     check (r2 > 0.01f, "Sync off, Play on from the host: it sounds (rms " + String (r2, 3) + ")");
                     play->setValueNotifyingHost (0.0f);
-                    run (4, 512);
+                    run (20, 512);   // the cut under 20 Hz rings for a moment
                     const float s1 = run (10, 512);
                     check (s1 < 1.0e-6f, "Play off from the host: silence (rms " + String (s1, 7) + ")");
                     sync->setValueNotifyingHost (1.0f);

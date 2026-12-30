@@ -364,6 +364,7 @@ Params Model::engineParams() const
     p.pitchOn = flag ("pitchOn");
     p.effectsOn = flag ("effectsOn");
     p.limiter = flag ("limiter");
+    p.smoothLoops = flag ("smoothLoops");
     p.source = recSource();
     p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();
@@ -428,15 +429,31 @@ void Model::pushShape (int i)
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
-    t.mute[n].store (s.mute ? 1 : 0, relaxed);
+    t.mute[n].store (heard (i) ? 0 : 1, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
     t.locked[n].store (s.lock ? 1 : 0, relaxed);
     t.regionStart[n].store (s.regionStart, relaxed);
     t.regionEnd[n].store (s.regionEnd, relaxed);
 }
 
+void Model::pushMutes()
+{
+    if (! solo) soloed.clear();
+    else if (! selected.empty()) soloed = selected;
+    for (int i = 0; i < NUM_SHAPES; ++i) engine.shapes.mute[(size_t) i].store (heard (i) ? 0 : 1, relaxed);
+}
+
+void Model::setSolo (bool on)
+{
+    if (on == solo) return;
+    solo = on;
+    if (on) notifyToast (selected.empty() ? "Isolate: select a shape to hear it alone." : "Isolate: only the selected shapes are heard.");
+    notifySelection();
+}
+
 void Model::pushSequence()
 {
+    engine.shapes.slotUnit.store (slotUnit(), relaxed);
     for (size_t n = 0; n < (size_t) NUM_SHAPES; ++n)
     {
         engine.shapes.beats[n].store (beats[n], relaxed);
@@ -634,6 +651,24 @@ void Model::setMovePath (int i, PathData p)
     notifyShapes();
 }
 
+void Model::setMovePaths (std::vector<std::pair<int, PathData>> group)
+{
+    // the engine gets them one after the other with nothing in between: told one by one, the drawing of each delays the next
+    std::vector<std::pair<int, std::unique_ptr<PathData>>> ready;
+    for (auto& [i, p] : group)
+    {
+        auto* s = getShape (i);
+        if (s == nullptr || ! p.valid()) continue;
+        s->x = p.x.front();
+        s->y = p.y.front();
+        pushShape (i);
+        s->movePath = p;
+        ready.push_back ({ i, std::make_unique<PathData> (std::move (p)) });
+    }
+    for (auto& [i, p] : ready) pool.setMovePath (i, std::move (p));
+    notifyShapes();
+}
+
 void Model::stopMovement (int i)
 {
     auto* s = getShape (i);
@@ -695,6 +730,15 @@ void Model::setBeats (int slot, int b)
     b = jlimit (MIN_BEATS, MAX_BEATS, b);
     if (beats[(size_t) slot] == b) return;
     beats[(size_t) slot] = b;
+    pushSequence();
+    ensureCapacities();
+    notifySequence();
+}
+
+void Model::setSlotBars (bool bars)
+{
+    if (slotBars == bars) return;
+    slotBars = bars;
     pushSequence();
     ensureCapacities();
     notifySequence();
@@ -787,9 +831,8 @@ const std::vector<float>& Model::peaksOf (int i)
     auto& in = info[(size_t) i];
     const auto* b = pool.bufferOf (i);
     const uint32_t v = b != nullptr ? b->version.load() : 0;
-    const bool recording = recBuffer() == i;
     const uint64_t id = b != nullptr ? b->id : 0;
-    if (id != in.peaksId || v != in.peaksVersion || recording)
+    if (id != in.peaksId || v != in.peaksVersion)
     {
         in.peaksId = id;
         in.peaksVersion = v;
@@ -817,14 +860,13 @@ void Model::ensureCapacities()
 {
     const double sr = engine.sampleRate();
     const double bpmA = param ("bpm"), bpmB = engine.status.bpm.load();
-    // any slot can record into any buffer that is not locked: room for the longest slot in each
+    // the recordings go to memory first: blank buffers with room for the longest slot
     int longest = 0;
     for (int k = 0; k < NUM_SHAPES; ++k) if (slotOn[(size_t) k]) longest = std::max (longest, beats[(size_t) k]);
     if (longest == 0) return;
-    int need = ShellEngine::slotSamples (longest, bpmA, sr);
-    if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr));
-    for (int i = 0; i < NUM_SHAPES; ++i)
-        if (! shapes[(size_t) i].lock) pool.ensureCapacity (i, need, sr);
+    int need = ShellEngine::slotSamples (longest, bpmA, sr, slotUnit());
+    if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr, slotUnit()));
+    pool.ensureBlanks (need, sr);
 }
 
 void Model::timerCallback()
@@ -1165,10 +1207,12 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("effectsOn", flag ("effectsOn"));
     settings->setProperty ("limiter", flag ("limiter"));
+    settings->setProperty ("smoothLoops", flag ("smoothLoops"));
     settings->setProperty ("backgroundColor", colourToHex (background));
     if (bgImage.has()) settings->setProperty ("image", imageToJson());   // linked, like the buffers (guide §3)
     settings->setProperty ("guides", guidesVisible);
     settings->setProperty ("sequenceVisible", sequenceVisible);
+    if (! squareVisible) settings->setProperty ("squareVisible", false);   // shown when it says nothing
     root->setProperty ("settings", var (settings.release()));
 
     Array<var> arr, seq, sel;
@@ -1245,6 +1289,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     for (int i : selected) sel.add (i);
     root->setProperty ("shapes", arr);
     root->setProperty ("sequence", seq);
+    if (slotBars) root->setProperty ("sequenceUnit", "bar");   // beats when it says nothing
     root->setProperty ("selected", sel);
     root->setProperty ("shown", shown);
     return var (root.release());
@@ -1257,6 +1302,7 @@ void Model::applyLook (const var& g, bool keepImage, const File& sessionFile)
         imageFromJson (g["image"], sessionFile);
     guidesVisible = g.hasProperty ("guides") ? (bool) g["guides"] : true;
     sequenceVisible = g.hasProperty ("sequenceVisible") ? (bool) g["sequenceVisible"] : true;
+    squareVisible = g.hasProperty ("squareVisible") ? (bool) g["squareVisible"] : true;
 }
 
 void Model::applySettingsJson (const var& g, bool keepImage, const File& sessionFile)
@@ -1277,6 +1323,7 @@ void Model::applySettingsJson (const var& g, bool keepImage, const File& session
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
     setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // an older session: on
+    setParam ("smoothLoops", g["smoothLoops"].isVoid() || (bool) g["smoothLoops"] ? 1.0f : 0.0f);
     applyLook (g, keepImage, sessionFile);
 }
 
@@ -1354,6 +1401,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
     }
     const auto* sq = data["sequence"].getArray();
+    slotBars = data["sequenceUnit"].toString() == "bar";
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         const var v = sq != nullptr && i < sq->size() ? (*sq)[i] : var();
@@ -1365,6 +1413,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (std::all_of (shapes.begin(), shapes.end(), [] (const Shape& s) { return s.lock; })) { shapes[0].lock = false; pushShape (0); }
     pushSequence();
     selected.clear();
+    solo = false;   // or only what was selected would be heard
     if (const auto* sel = data["selected"].getArray())
         for (const auto& v : *sel)
         {
@@ -1488,6 +1537,7 @@ void Model::newSession()
         { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
     resetShapes (true);
+    slotBars = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         beats[(size_t) i] = DEFAULT_BEATS;
@@ -1496,12 +1546,14 @@ void Model::newSession()
     }
     pushSequence();
     selected.clear();
+    solo = false;   // or only what was selected would be heard
     shown = 0;
     background = DEFAULT_BACKGROUND;
     ++imageRequest;
     bgImage = {};   // as the background colour (guide)
     guidesVisible = true;
     sequenceVisible = true;
+    squareVisible = true;
     {
         const ScopedLock sl (store.lock);
         store.selected = {};
@@ -1528,8 +1580,10 @@ void Model::resetToDefault()
     bgImage = {};
     guidesVisible = true;
     sequenceVisible = true;
+    squareVisible = true;
     notifySettings();
     notifyShapes();
+    setSolo (false);
     notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");
 }
 

@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include "../Model.h"
+#include "ClickOrDrag.h"
 #include "HeldKeys.h"
 
 namespace shell
@@ -37,11 +38,17 @@ public:
     float barLeft() const;                                  // px
     juce::Rectangle<float> sampleLabelArea() const;
     juce::Rectangle<float> bpmArea() const;
+    juce::Rectangle<float> unitArea (bool bar) const;   // "beat" / "bar"
     juce::Rectangle<float> slotArea (int slot) const;       // the square where it is now
     int slotAt (juce::Point<float> px) const;               // -1 = none (also while the bar is hidden)
     bool barVisible() const { return model.sequenceVisible; }
     static int beatsForY (float yUnits);                    // y of a square's top (units) -> beats
     static float yForBeats (int beats);
+    juce::Rectangle<float> pulseArea() const;               // the metronome's dot, after "120 bpm"
+    static float pulseAt (double beat, float bpm);          // how lit it is: 1 on the beat, then it fades
+    static int scopeStart (const float* points, int n);     // where the oscilloscope's line begins
+    static float fallAt (float slotTop, float progress);     // the bar that falls from a slot's number to its square (units)
+    static int beatsLeft (int beats, float progress);       // of a recording: 4, 3, 2, 1
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -85,6 +92,7 @@ private:
     void paintRings (juce::Graphics&, const std::set<int>& targets);   // the shapes a sound goes to
     void endDrag();
     void updateCursor();
+    void grabShapes (bool stop);
     void recordPoint();
     juce::Colour ink() const;     // text and slots: black on light fields, light grey on dark ones (colour and image)
     ixi::BackImage::Scaled backScaled;   // the background image scaled to the field, kept between paints
@@ -104,6 +112,7 @@ private:
     float slotDragY = 0;                                    // units, the square's top while it is dragged
     float bpmFrom = 120;
     juce::Point<float> dragStart;                           // px
+    ClickOrDrag clickOrDrag;                                // Drag::Shapes
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;
     bool boxAdds = false, moved = false, clickedInGroup = false, modClick = false, addedOnDown = false;

@@ -84,6 +84,7 @@ private:
     std::atomic<float>* pPitchOn = nullptr;
     std::atomic<float>* pEffectsOn = nullptr;
     std::atomic<float>* pLimiter = nullptr;
+    std::atomic<float>* pSmoothLoops = nullptr;
 
     double currentSampleRate = 44100.0;
     // LV2 beat counting (JUCE's LV2 wrapper gives no beats; audio thread only)

@@ -37,6 +37,7 @@ inline constexpr ParamDef PARAMS[] = {
     { "pitchOn",      "Pitch",           0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "effectsOn",    "Effects",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "limiter",      "Limiter",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+    { "smoothLoops",  "Smooth Loops",    0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
 };
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -119,10 +120,14 @@ public:
 
     // ---- data ----
     std::array<Shape, NUM_SHAPES> shapes;
-    std::array<int, NUM_SHAPES> beats {};    // slot lengths
+    std::array<int, NUM_SHAPES> beats {};    // slot lengths, in beats or in bars
+    bool slotBars = false;                   // the slots count bars of BEATS_PER_BAR (owner)
+    int slotUnit() const { return slotBars ? BEATS_PER_BAR : 1; }
     std::array<bool, NUM_SHAPES> slotOn {};
     std::array<BufferInfo, NUM_SHAPES> info;
     std::set<int> selected;
+    bool solo = false;                       // only the shapes in soloed are heard (all of them when it is empty). Never saved
+    std::set<int> soloed;                    // the last ones selected since Isolate (`solo`) went on: clearing the selection changes nothing (owner)
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
     /** The background image (guide §3, SETTINGS): a score, a graphic score, a map or a photo to play over. Only seen,
@@ -150,6 +155,7 @@ public:
     /** The field reads as dark (the colour and the image together): light ink on it. */
     bool isFieldDark() const;
     bool guidesVisible = true;
+    bool squareVisible = true;               // Hide Square (Q): the window with the shown shape's square, over the field
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
         SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
@@ -170,6 +176,9 @@ public:
     // ---- shapes ----
     juce::Point<float> positionOf (int i) const;   // where it is now (on its path: where the engine moved it)
     std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
+    void setSolo (bool on);
+    /** Not muted, and not left out by Solo. */
+    bool heard (int i) const { return ! shapes[(size_t) i].mute && (! solo || soloed.empty() || soloed.count (i) > 0); }
     void selectOnly (int i);
     void toggleSelected (int i);
     void setSelection (std::set<int> indices);
@@ -211,6 +220,7 @@ public:
     void snapToPitch0 (int i);
     void randomPlaces();
     void setMovePath (int i, PathData p);
+    void setMovePaths (std::vector<std::pair<int, PathData>> group);   // they start together
     void stopMovement (int i);                     // stays where it is now
     void setVertexPath (int i, int vertex, PathData p);
     void stopVertexPaths (int i);
@@ -222,6 +232,7 @@ public:
 
     // ---- sequence ----
     void setBeats (int slot, int b);
+    void setSlotBars (bool bars);
     void setSlotOn (int slot, bool on);
 
     // ---- play and sampling ----
@@ -246,15 +257,17 @@ public:
     std::atomic<int> numInputs { 2 };              // set by the processor
 
     // ---- engine read-back (UI) ----
+    void readScope (int i, float* dst, int n) const { engine.readScope (i, dst, n); }   // what the shape sounds like now
     float levelOf (int i) const { return engine.status.level[(size_t) i].load (std::memory_order_relaxed); }
     float playPosOf (int i) const { return engine.status.playPos[(size_t) i].load (std::memory_order_relaxed); }
     SamplerState samplerState() const { return (SamplerState) engine.status.samplerState.load(); }
     int recSlot() const { return engine.status.recSlot.load(); }
-    int recBuffer() const { return engine.status.recBuffer.load(); }           // the buffer it records into
-    int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot that recorded into buffer i last
+    int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot whose recording shape i got last
     float recProgress() const { return engine.status.recProgress.load(); }
+    int recBeats() const { return engine.status.recBeats.load(); }             // how many beats it records
+    double beatNow() const { return engine.status.beat.load(); }              // the position in beats, while it plays
     int lastRecorded() const { return engine.status.lastRecorded.load(); }
-    uint32_t recStarts (int i) const { return engine.status.recStarts[(size_t) i].load(); }
+    uint32_t placed (int i) const { return engine.status.placed[(size_t) i].load(); }   // +1 each time it gets a recording
     void takePeaks (float& l, float& r);
     void takeInputPeaks (float& l, float& r);
     double bufferSeconds (int i) const;            // 0 = empty
@@ -301,7 +314,8 @@ public:
     juce::String instanceId = juce::Uuid().toString();
 
     void notifyShapes()    { listeners.call ([] (Listener& l) { l.shapesChanged(); }); }
-    void notifySelection() { listeners.call ([] (Listener& l) { l.selectionChanged(); }); }
+    void pushMutes();   // Mute and Solo, to the engine
+    void notifySelection() { pushMutes(); listeners.call ([] (Listener& l) { l.selectionChanged(); }); }
     void notifySequence()  { listeners.call ([] (Listener& l) { l.sequenceChanged(); }); }
     void notifyBuffers()   { listeners.call ([] (Listener& l) { l.buffersChanged(); }); }
     void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }

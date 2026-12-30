@@ -3,6 +3,21 @@
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md, docs/ORIGINAL.md and
 docs/DESIGN.md.
 
+## Next session, start here (2026-12-30)
+
+- **Branch `metronome`** (from `main` ee38c30), **not merged**. Pushed up to a426b38 (Linux build 52803795189): the end of a loop in step with its beginning. The owner
+  likes it with and without, so on top of it there is a switch, Smooth loops in SETTINGS (DECISIONS).
+- The owner tried a426b38 on Linux: all OK (2026-12-30), and said to merge. ctest passes whole with g++ 13 and g++ 11.
+- To propose to the guide, once the owner has tried it: `dsp/LoopEnds.h` (its §6 says "read back as in a mirror", which is what knocked; Lauki does the same).
+- **Before the merge**: everything, not only the quick tests: ctest with g++ 13 and g++ 11 (since 0f09a64 + ac19c02 only g++ 13 has run them) and
+  `scripts/asan-build.sh`. Then ask the owner, PR and merge with the REST API.
+- **After the merge**: tell the guide session (`session_01UHj6KeN8Fkw14wf1H3qfT4`) the commit, that Isolate is in, and that `dsp/CleanReader.h` and
+  `dsp/Oversampler.h` (and `dsp/LoopEnds.h`) stand on their own, for the apps that change the pitch of a recorded sound or bend the wave (only if the owner likes how
+  they sound). Clinamen reads its samples with linear interpolation and no filter; the other apps were not looked at.
+- **Then v0.1.0**, only when the owner asks: the guide's row 39 (`Limiter.h`) first, and the pending points further down.
+- To think about with the owner: `docs/IDEAS.md`. A menu or card for the imported sounds was also left for later (owner: "to think about before going on").
+- How the owner works: ask before every push and merge; they only test on Linux; chat in Spanish, everything in the project in English.
+
 ## Where things are (2026-12-21)
 
 - Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
@@ -196,3 +211,13 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
 (`projectorrays decompile <file>.dir --dump-scripts`; build needs Boost, mpg123, zlib). The Pd patches are in
 `shell/`; the sound engine is `shell_main.pd` → `qsample.pd` (one per buffer) → `here_all_the_effects.pd`
 (`xxxflanger.pd`, `tremolo.pd`).
+
+- 2026-12-30: `clear-sound` merged (PR 8, ee38c30). Branch `metronome` (from main): a dot that lights up on each beat and the countdown
+  over the slot that records (DECISIONS). Pending for v0.1.0: the guide's row 39 (`Limiter.h`, guide main d305884).
+  Same branch: the oscilloscope in the line under each shape, Isolate (Solo at first), and the square as a window over the field (DECISIONS). Later, the selector beat / bar (DECISIONS).
+  Then, all from the owner's tests: the square's window is see-through and goes with the selection; a recording goes to its shape when it is
+  complete (written into memory first), with the green line; the falling bar and the red numbers. A group recorded with M replays together (each
+  shape started late, and a path whose memory was reused did not start again: `PathData::id`, `Model::setMovePaths`). The one of the eight
+  that stayed still after M + drag was the one clicked next: a click stopped it, and no longer does.
+  Checks (owner, 2026-12-30): while ideas are tried, only the quick tests (g++ 13, engine at 48 kHz, plugin tests); everything before a merge.
+  For later: `docs/IDEAS.md` (effects from a shape of N vertices).

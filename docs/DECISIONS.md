@@ -247,3 +247,52 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   other apps Lock fixes the pan or the pitch. A small umbrella marks it, not a padlock nor the shield tried first (owner). Only the UI changes: sessions keep the key `lock`, the code too.
 - **No Start at** (2026-12-29, owner: "it makes no sense in this app"): sampling always starts on the beat and goes on round the slots, so
   a threshold for the first one adds nothing. An exception to the guide's SAMPLING card. An older state's `startAtDb` is ignored.
+- **Metronome, visual** (2026-12-30, owner's idea): a dot after `120 bpm` lights up on each beat while Shell plays, so one comes in on
+  time, and the slot that records counts its beats down. No click: with a microphone and loudspeakers it would get into every
+  recording. The green line from the slot to the shape stays as it is (a curve and drops were offered; the owner prefers the line).
+- **The line under a shape is an oscilloscope too** (2026-12-30, owner: "it is hard to tell which sound is in each shape"): timeline and
+  waveform in one line. Tried in videos and not wanted: rings that come out of the shape (as Clinamen's), an outline that vibrates, the
+  buffer's waveform under it; a second line above would be eight lines more. Standalone playing, nothing moving: from
+  9 % to 12 % of a core (30 frames a second instead of 15).
+- **Solo** (2026-12-30, owner: "as Clinamen"): the same as there. A switch in the SHAPE card: only the selected shapes are heard and it follows
+  the selection; none selected, all of them. Mute wins; the others go on moving and recording; drawn faint. Not saved; a session, a preset,
+  `new session` and `reset to default` turn it off. Sampling Shell's output records what is heard. The card's six buttons go in two rows.
+- **The square is a window over the field** (2026-12-30, owner: "as in the original Shell"): larger, and the panel gets shorter. Everything else
+  stays in the SHAPE card. Its background is see-through (owner), so the shapes under it are
+  seen; to click on one, hide the window (Q).
+- **A recording goes to its shape when it is complete** (2026-12-30, owner: "the green line has to come out when the sample has just been
+  recorded and is launched to the object"): it was written into the shape while it recorded, and the line came out at the start. This
+  replaces decision 14 (in place). So a protection changed while a slot records counts at its end, and Stop drops an incomplete recording.
+- **A bar falls from a slot's number to its square while it records** (2026-12-30, owner), in place of the one that crossed the square from
+  left to right; when it gets there the green line comes out. The numbers are all red while sampling.
+- **The square's window goes with the selection** (2026-12-30, owner): a click on the background puts it away.
+- **The slots count beats or bars** (2026-12-30, owner): he set 30 bpm and slots of 5 to 8 to get recordings of 10 to 16 s. With bars that is
+  5 to 8 at 120 bpm: the tempo stays the music's, and it works with a host's tempo. The defaults do not change.
+- **One colour per vertex** (2026-12-30, owner), in the square's window and in its values in the SHAPE card; one that replays a movement has a
+  red ring. Effects and Pitch share a row in SETTINGS; Limiter keeps its own, for the amber label.
+- **Solo stays when the selection is cleared** (2026-12-30, owner): a click on the background let all the shapes be heard again, which was odd.
+  The last ones selected go on alone (`Model::soloed`). Clinamen still lets all be heard; told to the guide session.
+- **Solo is called Isolate** (2026-12-30, owner, in the guide): it is not the Solo of a mixer but one switch that follows the selection. In the code, `solo`.
+- **A click does not stop a movement** (2026-12-30, owner): a shape or a vertex that moves lost its movement with a click; now only a drag stops it.
+- **No aliasing when the pitch goes up** (2026-12-30, owner): `dsp/CleanReader.h`, a file on its own so that the other apps can copy it if the owner
+  likes it. What does not fit goes from audible to about -68 dB at +12 st; what fits keeps its level; at the original pitch and below nothing
+  changes. CPU of the engine with the eight shapes at +12 st: 1.8 % to 5.2 % of a core; at +36 st, 15 %. The drive (below) and the grains of
+  Granular / Stutter are apart.
+- **The drive without aliasing, and nothing under 20 Hz** (2026-12-30, from a recording of the owner's that went from 0 to +36 and -36 st): the drive's
+  harmonics folded back 18 dB under a high tone; it now runs at four times the rate (`dsp/Oversampler.h`, a file on its own too) and they are gone.
+  At -36 st a hum went down to 6 Hz, not heard, and took nearly all the level at the limiter: a second order high-pass before it. The eight
+  shapes with full drive: from 3.2 % to 7.5 % of a core. The grains of Granular / Stutter still have aliasing.
+- **No knock where a loop ends** (2026-12-30, owner: "a plock when I get near +36, a little before as I go up", with two recordings): at the end of the
+  sound the pass that ends was read back as in a mirror, which folds a low tone; a longer crossfade does not help. Now the sound goes on with its own last
+  period (`dsp/LoopEnds.h`, a file on its own too). The crossfade is
+  still 5 ms and a pass its exact length. It was only half of it: the owner still heard it (another recording).
+- **And the end of the loop in step with its beginning** (2026-12-30, the same knock): a tone that does not fit the loop a whole number of times was cut in the
+  middle of a wave, and the two passes nearly cancelled each other in the crossfade. A pass now reads a little more or less of the sound, up to 15 ms and 1.5 % of
+  the loop (26 cents; about 2 cents in a loop of 10 s), that much faster or slower, so it lasts the same (`LoopEnds::stretch`). Nothing changes when the two
+  ends are not alike (a rhythm). The owner's sound at +36 st, cut at half a wave: from a dip of 4.1 dB to 0.4.
+- **Smooth loops, a switch** (2026-12-30, owner: "can it be optional? I like both"): in SETTINGS, for all the shapes, as Lauki's Loop crossfade; on at first, in sessions,
+  a host parameter. Off, a tone is cut where the loop ends. Only the fit is optional: the sound is never read back as in a mirror.
+- **A quick press on what moves is a click** (2026-12-30, owner: one chases it, so "it nearly always ends up as a drag and it stops"): for the first
+  0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
+  What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).
+- **SAMPLING does not fold, also with the cards that move** (2026-12-30, owner; guide's row 40): it can be dragged to another place, but stays open.

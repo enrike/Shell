@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -70,6 +71,7 @@ struct Rig
         p.pitchOn = true;
         p.pitchMin = -12; p.pitchMax = 12;
         p.syncToHost = false;
+        p.lowCut = false;   // many tests follow a constant level
         p.numInputs = 2;
     }
 
@@ -139,6 +141,7 @@ void testHelpers()
     check (ShellEngine::slotSamples (2, 120, SR) == (int) std::lround (SR), "2 beats at 120 bpm = 1 s");
     check (ShellEngine::slotSamples (1, 60, SR) == (int) std::lround (SR), "1 beat at 60 bpm = 1 s");
     check (ShellEngine::slotSamples (99, 120, SR) == ShellEngine::slotSamples (MAX_BEATS, 120, SR), "beats clamped");
+    check (ShellEngine::slotSamples (5, 120, SR, BEATS_PER_BAR) == (int) std::lround (SR * 10), "5 bars at 120 bpm = 10 s");
 
     Params p;
     p.pitchMin = -12; p.pitchMax = 12;
@@ -399,9 +402,9 @@ struct SamplerRig : Rig
     }
     void prepareBuffers()
     {
-        int longest = 0;   // any slot can record into any buffer
+        int longest = 0;
         for (auto& b : e->shapes.beats) longest = std::max (longest, b.load());
-        for (int n = 0; n < NUM_SHAPES; ++n) pool.ensureCapacity (n, ShellEngine::slotSamples (longest, bpm, SR), SR);
+        pool.ensureBlanks (ShellEngine::slotSamples (longest, bpm, SR), SR);
     }
     long firstFrame (int n) const   // the input frame its buffer starts with
     {
@@ -507,6 +510,106 @@ void testLoopClick()
     s.run ((int) one * 9);
     const float step = maxStep (s, 1.02);
     check (s.peak ((size_t) one * 4, s.L.size()) > 0.2f && step < 0.01f * (float) (44100.0 / SR), "no click when a slot is recorded again in step with its loop (" + std::to_string (step) + ")");
+}
+
+void testLoopKnock()
+{
+    // a low tone in a loop that does not hold whole cycles, up to the end of the sound (owner: a knock near +36 st): the sharpest bend of the
+    // wave at the loop point against the tone's own. Read back as in a mirror it was up to 4 times what is allowed here
+    struct Case { const char* name; float st; bool reverse; };
+    for (const auto& c : { Case { "no pitch", 0, false }, Case { "+12 st", 12, false }, Case { "+36 st", 36, false }, Case { "+36 st reversed", 36, true } })
+        for (double part : { 0.2, 0.35, 0.5, 0.8 })
+        {
+            const double hz = 47.0, w = 6.283185307179586 * hz / SR * std::exp2 (c.st / 12.0);
+            Rig r;
+            r.p.pitchMin = -36;
+            r.p.pitchMax = 36;
+            r.p.limiter = false;
+            r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
+            r.shape (0, (c.st + 36.0f) / 72.0f, 1.0f, makeBuffer ((int) (SR / hz * (40 + part)), SR, [hz] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * hz / SR * i); }));
+            r.run (r.frames (c.st > 20 ? 0.8 : 2.0));
+            double bend = 0;
+            float top = 0;
+            const int d = std::max (1, (int) (SR / 8000.0));
+            for (size_t i = (size_t) r.frames (0.2); i + (size_t) d < r.L.size(); ++i)
+            {
+                bend = std::max (bend, (double) std::abs (r.L[i + (size_t) d] - 2 * r.L[i] + r.L[i - (size_t) d]));
+                top = std::max (top, std::abs (r.L[i]));
+            }
+            // the crossfade itself has two corners, of up to 2 / its length
+            const double own = 0.25 * (w * w * d * d + 2.0 * d / (LOOP_XFADE_S * SR));
+            if (part == 0.35) std::printf ("  loop of a low tone, %s: bend %.2f of what is allowed\n", c.name, bend / own);
+            check (bend < own * 1.2 && top < 0.27f, std::string ("no knock at the end of a sound that loops, ") + c.name + ", " + std::to_string (part) + " (" + std::to_string (bend / own) + ", " + std::to_string (top) + ")");
+        }
+    // and the level: in the middle of a wave, the two passes nearly cancelled each other in the crossfade (owner's recording). The lowest and the
+    // highest level of a wave, all along; and the pass lasts its exact length all the same
+    for (const auto& c : { Case { "no pitch", 0, false }, Case { "+12 st", 12, false }, Case { "+36 st", 36, false }, Case { "+36 st reversed", 36, true }, Case { "-12 st", -12, false } })
+        for (double part : { 0.2, 0.35, 0.5, 0.8 })
+            for (bool inside : { false, true })   // to the end of the sound, or a region inside it
+            {
+                const double hz = 47.0, now = hz * std::exp2 (c.st / 12.0);
+                const int one = (int) (SR / hz * (50 + part));
+                Rig r;
+                r.p.pitchMin = -36;
+                r.p.pitchMax = 36;
+                r.p.limiter = false;
+                r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
+                if (inside) { r.e->shapes.regionStart[0] = 0.25f; r.e->shapes.regionEnd[0] = 0.75f; }
+                r.shape (0, (c.st + 36.0f) / 72.0f, 1.0f, makeBuffer (inside ? 2 * one : one, SR, [hz] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * hz / SR * i); }));
+                r.run (r.frames (c.st > 20 ? 1.0 : c.st < 0 ? 5.0 : 2.5));
+                const size_t wave = (size_t) std::lround (SR / now);
+                double lowest = 1e9, highest = 0;
+                for (size_t i = (size_t) r.frames (0.2); i + wave < r.L.size(); i += std::max ((size_t) 1, wave / 8))
+                {
+                    double e = 0;
+                    for (size_t k = 0; k < wave; ++k) e += (double) r.L[i + k] * r.L[i + k];
+                    lowest = std::min (lowest, e);
+                    highest = std::max (highest, e);
+                }
+                const double dip = 10.0 * std::log10 (highest / lowest);
+                check (dip < 0.7, std::string ("a tone in a loop keeps its level where it ends, ") + c.name + (inside ? ", a region, " : ", ") + std::to_string (part) + " (" + std::to_string (dip) + " dB)");
+            }
+    {
+        // the switch: off, the tone keeps its exact pitch and is cut where the loop ends; on, it goes on
+        auto dip = [] (bool smooth)
+        {
+            Rig r;
+            r.p.smoothLoops = smooth;
+            r.shape (0, 1.0f, 1.0f, makeBuffer ((int) (SR / 188.0 * 200.5), SR, [] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * 188.0 / SR * i); }));
+            r.run (r.frames (2.0));
+            const size_t wave = (size_t) std::lround (SR / 376.0);
+            double lowest = 1e9, highest = 0;
+            for (size_t i = (size_t) r.frames (0.2); i + wave < r.L.size(); i += wave / 8)
+            {
+                double e = 0;
+                for (size_t k = 0; k < wave; ++k) e += (double) r.L[i + k] * r.L[i + k];
+                lowest = std::min (lowest, e);
+                highest = std::max (highest, e);
+            }
+            return 10.0 * std::log10 (highest / lowest);
+        };
+        const double on = dip (true), off = dip (false);
+        check (on < 0.7 && off > 3, "Smooth loops: on " + std::to_string (on) + " dB, off " + std::to_string (off) + " dB");
+    }
+    {
+        // a low tone with a bump: stretched, and 100 passes later still on time
+        const int len = (int) (SR / 47.0 * 40.5), passes = 100;
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [len] (int i) { const double d = (i - len * 0.5) / (SR * 0.0005); return (float) (0.3 * std::sin (6.283185307179586 * 47.0 / SR * i) + 0.6 * std::exp (-d * d)); }));
+        r.run (len * (passes + 2));
+        auto peak = [&] (int pass) { const auto a = r.L.begin() + (long) len * pass + len / 4; return (double) (std::max_element (a, a + len / 2) - r.L.begin()); };
+        const double off = peak (passes + 1) - peak (1) - (double) len * passes;
+        check (std::abs (off) <= 1, "and a pass still lasts its exact length (" + std::to_string (off) + " samples off after 100)");
+    }
+    // how long it takes: it is done in the audio thread when a recording is complete
+    auto b = makeBuffer ((int) SR * 2, SR, [] (int i) { return (float) std::sin (i * 0.0067); });
+    const auto from = std::chrono::steady_clock::now();
+    for (int k = 0; k < 50; ++k) b->ends.make (b->L.data(), b->R.data(), b->len.load(), b->sr);
+    const auto half = std::chrono::steady_clock::now();
+    int sum = 0;
+    for (int k = 0; k < 50; ++k) sum += b->ends.stretch (b->L.data(), b->R.data(), b->len.load(), k, b->len.load(), false, b->sr);
+    const auto end = std::chrono::steady_clock::now();
+    std::printf ("  the ends of a sound: %.0f us; a loop's stretch: %.0f us (%d)\n", std::chrono::duration<double, std::micro> (half - from).count() / 50, std::chrono::duration<double, std::micro> (end - half).count() / 50, sum);
 }
 
 void testEffects()
@@ -827,7 +930,7 @@ void testBlockSizeIndependence()
         r.e->shapes.rotation[3] = 90.0f;
         r.p.sampling = true;
         r.input = [] (long f) { return 0.3f * (float) std::sin ((double) f * 0.02); };
-        for (int n = 4; n < NUM_SHAPES; ++n) r.pool.ensureCapacity (n, ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
+        r.pool.ensureBlanks (ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
         r.run (r.frames (2.5), block);
         outs.push_back (r.L);
     }
@@ -864,7 +967,7 @@ float roundTripDb (float gainDb, int rounds)
         r.e->shapes.x[(size_t) k] = 0.5f;
         r.e->shapes.y[(size_t) k] = 0.5f;
         r.e->shapes.volume[(size_t) k] = DEFAULT_VOLUME;
-        r.pool.ensureCapacity (k + 1, ShellEngine::slotSamples (1, 120, SR), SR);
+        r.pool.ensureBlanks (ShellEngine::slotSamples (1, 120, SR), SR);
         r.p.sampling = true;
         r.run (r.frames (1.6), 256, [&] (long) { r.pool.collect(); });
         r.p.sampling = false;
@@ -905,22 +1008,25 @@ void testSampler()
         for (int n = 0; n < 8; ++n) r.e->shapes.beats[(size_t) n] = beats[n];
         r.prepareBuffers();
         r.p.sampling = true;
-        r.run (beat * 20 - 10, 256, [&] (long) { r.pool.collect(); });   // the 20 beats of one round, nearly
+        r.run (beat * 20 + r.e->latency() + 10, 256, [&] (long) { r.pool.collect(); });   // the 20 beats of one round
         long expect = 0;
         bool ok = true, lens = true, cont = true;
         for (int n = 0; n < 8; ++n)
         {
             ok = ok && r.firstFrame (n) == expect;
             lens = lens && r.pool.bufferOf (n)->len.load() == ShellEngine::slotSamples (beats[n], 120, SR);
-            if (n < 7) cont = cont && r.contiguous (n);
+            cont = cont && r.contiguous (n);
             expect += ShellEngine::slotSamples (beats[n], 120, SR);
         }
-        r.run (beat);
-        check (ok, "all on, none locked: slot n records into buffer n, one after the other from the first beat");
+        check (ok, "all on, none locked: shape n gets the recording of slot n, one after the other from the first beat");
         check (lens, "each buffer as long as its slot");
         check (cont, "recordings without gaps");
-        check (r.e->status.recStarts[0].load() == 2 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
+        check (r.e->status.placed[0].load() == 1 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
         check (r.e->status.lastRecorded.load() == 7, "the slot that has just recorded");
+        check (r.e->status.recBeats.load() == beats[0], "the beats of the recording, for the countdown");
+        r.e->shapes.beats[0] = beats[0] + 5;
+        r.run (256);
+        check (r.e->status.recBeats.load() == beats[0], "a slot changed while it records: its recording counts the beats it began with");
     }
     {   // the slots and the buffers go round on their own (owner, as the original): eight slots, one buffer that is not locked
         SamplerRig r;
@@ -933,11 +1039,12 @@ void testSampler()
         bool ok = true;
         for (int n = 0; n < 8; ++n)
         {
-            ok = ok && r.e->status.recSlot.load() == n && r.e->status.recBuffer.load() == 4 && r.firstFrame (4) == at && r.pool.bufferOf (4)->len.load() == beat * beats[n];
-            at += (long) beat * beats[n];
+            ok = ok && r.e->status.recSlot.load() == n && r.e->status.placed[4].load() == (uint32_t) n;   // nothing reaches it until the slot ends
             r.run (beat * beats[n]);
+            ok = ok && r.firstFrame (4) == at && r.pool.bufferOf (4)->len.load() == beat * beats[n] && r.contiguous (4);
+            at += (long) beat * beats[n];
         }
-        check (ok && r.e->status.recStarts[4].load() == 9 && r.e->status.recStarts[2].load() == 0, "eight slots and one buffer: each slot records into it, with its own length");
+        check (ok && r.e->status.placed[4].load() == 8 && r.e->status.placed[2].load() == 0, "eight slots and one shape: it gets each recording when the slot ends, with its own length");
     }
     for (float y : { 0.5f, 0.62f, 0.3f })
     {   // the same with a steady tone, at several pitches: no click when the next slot is longer or shorter
@@ -958,22 +1065,34 @@ void testSampler()
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (beat * 12 + r.e->latency() + 10, 256, [&] (long) { r.pool.collect(); });
-        bool ok = r.e->status.recStarts[0].load() == 2;
-        for (int n = 1; n < 8; ++n)
+        bool ok = r.e->status.placed[0].load() == 1;
+        for (int n = 0; n < 8; ++n)
             ok = ok && r.firstFrame (n) == (long) beat * (3 * (n / 2) + n % 2) && r.pool.bufferOf (n)->len.load() == beat * (n % 2 == 0 ? 1 : 2)
                  && r.e->status.recFrom[(size_t) n].load() == (n % 2 == 0 ? 2 : 5) && r.contiguous (n);
         check (ok, "two slots and eight buffers: they fill the eight in turn");
     }
-    {   // everything locked, or every slot off: nothing records, and it goes on when there is something again
+    {   // the slots in bars
+        SamplerRig r;
+        r.e->shapes.slotUnit = BEATS_PER_BAR;
+        r.e->shapes.beats[0] = 2;
+        r.e->shapes.beats[1] = 1;
+        r.pool.ensureBlanks (beat * 8, SR);
+        r.p.sampling = true;
+        r.run (beat * 12 + r.e->latency() + 10);
+        check (r.pool.bufferOf (0)->len.load() == beat * 8 && r.contiguous (0) && r.pool.bufferOf (1)->len.load() == beat * 4 && r.firstFrame (1) == beat * 8,
+               "slots in bars: four beats each");
+    }
+    {   // everything locked (the model does not let it): no shape gets anything; one unlocked while a slot records gets it at the end
         SamplerRig r;
         for (auto& l : r.e->shapes.locked) l = 1;
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (beat * 3);
-        const bool none = r.e->status.recSlot.load() == -1 && r.e->status.recBuffer.load() == -1;
+        bool none = true;
+        for (int n = 0; n < NUM_SHAPES; ++n) none = none && r.firstFrame (n) == -1;
         r.e->shapes.locked[6] = 0;
         r.run (beat * 2);
-        check (none && r.e->status.recBuffer.load() == 6 && r.pool.bufferOf (6)->len.load() > 0, "all locked: nothing records, until one is not");
+        check (none && r.firstFrame (6) == beat * 2, "all locked: no shape gets anything, until one is not");
     }
     {   // off slots and locked buffers are skipped without taking time
         SamplerRig r;
@@ -981,7 +1100,7 @@ void testSampler()
         r.e->shapes.locked[2] = 1;
         r.prepareBuffers();
         r.p.sampling = true;
-        r.run (beat * 5 + 10);
+        r.run (beat * 6 + r.e->latency() + 10);
         check (r.firstFrame (0) == 0 && r.firstFrame (1) == beat * 2 && r.firstFrame (3) == beat * 4, "off slots and locked buffers skipped");
         check (r.firstFrame (2) == -1, "a locked buffer untouched");
     }
@@ -1004,29 +1123,29 @@ void testSampler()
         r.run (beat * 3);
         check (r.firstFrame (0) == beat, "starts on the next beat");
     }
-    {   // a longer slot or a slower tempo: the next recording takes the spare buffer; the length follows
+    {   // a longer slot or a slower tempo: the next recording has its length
         SamplerRig r (60);
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (100 + r.e->latency());   // a slot starts that late, with the input from its beat on
-        const auto* first = r.pool.bufferOf (0);
-        check (first->len.load() == ShellEngine::slotSamples (2, 60, SR), "length at 60 bpm");
         r.e->shapes.beats[1] = 5;   // grows before its turn
         r.prepareBuffers();
-        r.run ((int) SR * 3);
+        r.run ((int) SR * 7);
+        check (r.pool.bufferOf (0)->len.load() == ShellEngine::slotSamples (2, 60, SR), "length at 60 bpm");
         check (r.pool.bufferOf (1)->len.load() == ShellEngine::slotSamples (5, 60, SR), "a slot made longer records its new length");
     }
-    {   // the buffer being recorded keeps looping (in place) and the region is kept
+    {   // the shape keeps its sound until the slot ends, then the new one; the region is kept
         SamplerRig r;
         r.prepareBuffers();
         r.shape (0, 0.5f, 1.0f, makeBuffer (beat * 2, SR, [] (int) { return 0.5f; }));
-        r.pool.ensureCapacity (0, beat * 2, SR);
         r.e->shapes.regionStart[0] = 0.5f;
-        r.run (100);
+        r.run (beat / 2);
         r.p.sampling = true;
-        r.run (beat * 3);
+        r.run (beat * 5 / 2 + r.e->latency() - 200);   // from beat 1, two beats
+        const bool kept = r.pool.bufferOf (0)->L[10] == 0.5f && r.peak ((size_t) beat, r.L.size()) > 0.05f && r.e->status.placed[0].load() == 0;
+        r.run (400);
+        check (kept && r.firstFrame (0) == beat && r.e->status.placed[0].load() == 1, "a shape keeps its sound while a slot records, and gets the new one when it ends");
         check (r.e->shapes.regionStart[0].load() == 0.5f, "a re-recording keeps the region");
-        check (r.peak ((size_t) beat, r.L.size()) > 0.0f, "the buffer sounds while it is recorded");
     }
     {   // Stop also stops sampling
         SamplerRig r;
@@ -1035,7 +1154,7 @@ void testSampler()
         r.run (beat / 2);
         r.p.play = false;
         r.run (beat);
-        check (r.e->status.samplerState.load() == (int) SamplerState::Idle && r.e->status.recSlot.load() == -1, "Stop ends sampling");
+        check (r.e->status.samplerState.load() == (int) SamplerState::Idle && r.e->status.recSlot.load() == -1 && r.firstFrame (0) == -1, "Stop ends sampling; a recording that is not complete goes to no shape");
     }
 }
 
@@ -1049,8 +1168,7 @@ void testHostSync()
     r.p.hostPlaying = true;
     r.p.play = false;
     r.p.sampling = true;
-    for (int n = 0; n < NUM_SHAPES; ++n)
-        r.pool.ensureCapacity (n, ShellEngine::slotSamples (r.e->shapes.beats[(size_t) n], 60, SR), SR);
+    r.prepareBuffers();
     const double startPpq = 0.5;
     r.run ((int) SR * 4, 512, [&] (long f) { r.p.hostPpq = startPpq + (double) f / SR; });
     check (r.firstFrame (0) == (long) std::lround (SR * 0.5) || r.firstFrame (0) == (long) std::lround (SR * 0.5) - 1
@@ -1131,6 +1249,89 @@ void testPaths()
     check (near (stays, was, 0.001) && near (held->e->status.x[0].load(), was + 0.1, 0.005), "movement at x0 holds its place, and goes on from there");
 }
 
+void testAliasing()
+{
+    // a tone at `part` of the sample rate, in a loop at +st: its level at the output, against a low one
+    auto level = [] (double part, float st)
+    {
+        Rig r;
+        r.p.limiter = false;
+        r.p.pitchMin = -36;
+        r.p.pitchMax = 36;
+        r.shape (0, (st + 36.0f) / 72.0f, DEFAULT_VOLUME, makeBuffer (r.frames (8.0), SR, [part] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * part * i); }));
+        r.run (r.frames (0.6));
+        double s = 0;
+        const size_t from = (size_t) r.frames (0.1);
+        for (size_t i = from; i < r.L.size(); ++i) s += (double) r.L[i] * r.L[i];
+        return 10.0 * std::log10 (s / (double) (r.L.size() - from) + 1e-20);
+    };
+    const double low = level (0.002, 12);
+    const double folds = level (0.31, 12) - low, high = level (0.17, 12) - low, three = level (0.2, 36) - low, same = level (0.31, 0) - low;
+    std::printf ("  +12 st: what does not fit %.1f dB, a high tone that fits %.2f dB; +36 st: %.1f dB; no pitch: %.2f dB\n", folds, high, three, same);
+    check (folds < -50 && three < -50, "no aliasing: what does not fit when the pitch goes up is not heard");
+    check (std::abs (high) < 0.5 && std::abs (same) < 0.5, "and what fits keeps its level");
+
+    // the drive: two tones, a low one and one at 0.45 of the sample rate, whose harmonics have no room. The level at `at` (part of the rate)
+    auto driven = [] (float drive, double at)
+    {
+        Rig r;
+        r.p.limiter = false;
+        r.e->shapes.drive[0] = drive;
+        r.shape (0, 0.5f, DEFAULT_VOLUME, makeBuffer (r.frames (4.0), SR, [] (int i)
+            { return 0.6f * (float) std::sin (6.283185307179586 * 0.0078125 * i) + 0.3f * (float) std::sin (6.283185307179586 * 0.40625 * i); }));
+        r.run (r.frames (0.2) + 16384);
+        double re = 0, im = 0;
+        const size_t n = 16384, from = r.L.size() - n;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (6.283185307179586 * (double) i / (double) n), a = 6.283185307179586 * at * (double) i;
+            re += w * r.L[from + i] * std::cos (a);
+            im += w * r.L[from + i] * std::sin (a);
+        }
+        return 20.0 * std::log10 (4.0 * std::sqrt (re * re + im * im) / (double) n + 1e-10);
+    };
+    // the third order product 2 x 0.40625 +/- 0.0078125 folds to 0.1796875 (and 0.1953125); 3 x the low tone is a harmonic that belongs
+    const double tone = driven (1, 0.40625), fold = std::max (driven (1, 0.1796875), driven (1, 0.1953125)), third = driven (1, 0.0234375);
+    std::printf ("  drive: high tone %.1f dB, what folds %.1f dB, its own third harmonic %.1f dB\n", tone, fold, third);
+    check (fold < tone - 45 && third > -45, "drive: its harmonics do not fold back, the ones that fit are there");
+
+    // under 20 Hz
+    auto low20 = [] (double hz, bool cut)
+    {
+        Rig r;
+        r.p.limiter = false;
+        r.p.lowCut = cut;
+        r.shape (0, 0.5f, DEFAULT_VOLUME, makeBuffer (r.frames (4.0), SR, [hz] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * hz * i / SR); }));
+        r.run (r.frames (3.0));
+        double s2 = 0;
+        for (size_t i = (size_t) r.frames (1.0); i < r.L.size(); ++i) s2 += (double) r.L[i] * r.L[i];
+        return 10.0 * std::log10 (s2);
+    };
+    const double six = low20 (6, true) - low20 (6, false), sixty = low20 (60, true) - low20 (60, false);
+    check (six < -20 && std::abs (sixty) < 0.1, "nothing under 20 Hz at the output (" + std::to_string (six) + " dB at 6 Hz, " + std::to_string (sixty) + " at 60)");
+}
+
+void testScope()
+{
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (2 * 3.141592653589793 * 200.0 * i / SR); }));
+    r.shape (1, 0.5f, 0.5f, makeBuffer (r.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (2 * 3.141592653589793 * 200.0 * i / SR); }));
+    r.shape (2, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int) { return 0.5f; }));
+    r.e->shapes.mute[2] = 1;
+    r.run (r.frames (0.5));
+    std::array<float, 512> p {};
+    auto most = [&] (int i) { r.e->readScope (i, p.data(), (int) p.size()); float m = 0; for (float v : p) m = std::max (m, std::abs (v)); return m; };
+    const float quiet = most (1), muted = most (2), loud = most (0);
+    int rises = 0;
+    for (size_t k = 1; k < p.size(); ++k) if (p[k - 1] <= 0 && p[k] > 0) ++rises;
+    const double rate = SR / std::max (1.0, (double) std::lround (SR / Status::SCOPE_RATE));
+    check (std::abs (rises - 200.0 * 512 / rate) <= 1.01, "scope: the wave of the shape, " + std::to_string (rises) + " cycles of 200 Hz");
+    check (near (quiet / loud, 0.125, 0.005) && loud > 0.1f && muted < 1e-4f, "scope: with the shape's volume, flat when muted");
+    r.p.play = false;
+    r.run (r.frames (0.6));
+    check (most (0) < 1e-4f, "scope: flat after Stop");
+}
+
 void testPool()
 {
     Rig r;
@@ -1143,13 +1344,37 @@ void testPool()
     r.run (256);
     r.pool.collect();
     check (r.pool.ownedBuffers() == 1 && r.pool.bufferOf (0)->L[0] == 0.3f, "the replaced buffer is freed after a block");
-    r.pool.ensureCapacity (0, 500, SR);
-    check (r.pool.ownedBuffers() == 1, "no spare when the buffer is big enough");
-    r.pool.ensureCapacity (0, 5000, SR);
-    check (r.pool.ownedBuffers() == 2 && r.e->buffers.spare[0].load() != nullptr, "a spare when it is not");
-    r.pool.ensureCapacity (0, 500, SR);
+    auto blanks = [&] { int n = 0; for (auto& b : r.e->buffers.blank) n += b.load() != nullptr ? 1 : 0; return n; };
+    r.pool.ensureBlanks (500, SR);
+    check (blanks() == 9, "blanks: two, and one for each shape whose buffer cannot be used again (" + std::to_string (blanks()) + ")");
+    r.pool.ensureBlanks (5000, SR);
     r.pool.collect();
-    check (r.pool.ownedBuffers() == 1, "an unneeded spare is freed");
+    bool room = true;
+    for (auto& b : r.e->buffers.blank) if (auto* p = b.load()) room = room && p->capacity >= 5000;
+    check (room && blanks() == 10 && r.pool.ownedBuffers() == 11, "longer ones when they are needed, the others freed");
+    for (int n = 0; n < NUM_SHAPES; ++n) r.pool.publish (n, std::make_unique<BufferData> (6000, SR));
+    r.run (256);
+    r.pool.ensureBlanks (5000, SR);
+    r.pool.collect();
+    check (blanks() == 2 && r.pool.ownedBuffers() == 10, "the ones that are not needed are freed");
+
+    // sampling for a long time uses the same buffers again and again
+    SamplerRig s;
+    for (auto& b : s.e->shapes.beats) b = 1;
+    s.prepareBuffers();
+    s.p.sampling = true;
+    size_t most = 0;
+    s.run (s.frames (20.0), 256, [&] (long f) { if (f % 2560 == 0) { s.pool.collect(); s.prepareBuffers(); most = std::max (most, s.pool.ownedBuffers()); } });
+    check (most <= 12 && s.e->status.placed[0].load() >= 4, "forty recordings: at most " + std::to_string (most) + " buffers");
+    // and without the message thread (a render faster than real time) none is lost
+    SamplerRig q;
+    for (auto& b : q.e->shapes.beats) b = 1;
+    q.prepareBuffers();
+    q.p.sampling = true;
+    q.run (q.frames (12.0));
+    uint32_t all = 0;
+    for (auto& p : q.e->status.placed) all += p.load();
+    check (all == 23, "a render without the message thread: every recording gets its buffer (" + std::to_string (all) + ")");
 }
 
 void testNoAllocation()
@@ -1224,7 +1449,7 @@ void testLimiter()
     const int one = ShellEngine::slotSamples (1, 120, SR);
     o.shape (0, 0.5f, 1.0f, makeBuffer (one, SR, [] (int i) { return (float) (i + 1) * 1e-5f; }));
     for (int n = 0; n < NUM_SHAPES; ++n) { o.e->shapes.beats[(size_t) n] = 1; o.e->shapes.slotOn[(size_t) n] = n == 1 ? 1 : 0; o.e->shapes.locked[(size_t) n] = n == 1 ? 0 : 1; }
-    o.pool.ensureCapacity (1, one, SR);
+    o.pool.ensureBlanks (one, SR);
     o.run (one / 2);
     o.p.sampling = true;
     o.run (one * 2);
@@ -1290,17 +1515,16 @@ void testRateChange()
     r.prepareBuffers();
     r.p.sampling = true;
     r.run ((int) SR / 4);
-    const auto v = r.pool.bufferOf (0)->version.load();
     check (r.e->status.recSlot.load() == 0 && r.e->prepare (SR * 2), "another sample rate cuts the slot being recorded, and says so");
-    check (r.pool.bufferOf (0)->version.load() > v && r.e->status.recSlot.load() == -1, "the cut slot counts as recorded");
-    for (int n = 0; n < NUM_SHAPES; ++n) r.pool.ensureCapacity (n, ShellEngine::slotSamples (2, 120, SR * 2), SR * 2);
+    check (r.firstFrame (0) == -1 && r.e->status.recSlot.load() == -1, "the cut slot goes to no shape");
+    r.pool.ensureBlanks (ShellEngine::slotSamples (2, 120, SR * 2), SR * 2);
     r.run ((int) SR * 2);
-    check (r.e->status.recStarts[0].load() == 1 && r.e->status.samplerState.load() == (int) SamplerState::Idle, "sampling waits, it does not record over the slots");
+    check (r.e->status.placed[0].load() == 0 && r.e->status.samplerState.load() == (int) SamplerState::Idle, "sampling waits, it does not record over the slots");
     r.p.sampling = false;
     r.run (512);
     r.p.sampling = true;
-    r.run ((int) SR * 2);
-    check (r.e->status.recStarts[0].load() == 2, "switched off and on, it samples again");
+    r.run ((int) SR * 4);   // the next beat and one second, at twice the rate
+    check (r.e->status.placed[0].load() == 1, "switched off and on, it samples again");
     check (! r.e->prepare (SR * 2), "the same rate again is not a cut");
 }
 
@@ -1334,6 +1558,7 @@ int main (int argc, char** argv)
     testLoopSeamless();
     testLoopLength();
     testLoopClick();
+    testLoopKnock();
     testDetune();
     testEffects();
     testEffectModes();
@@ -1344,6 +1569,8 @@ int main (int argc, char** argv)
     testSampler();
     testHostSync();
     testPaths();
+    testAliasing();
+    testScope();
     testPool();
     testNoAllocation();
     testLimiter();

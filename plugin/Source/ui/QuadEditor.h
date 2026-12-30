@@ -1,4 +1,4 @@
-// Shell — the quad editor of the SHAPE card (the original's 200 x 200 edit area, docs/ORIGINAL.md §2.4): the shown
+// Shell — the quad editor, a window over the field's top left (the original's 200 x 200 edit area, docs/ORIGINAL.md §2.4): the shown
 // shape's quad in large, the vertex numbers, the tail. Drag a vertex (near it) to move it, drag inside to move the
 // four (it stops when a vertex would leave the square), M + drag records the movement, double-click = the square,
 // right-click a vertex = Reset / Stop. SPDX-License-Identifier: GPL-3.0-or-later
@@ -40,6 +40,13 @@ public:
         return t;
     }
 
+    /** One colour per vertex (owner), here and for its values in the SHAPE card. None is the red of what moves. */
+    static juce::Colour vertexColour (int k)
+    {
+        static const juce::uint32 c[4] = { 0xffd97706, 0xffdb2777, 0xff0891b2, 0xff8b5cf6 };
+        return juce::Colour (c[juce::jlimit (0, 3, k)]);
+    }
+
     float scale() const { return area().getWidth() / EDIT_SIZE; }
     juce::Rectangle<float> area() const
     {
@@ -66,23 +73,30 @@ public:
     {
         using namespace ixi::ui;
         const auto a = area();
-        g.setColour (juce::Colours::white);
-        g.fillRect (a);
-        g.setColour (slate200);
-        g.drawRect (a.expanded (1.0f), 1.0f);
+        // see-through (owner): the shapes that pass under it are seen, in the field's own colour so that a dark one works too
+        const bool dark = model.isFieldDark();
+        g.fillAll (model.background.withAlpha (0.55f));
+        g.setColour (dark ? juce::Colour (0xff6b7280) : slate300);
+        g.drawRect (getLocalBounds(), 1);
         const int i = model.shown;
         const auto q = model.quadOf (i);
-        const float alpha = model.shapes[(size_t) i].mute ? 0.4f : 1.0f;
-        drawShape (g, a, q, SHAPE_COLOURS[i].withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
-        g.setFont (mono (9.0f));
+        const float alpha = model.heard (i) ? 1.0f : 0.4f;
+        drawShape (g, a, q, shapeColourOn (i, dark).withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
+        g.setFont (mono (11.0f));
         for (int k = 0; k < 4; ++k)
         {
             const auto p = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
             const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
-            g.setColour (moving ? juce::Colour (0xffdc2626) : slate700);
-            g.fillEllipse (p.x - 2.5f, p.y - 2.5f, 5.0f, 5.0f);
+            g.setColour (vertexColour (k));
+            g.fillEllipse (p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f);
+            if (moving)   // it replays a movement: a red ring
+            {
+                g.setColour (juce::Colour (0xffdc2626));
+                g.drawEllipse (p.x - 8.5f, p.y - 8.5f, 17.0f, 17.0f, 1.5f);
+                g.setColour (vertexColour (k));
+            }
             // the number inside the quad, next to its vertex (as the original)
-            const float dx = (k == 0 || k == 3) ? 8.0f : -14.0f, dy = (k == 0 || k == 1) ? 6.0f : -16.0f;
+            const float dx = (k == 0 || k == 3) ? 11.0f : -21.0f, dy = (k == 0 || k == 1) ? 10.0f : -20.0f;
             g.drawText (juce::String (k + 1), juce::Rectangle<float> (p.x + dx, p.y + dy, 10, 10), juce::Justification::centred);
         }
         if (recording)
@@ -121,19 +135,17 @@ public:
         }
         vertex = v;
         // the drag moves the same vertex (or the four) by the same amount in every selected shape, as a group drag
-        // on the field; grabbing a vertex (or the quad) stops its recorded movement
-        targets.clear();
-        for (int k : model.cardTargets())
-        {
-            std::array<bool, 4> moved {};
-            for (int n = 0; n < 4; ++n)
-                moved[(size_t) n] = (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
-            if (vertex >= 0) model.stopVertexPath (k, vertex);
-            else model.stopVertexPaths (k);
-            targets.push_back ({ k, model.shapes[(size_t) k].quad, {}, moved });
-        }
+        // on the field; dragging a vertex (or the quad) stops its recorded movement, a click does not
+        dragged = false;
         start = e.position;
+        bool moves = false;
+        for (int k : model.cardTargets())
+            for (int n = 0; n < 4; ++n)
+                moves = moves || ((vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid());
         recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
+        clickOrDrag.press (e, moves && ! recording);
+        pressed = model.quadOf (i);
+        grab (recording);
         if (recording)
         {
             recStart = juce::Time::getMillisecondCounterHiRes();
@@ -142,8 +154,32 @@ public:
         startTimerHz (60);
     }
 
+    void grab (bool stop)
+    {
+        targets.clear();
+        for (int k : model.cardTargets())
+        {
+            std::array<bool, 4> moved {};
+            for (int n = 0; n < 4; ++n)
+                moved[(size_t) n] = stop && (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
+            if (stop && vertex >= 0) model.stopVertexPath (k, vertex);
+            else if (stop) model.stopVertexPaths (k);
+            targets.push_back ({ k, model.shapes[(size_t) k].quad, {}, moved });
+        }
+    }
+
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (! dragged && ! clickOrDrag.isDrag (e)) return;
+        if (! dragged && ! recording)
+        {
+            // from where they are now; the vertex under the pointer from where it was pressed, so that it comes to the pointer
+            grab (true);
+            for (auto& t : targets)
+                if (vertex >= 0 && t.shape == model.shown)
+                    for (int n = 2 * vertex; n < 2 * vertex + 2; ++n) t.from[(size_t) n] = pressed[(size_t) n];
+        }
+        dragged = true;
         const auto d = (e.position - start) / scale();
         for (const auto& t : targets)
         {
@@ -172,6 +208,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        if (recording && ! dragged) { cancelDrag(); startTimerHz (15); return; }   // M + click: nothing to record
         if (recording)
         {
             record();
@@ -203,6 +240,7 @@ public:
         vertex = -1;
         for (const auto& t : were)
         {
+            if (! dragged && t.moved == std::array<bool, 4> {}) continue;   // nothing was touched
             model.setQuad (t.shape, t.from);
             for (int k = 0; k < 4; ++k) if (t.moved[(size_t) k]) model.startVertexPath (t.shape, k);
         }
@@ -246,6 +284,9 @@ private:
     struct Target { int shape; std::array<float, 8> from; std::array<PathData, 4> paths; std::array<bool, 4> moved; };   // moved: the vertices that were moving
     std::vector<Target> targets;   // the shapes a drag moves: the shown one, or every selected one if it is selected
     juce::Point<float> start;
+    ClickOrDrag clickOrDrag;
+    std::array<float, 8> pressed {};   // the shown shape's quad when the button went down
+    bool dragged = false;   // more than a click
     bool recording = false;
     double recStart = 0;
 };
