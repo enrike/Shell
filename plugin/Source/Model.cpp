@@ -446,7 +446,7 @@ void Model::setSolo (bool on)
 {
     if (on == solo) return;
     solo = on;
-    if (on) notifyToast (selected.empty() ? "Solo: select a shape to hear it alone." : "Solo: only the selected shapes are heard.");
+    if (on) notifyToast (selected.empty() ? "Isolate: select a shape to hear it alone." : "Isolate: only the selected shapes are heard.");
     notifySelection();
 }
 

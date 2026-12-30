@@ -232,7 +232,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // when every one of them is on, and a click sets them all (on, when they are mixed)
     muteBtn.setTooltip ("Mute the shape (also in its right-click menu); lit when every one is muted. Acts on the selected shapes, or on all of them when none is selected.");
     muteBtn.onClick = [this] { toggleOnCard (0); };
-    soloBtn.setTooltip ("Solo: only the selected shapes are heard, and it follows the selection; a click on the background changes nothing. The others go on moving and "
+    soloBtn.setTooltip ("Only the selected shapes are heard, and it follows the selection; a click on the background changes nothing. The others go on moving and "
                         "recording; a muted one stays silent. Not saved in the sessions");
     soloBtn.onClick = [this] { model.setSolo (! model.solo); };
     reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");

@@ -1487,7 +1487,7 @@ struct Runner : private Timer
                     auto only = [&] (std::set<int> on) { bool ok = true; for (int k = 0; k < NUM_SHAPES; ++k) ok = ok && (em[(size_t) k].load() == 0) == (on.count (k) > 0); return ok; };
                     m.clearSelection();
                     c.soloBtn.onClick();
-                    check (m.solo && only ({ 0, 1, 2, 3, 4, 6, 7 }) && toasts.last.contains ("select a shape"), "Solo with none selected: all are heard");
+                    check (m.solo && only ({ 0, 1, 2, 3, 4, 6, 7 }) && toasts.last.startsWith ("Isolate: select a shape"), "Solo with none selected: all are heard");
                     m.selectOnly (2);
                     const bool one = only ({ 2 });
                     m.toggleSelected (5);

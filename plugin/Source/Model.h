@@ -126,7 +126,7 @@ public:
     std::array<BufferInfo, NUM_SHAPES> info;
     std::set<int> selected;
     bool solo = false;                       // only the shapes in soloed are heard (all of them when it is empty). Never saved
-    std::set<int> soloed;                    // the last ones selected since Solo went on: clearing the selection changes nothing (owner)
+    std::set<int> soloed;                    // the last ones selected since Isolate (`solo`) went on: clearing the selection changes nothing (owner)
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
     /** The background image (guide §3, SETTINGS): a score, a graphic score, a map or a photo to play over. Only seen,

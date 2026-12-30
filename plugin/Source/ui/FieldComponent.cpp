@@ -1080,7 +1080,7 @@ String FieldComponent::getTooltip()
     const float pan = pos.x * 2.0f - 1.0f;
     const auto v = ShellEngine::quadValues (model.quadOf (i).data());
     String t;
-    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : model.heard (i) ? "" : ", left out by Solo") << (s.lock ? ", protected" : "")
+    t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : model.heard (i) ? "" : ", left out by Isolate") << (s.lock ? ", protected" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"

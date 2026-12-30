@@ -199,7 +199,7 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
 
 - 2026-12-30: `clear-sound` merged (PR 8, ee38c30). Branch `metronome` (from main): a dot that lights up on each beat and the countdown
   over the slot that records (DECISIONS). Pending for v0.1.0: the guide's row 39 (`Limiter.h`, guide main d305884).
-  Same branch: the oscilloscope in the line under each shape, Solo, and the square as a window over the field (DECISIONS). Later, the selector beat / bar (DECISIONS).
+  Same branch: the oscilloscope in the line under each shape, Isolate (Solo at first), and the square as a window over the field (DECISIONS). Later, the selector beat / bar (DECISIONS).
   Then, all from the owner's tests: the square's window is see-through and goes with the selection; a recording goes to its shape when it is
   complete (written into memory first), with the green line; the falling bar and the red numbers. A group recorded with M replays together (each
   shape started late, and a path whose memory was reused did not start again: `PathData::id`, `Model::setMovePaths`). Not reproduced: the owner
