@@ -226,6 +226,8 @@ void ShellEngine::reset() noexcept
         v.rng = 0x9e3779b9u * (uint32_t) (&v - voice.data() + 1);
     }
     limiter.prepare (srD);
+    cutL.prepare (srD);
+    cutR.prepare (srD);
     std::fill (lateL.begin(), lateL.end(), 0.0f);
     std::fill (lateR.begin(), lateR.end(), 0.0f);
     std::fill (lateEdge.begin(), lateEdge.end(), (uint8_t) 0);
@@ -244,6 +246,15 @@ void ShellEngine::reset() noexcept
     nextSlot = nextShape = 0;
     status.samplerState = 0;
     status.recSlot = -1;
+}
+
+void ShellEngine::LowCut::prepare (double sampleRate) noexcept
+{
+    const double w = std::tan (kPi * LOW_CUT_HZ / sampleRate), d = 1.0 + std::sqrt (2.0) * w + w * w;
+    b = 1.0 / d;
+    a1 = 2.0 * (w * w - 1.0) / d;
+    a2 = (1.0 - std::sqrt (2.0) * w + w * w) / d;
+    z1 = z2 = 0;
 }
 
 void ShellEngine::takeBuffers() noexcept
@@ -808,10 +819,14 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     }
     if (v.drive > 1.0e-4f)
     {
-        const float k = 1.0f + 5.0f * v.drive, norm = 1.0f / std::tanh (k);
-        yL = (1.0f - v.drive) * yL + v.drive * std::tanh (k * yL) * norm;
-        yR = (1.0f - v.drive) * yR + v.drive * std::tanh (k * yR) * norm;
+        // at four times the rate, or its harmonics fold back; it comes in over the first 2 % of the drive (it is a few samples late)
+        if (! v.driving) { v.overL.clear(); v.overR.clear(); v.driving = true; }
+        const float k = 1.0f + 5.0f * v.drive, norm = 1.0f / std::tanh (k), in = std::min (1.0f, v.drive * 50.0f);
+        auto bend = [&v, k, norm] (float x) { return (1.0f - v.drive) * x + v.drive * std::tanh (k * x) * norm; };
+        yL += in * (v.overL.process (yL, bend) - yL);
+        yR += in * (v.overR.process (yR, bend) - yR);
     }
+    else v.driving = false;
 
     outL = yL * v.sw * v.pl;
     outR = yR * v.sw * v.pr;
@@ -829,6 +844,7 @@ void ShellEngine::readScope (int i, float* dst, int n) const noexcept
 void ShellEngine::recover (Voice& v) noexcept
 {
     clearEffect (v);
+    v.driving = false;   // its filters are cleared when it comes back
     std::fill (v.dL.begin(), v.dL.end(), 0.0f);
     std::fill (v.dR.begin(), v.dR.end(), 0.0f);
     v.flPhase = v.trPhase = v.lfoPhase = 0;
@@ -922,6 +938,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         else mGain = mT;
         l *= 0.5f * mGain;
         r *= 0.5f * mGain;
+        if (p.lowCut) { l = cutL.run (l); r = cutR.run (r); }
         limiter.process (&l, &r, 1);   // `latency` late from here on, limited or not
         // a mono output carries the downmix, metered as heard (the sampler keeps Shell's stereo output)
         const float oL = p.monoOut ? 0.5f * (l + r) : l, oR = p.monoOut ? oL : r;

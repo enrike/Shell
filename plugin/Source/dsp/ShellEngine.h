@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "CleanReader.h"
+#include "Oversampler.h"
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/Limiter.h"
 
@@ -189,6 +190,7 @@ struct Params
     float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
     bool limiter = true;               // the limiter at the output (its delay is there also when it is off)
+    bool lowCut = true;                // nothing under 20 Hz at the output: it is not heard and takes the room of what is
     bool monoOut = false;              // a mono output: outL gets the downmix (also metered); outR is scratch
 };
 
@@ -324,6 +326,8 @@ private:
         double lfoPhase = 0;
         float dTime = 1, dTimeT = 1;    // delay in samples
         // the fill's tone filter and drive
+        ixi::Oversampler overL, overR;
+        bool driving = false;
         Svf toneL, toneR;
         float toneG = 1, toneK = 1.414f, toneMix = 0;
         bool toneLow = true;
@@ -395,6 +399,21 @@ private:
     // The limiter gives the output `latency` samples late, so the sampler works that much late with everything: the input and
     // the beats wait here as long. Each slot then holds the same as without a limiter, from its beat on.
     ixi::Limiter limiter;
+    /** Second order high-pass (Butterworth) at LOW_CUT_HZ. */
+    struct LowCut
+    {
+        double b = 1, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+        void prepare (double sampleRate) noexcept;
+        float run (float x) noexcept
+        {
+            const double v = (double) x * b, y = v + z1;
+            z1 = -2.0 * v - a1 * y + z2;
+            z2 = v - a2 * y;
+            return (float) y;
+        }
+    };
+    static constexpr double LOW_CUT_HZ = 20.0;
+    LowCut cutL, cutR;
     std::vector<float> lateL, lateR;
     std::vector<uint8_t> lateEdge;
     size_t latePos = 0;

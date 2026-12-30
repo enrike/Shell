@@ -276,5 +276,9 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **A click does not stop a movement** (2026-12-30, owner): a shape or a vertex that moves lost its movement with a click; now only a drag stops it.
 - **No aliasing when the pitch goes up** (2026-12-30, owner): `dsp/CleanReader.h`, a file on its own so that the other apps can copy it if the owner
   likes it. What does not fit goes from audible to about -68 dB at +12 st; what fits keeps its level; at the original pitch and below nothing
-  changes. CPU of the engine with the eight shapes at +12 st: 1.8 % to 5.2 % of a core; at +36 st, 15 %. The drive and the grains of
-  Granular / Stutter still have none.
+  changes. CPU of the engine with the eight shapes at +12 st: 1.8 % to 5.2 % of a core; at +36 st, 15 %. The drive (below) and the grains of
+  Granular / Stutter are apart.
+- **The drive without aliasing, and nothing under 20 Hz** (2026-12-30, from a recording of the owner's that went from 0 to +36 and -36 st): the drive's
+  harmonics folded back 18 dB under a high tone; it now runs at four times the rate (`dsp/Oversampler.h`, a file on its own too) and they are gone.
+  At -36 st a hum went down to 6 Hz, not heard, and took nearly all the level at the limiter: a second order high-pass before it. The eight
+  shapes with full drive: from 3.2 % to 7.5 % of a core. The grains of Granular / Stutter still have aliasing.

@@ -101,7 +101,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   eight steps, 4H level, 4V feedback). **Granular / Stutter**: beat-repeat slice (1H 1/32…1/2 beat) and amount (1V),
   grains (2H size, 2V density, 3H position spread, 3V pitch spread, 4H level, 4V reversed probability). Then the
   **fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light =
-  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation), both scaled by the fill's alpha; the
+  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha; the
   **hue** is a stereo phase (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1 × π, owner 2026-12-21): the right
   channel's flanger, tremolo and filter LFOs run that far from the left ones (red = 0, cyan = ±π, yellow-green
   +π/2, blue-violet -π/2; the hue is a circle, so saturation × alpha scales the offset round red), and in
@@ -112,7 +112,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
   Vertex values in units of the 200 px edit square, as the original. Effects off → dry.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
-  moves) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
+  moves) → nothing under 20 Hz (`Params::lowCut`, always on in the app) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
   counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
   the sampler keeps Shell's stereo output); the other channels of the buffer are cleared. Host bypass = silence
   (`processBlockBypassed`).

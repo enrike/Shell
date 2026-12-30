@@ -70,6 +70,7 @@ struct Rig
         p.pitchOn = true;
         p.pitchMin = -12; p.pitchMax = 12;
         p.syncToHost = false;
+        p.lowCut = false;   // many tests follow a constant level
         p.numInputs = 2;
     }
 
@@ -1168,6 +1169,45 @@ void testAliasing()
     std::printf ("  +12 st: what does not fit %.1f dB, a high tone that fits %.2f dB; +36 st: %.1f dB; no pitch: %.2f dB\n", folds, high, three, same);
     check (folds < -50 && three < -50, "no aliasing: what does not fit when the pitch goes up is not heard");
     check (std::abs (high) < 0.5 && std::abs (same) < 0.5, "and what fits keeps its level");
+
+    // the drive: two tones, a low one and one at 0.45 of the sample rate, whose harmonics have no room. The level at `at` (part of the rate)
+    auto driven = [] (float drive, double at)
+    {
+        Rig r;
+        r.p.limiter = false;
+        r.e->shapes.drive[0] = drive;
+        r.shape (0, 0.5f, DEFAULT_VOLUME, makeBuffer (r.frames (4.0), SR, [] (int i)
+            { return 0.6f * (float) std::sin (6.283185307179586 * 0.0078125 * i) + 0.3f * (float) std::sin (6.283185307179586 * 0.40625 * i); }));
+        r.run (r.frames (0.2) + 16384);
+        double re = 0, im = 0;
+        const size_t n = 16384, from = r.L.size() - n;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (6.283185307179586 * (double) i / (double) n), a = 6.283185307179586 * at * (double) i;
+            re += w * r.L[from + i] * std::cos (a);
+            im += w * r.L[from + i] * std::sin (a);
+        }
+        return 20.0 * std::log10 (4.0 * std::sqrt (re * re + im * im) / (double) n + 1e-10);
+    };
+    // the third order product 2 x 0.40625 +/- 0.0078125 folds to 0.1796875 (and 0.1953125); 3 x the low tone is a harmonic that belongs
+    const double tone = driven (1, 0.40625), fold = std::max (driven (1, 0.1796875), driven (1, 0.1953125)), third = driven (1, 0.0234375);
+    std::printf ("  drive: high tone %.1f dB, what folds %.1f dB, its own third harmonic %.1f dB\n", tone, fold, third);
+    check (fold < tone - 45 && third > -45, "drive: its harmonics do not fold back, the ones that fit are there");
+
+    // under 20 Hz
+    auto low20 = [] (double hz, bool cut)
+    {
+        Rig r;
+        r.p.limiter = false;
+        r.p.lowCut = cut;
+        r.shape (0, 0.5f, DEFAULT_VOLUME, makeBuffer (r.frames (4.0), SR, [hz] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * hz * i / SR); }));
+        r.run (r.frames (3.0));
+        double s2 = 0;
+        for (size_t i = (size_t) r.frames (1.0); i < r.L.size(); ++i) s2 += (double) r.L[i] * r.L[i];
+        return 10.0 * std::log10 (s2);
+    };
+    const double six = low20 (6, true) - low20 (6, false), sixty = low20 (60, true) - low20 (60, false);
+    check (six < -20 && std::abs (sixty) < 0.1, "nothing under 20 Hz at the output (" + std::to_string (six) + " dB at 6 Hz, " + std::to_string (sixty) + " at 60)");
 }
 
 void testScope()
