@@ -7,8 +7,7 @@ docs/DESIGN.md.
 
 - `metronome` is merged into `main` (PR 9, 9aee275, 2026-12-30), tried by the owner; ctest with g++ 13 and g++ 11 and `scripts/asan-build.sh` clean. The Smooth loops switch
   came after the build they tried.
-- **Branch `edit-path`** (from `metronome`): Edit Paths (DECISIONS), first part. The quick tests pass. Not pushed: ask the owner. Left for later: adding and deleting points,
-  drawing a path from nothing, the vertices' paths.
+- `edit-path` (Edit Paths, DECISIONS) goes into `main` after it: the owner tried the build of 4f3549a (run 52818433998), all OK, Smooth loops too. No second part.
 - For the guide: `dsp/CleanReader.h`, `dsp/Oversampler.h` and `dsp/LoopEnds.h` stand on their own. Its §6 says "read back as in a mirror", which is what knocked; Lauki does the
   same. Told to the guide session after the merge.
 - **Then v0.1.0**, only when the owner asks: the guide's row 39 (`Limiter.h`) first, and the pending points further down.
