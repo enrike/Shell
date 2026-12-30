@@ -7,7 +7,7 @@ docs/DESIGN.md.
 
 - **Branch `metronome`** (from `main` ee38c30), **not merged**. Pushed up to a426b38 (Linux build 52803795189): the end of a loop in step with its beginning. The owner
   likes it with and without, so on top of it there is a switch, Smooth loops in SETTINGS (DECISIONS).
-- The owner tried a426b38 on Linux: all OK (2026-12-30). The switch itself is not tried by them yet.
+- The owner tried a426b38 on Linux: all OK (2026-12-30), and said to merge. ctest passes whole with g++ 13 and g++ 11.
 - To propose to the guide, once the owner has tried it: `dsp/LoopEnds.h` (its §6 says "read back as in a mirror", which is what knocked; Lauki does the same).
 - **Before the merge**: everything, not only the quick tests: ctest with g++ 13 and g++ 11 (since 0f09a64 + ac19c02 only g++ 13 has run them) and
   `scripts/asan-build.sh`. Then ask the owner, PR and merge with the REST API.
