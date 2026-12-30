@@ -260,3 +260,9 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **The square is a window over the field** (2026-12-30, owner: "as in the original Shell"): larger, and the panel gets shorter. Everything else
   stays in the SHAPE card. Its background is see-through (owner), so the shapes under it are
   seen; to click on one, hide the window (Q).
+- **A recording goes to its shape when it is complete** (2026-12-30, owner: "the green line has to come out when the sample has just been
+  recorded and is launched to the object"): it was written into the shape while it recorded, and the line came out at the start. This
+  replaces decision 14 (in place). So a protection changed while a slot records counts at its end, and Stop drops an incomplete recording.
+- **A bar falls from a slot's number to its square while it records** (2026-12-30, owner), in place of the one that crossed the square from
+  left to right; when it gets there the green line comes out. The numbers are all red while sampling.
+- **The square's window goes with the selection** (2026-12-30, owner): a click on the background puts it away.

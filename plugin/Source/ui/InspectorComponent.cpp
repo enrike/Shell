@@ -76,11 +76,6 @@ void ShapeButton::paint (Graphics& g)
         g.setColour (Colour (0xff2563eb));
         g.fillRect (r.getX() + 4, r.getBottom() - 3, r.getWidth() - 8, 2.0f);
     }
-    if (model.recBuffer() == index)
-    {
-        g.setColour (Colour (0xff00c000));
-        g.drawRoundedRectangle (r.reduced (1.5f), 3.0f, 1.5f);
-    }
 }
 
 // ---------------------------------------------------------------- FillSwatch
@@ -254,7 +249,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
     randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
     randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
-    squareBtn.setTooltip ("Hide or show the window with the shape's square, at the top left of the field (Q)");
+    squareBtn.setTooltip ("Hide or show the window with the shape's square, at the top left of the field while a shape is selected (Q)");
     squareBtn.onClick = [this] { if (onToggleSquare) onToggleSquare(); };
     clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
     clearMoveBtn.onClick = [this]
@@ -286,7 +281,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                         "level). Double-click: the default");
     recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
     recBtn.setTooltip (String::fromUTF8 ("Sampling on / off (R, or click sample \xe2\x86\x92 on the field): each slot that is on records as many "
-                                         "beats as it is long into the next shape that is not protected, round and round, until you stop it. "
+                                         "beats as it is long, and then its sound goes to the next shape that is not protected; round and round, until you stop it. "
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
@@ -705,9 +700,9 @@ void InspectorContent::tick()
         recBlink = ! recBlink;
         if (st == SamplerState::Recording)
         {
-            const int slot = std::max (0, model.recSlot()), buffer = std::max (0, model.recBuffer());
+            const int slot = std::max (0, model.recSlot());
             recBadge.set (String::fromUTF8 ("\xe2\x97\x8f REC ") + String (slot + 1) + "/8", Badge::Tone::bad);
-            recBadge.setTooltip (String ("Recording slot ") + String (slot + 1) + " into buffer " + String (buffer + 1) + " (" + SHAPE_COLOUR_NAMES[buffer] + ")");
+            recBadge.setTooltip ("Recording slot " + String (slot + 1) + ". When it ends, the sound goes to the next shape that is not protected");
         }
         else if (on) { recBadge.set ("NEXT BEAT", Badge::Tone::warn); recBadge.setTooltip ("Starts on the next beat (Play must be on)"); }
         else { recBadge.set ("READY", Badge::Tone::neutral); recBadge.setTooltip ("Sampling is off"); }

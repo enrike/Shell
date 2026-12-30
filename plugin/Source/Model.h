@@ -216,6 +216,7 @@ public:
     void snapToPitch0 (int i);
     void randomPlaces();
     void setMovePath (int i, PathData p);
+    void setMovePaths (std::vector<std::pair<int, PathData>> group);   // they start together
     void stopMovement (int i);                     // stays where it is now
     void setVertexPath (int i, int vertex, PathData p);
     void stopVertexPaths (int i);
@@ -256,13 +257,12 @@ public:
     float playPosOf (int i) const { return engine.status.playPos[(size_t) i].load (std::memory_order_relaxed); }
     SamplerState samplerState() const { return (SamplerState) engine.status.samplerState.load(); }
     int recSlot() const { return engine.status.recSlot.load(); }
-    int recBuffer() const { return engine.status.recBuffer.load(); }           // the buffer it records into
-    int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot that recorded into buffer i last
+    int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot whose recording shape i got last
     float recProgress() const { return engine.status.recProgress.load(); }
     int recBeats() const { return engine.status.recBeats.load(); }             // how many beats it records
     double beatNow() const { return engine.status.beat.load(); }              // the position in beats, while it plays
     int lastRecorded() const { return engine.status.lastRecorded.load(); }
-    uint32_t recStarts (int i) const { return engine.status.recStarts[(size_t) i].load(); }
+    uint32_t placed (int i) const { return engine.status.placed[(size_t) i].load(); }   // +1 each time it gets a recording
     void takePeaks (float& l, float& r);
     void takeInputPeaks (float& l, float& r);
     double bufferSeconds (int i) const;            // 0 = empty

@@ -27,8 +27,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
   (25 %). Protected (`lock`): a small umbrella. Selected: the guide's selection frame. While its buffer records: the original's
-  green frame, and a green line from its slot to the shape for 200 ms when the recording starts. Trigger feedback
-  (guide): a ring when its buffer starts a new recording.
+  green frame, and a green line from the slot to the shape for 200 ms, when a recording reaches it. Trigger feedback
+  (guide): a ring at the same time.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
   left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
   original), with a dot that lights up on each beat while Shell plays (silent metronome; red while sampling); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
@@ -61,7 +61,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
 - **The square's window** (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
-  screen. See-through: the field's colour at 55 %. `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
+  screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
 - **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
   shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
 - **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed
@@ -78,12 +78,13 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   guide's `AudioBridge`; the old one is freed on the message thread.
 - **Sampler** (original §3.3, bugs fixed): Sampling on → the first slot starts on the next beat and records as many beats
   as it is long, overwriting, then the next one, until Sampling off (the slot being recorded finishes). **Two rounds, independent**
-  (owner, 2026-12-29, as the original): the slots that are on (`nextSlot`) and the buffers that are not locked (`nextBuffer`); each
+  (owner, 2026-12-29, as the original): the slots that are on (`nextSlot`) and the shapes that are not locked (`nextShape`); each
   recording takes the next of each, so 8 slots can feed 1 buffer, or 2 slots the 8. The slot gives the length, without the
   original's gaps (§6.6). Skipped ones take no time. The model keeps at least one
-  slot on and one shape unlocked (`setSlotOn`, `setLocks`, also when a session is read). Every unlocked buffer has room for the longest slot (`Model::ensureCapacities`). Writing is in
-  place, so a buffer keeps looping while it is recorded (decision 14) and the new sound is heard as the write head
-  passes. Changing a slot's length or the BPM affects the **next** recording of that buffer only; imported sounds
+  slot on and one shape unlocked (`setSlotOn`, `setLocks`, also when a session is read). **A slot records into memory**
+  (owner, 2026-12-30: a blank buffer, `BufferSlots::blank`), and when it is complete the next unlocked shape gets it, chosen then
+  (`finishRecording`): the shape keeps its sound until that moment, the old one fades out under the new, which starts on the beat. The
+  replaced buffer is the blank of a later recording. Stop drops a recording that is not complete. Changing a slot's length or the BPM affects the **next** recording of that slot only; imported sounds
   keep their own length (fixes §6.1, §6.4, §6.5). Input source, and **Gain** (per source) as the guide's SAMPLING
   card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording

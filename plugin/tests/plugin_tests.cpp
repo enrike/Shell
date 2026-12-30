@@ -361,6 +361,50 @@ struct Runner : private Timer
                     check (anyMoving(), "M + drag records the movement");
                     m.stopAllPaths();
                     check (editor->keyPressed (KeyPress ('m', ModifierKeys(), 'm')), "the editor keeps M from the host");
+                    {
+                        // the eight selected, M + drag by each of them in turn: all of them move (owner: one stayed still)
+                        const auto selWas = m.selected;
+                        std::vector<std::pair<int, Point<float>>> were, spread;
+                        for (int i = 0; i < NUM_SHAPES; ++i)
+                        {
+                            were.push_back ({ i, m.positionOf (i) });
+                            spread.push_back ({ i, { 0.15f + 0.2f * (float) (i % 4), 0.3f + 0.3f * (float) (i / 4) } });
+                        }
+                        field.recordKeyDown = [] { return true; };
+                        String still;
+                        float apart = 0;
+                        for (int by = 0; by < NUM_SHAPES; ++by)
+                        {
+                            m.stopAllPaths();
+                            m.moveShapes (spread);
+                            m.selectAll();
+                            recordDrag (by, {});
+                            render (1, *proc);
+                            std::array<float, NUM_SHAPES> lo {}, hi {};
+                            lo.fill (2.0f);
+                            hi.fill (-1.0f);
+                            for (int k = 0; k < 40; ++k)
+                            {
+                                render (1, *proc);
+                                for (int i = 0; i < NUM_SHAPES; ++i)
+                                {
+                                    const auto d = (m.positionOf (i) - spread[(size_t) i].second) - (m.positionOf (0) - spread[0].second);
+                                    apart = std::max (apart, std::abs (d.x));
+                                    lo[(size_t) i] = std::min (lo[(size_t) i], m.positionOf (i).x);
+                                    hi[(size_t) i] = std::max (hi[(size_t) i], m.positionOf (i).x);
+                                }
+                            }
+                            for (int i = 0; i < NUM_SHAPES; ++i)
+                                if (! m.shapes[(size_t) i].moving() || hi[(size_t) i] - lo[(size_t) i] < 0.01f)
+                                    still << " " << i + 1 << " (by " << by + 1 << ", x" << m.shapes[(size_t) i].moveSpeed << ", " << m.shapes[(size_t) i].movePath.t.size() << ")";
+                        }
+                        check (still.isEmpty(), "the eight selected, M + drag by each: all move" + still);
+                        check (apart < 1.0e-3f, "and they go on moving together (" + String (apart, 4) + ")");
+                        field.recordKeyDown = recordMovementKeyDown;
+                        m.stopAllPaths();
+                        m.moveShapes (were);
+                        m.setSelection (selWas);
+                    }
                 }
                 // the quad editor
                 auto& q = editor->getInspector().content.quad;
@@ -748,19 +792,21 @@ struct Runner : private Timer
                 locked2 = m.bufferSeconds (1);
                 m.setPlaying (true);
                 render (2, *proc);
-                if (! waitFor (proc->engine.buffers.spare[0].load() != nullptr || m.bufferSeconds (0) >= 0.5, "spare buffers")) return;
+                if (! waitFor (proc->engine.buffers.blankSize.load() >= 24000, "blank buffers")) return;
                 m.setSampling (true);
-                // it starts on the next beat; then slot 1 (0.5 s at 120 bpm), slot 2 is locked, slot 3 records
+                // it starts on the next beat; slot 1 (0.5 s at 120 bpm) goes to shape 1; shape 2 is locked, slot 2 goes to shape 3
                 for (int k = 0; k < 200 && m.recSlot() != 0; ++k) render (1, *proc);
                 for (int k = 0; k < 200 && m.recSlot() == 0; ++k) render (1, *proc);
                 render (2, *proc);
-                check (m.lastRecorded() == 0 && m.recSlot() == 1 && m.recBuffer() == 2, "slot 1 recorded; slot 2 records into shape 3, shape 2 is locked (last "
+                const uint32_t placed3 = m.placed (2);
+                check (m.lastRecorded() == 0 && m.recSlot() == 1 && m.placed (0) > 0 && m.recFrom (0) == 0, "slot 1 recorded and shape 1 has it; slot 2 records (last "
                                                                        + String (m.lastRecorded()) + ", now " + String (m.recSlot()) + ")");
                 check (std::abs (m.bufferSeconds (0) - 0.5) < 0.001, "buffer 1: one beat at 120 bpm (" + String (m.bufferSeconds (0), 3) + " s)");
                 check (std::abs (m.bufferSeconds (1) - locked2) < 0.001, "buffer 2 (locked) kept its sound");
                 m.setSampling (false);
                 render (60, *proc);
                 check (m.recSlot() == -1, "sampling off: the slot being recorded finishes");
+                check (m.placed (2) == placed3 + 1 && m.recFrom (2) == 1 && m.placed (1) == 0, "slot 2 went to shape 3: shape 2 is locked");
                 ++step; return;
             }
             case 6:
@@ -1264,6 +1310,18 @@ struct Runner : private Timer
                     }
                     editor->keyPressed (KeyPress ('q', ModifierKeys(), 'q'));
                     const bool hidden = ! sq.isVisible() && ! m.squareVisible;
+                    {
+                        // shown while a shape is selected: a click on the background puts it away (owner)
+                        const auto selWas = m.selected;
+                        m.squareVisible = true;
+                        m.clearSelection();
+                        const bool away = ! sq.isVisible();
+                        m.selectOnly (4);
+                        check (away && sq.isVisible() && m.squareVisible, "the square's window goes with the selection");
+                        m.setSelection (selWas);
+                        m.squareVisible = false;
+                        m.notifySettings();
+                    }
                     editor->getInspector().content.squareBtn.onClick();
                     check (hidden && sq.isVisible(), "Q and its button hide and show the square");
                 }
@@ -1312,7 +1370,24 @@ struct Runner : private Timer
                         st.recSlot = 2;
                         st.recBeats = 4;
                         st.recProgress = 0.3f;
+                        const auto redAt = [&] (float progress)
+                        {
+                            st.recProgress = progress;
+                            const auto im = f.createComponentSnapshot (f.getLocalBounds());
+                            const auto r = f.slotArea (2);
+                            const float u = r.getHeight() / 13.0f;
+                            const int y = roundToInt (F::fallAt (r.getY() / u, progress) * u);
+                            for (int k = -3; k <= 1; ++k)
+                                if (const auto p = im.getPixelAt (roundToInt (r.getCentreX()), y + k); p.getRed() > 200 && p.getGreen() < 60) return true;
+                            return false;
+                        };
+                        check (redAt (0.3f) && redAt (0.6f) && redAt (1.0f) && std::abs (F::fallAt (65, 0) - 27) < 0.01f && std::abs (F::fallAt (65, 1) - 78) < 0.01f,
+                               "a bar falls from the number and crosses the square as the slot records");
+                        st.recProgress = 0.6f;
+                        const bool wasOn = m.isSampling();
+                        m.setSampling (true);
                         snapshot ("metronome@2x.png", 2.0f);
+                        m.setSampling (wasOn);
                         st.recSlot = slotRec;
                         st.recProgress = 0.0f;
                         st.beat = beatWas;
@@ -1580,7 +1655,7 @@ struct Runner : private Timer
                     f.setLock (0, true);
                     f.setRecSource (RecSource::Input12);
                     f.setSampling (true);
-                    for (int k = 0; k < 300 && f.recBuffer() != 2; ++k) render (1, fresh);
+                    for (int k = 0; k < 300 && f.placed (1) == 0; ++k) render (1, fresh);
                     check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
                     fresh.getStateInformation (st0);
                     firstBack = std::make_unique<ShellProcessor>();

@@ -3,7 +3,7 @@
 // Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
 // its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) a flanger and
 // a tremolo. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
-// it is long, and records into the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
+// it is long, records them into memory and gives each recording, once complete, to the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
 // everything works with the editor closed and when a host renders offline.
 //
 // Does not depend on JUCE: it is tested with a plain executable (plugin/tests/engine_tests.cpp).
@@ -104,8 +104,8 @@ inline constexpr float kRecGainDefaultDb[kNumRecSources] = { 0.0f, 0.0f, 0.0f, k
 
 float dbToGain (float db) noexcept;
 
-/** A shape's sound. Created and freed on the message thread (BufferPool); the audio thread writes into it while
-    it records (in place: the buffer keeps looping and the new sound is heard as the write head passes). */
+/** A shape's sound. Created and freed on the message thread (BufferPool). The audio thread writes only into a blank one, which no
+    shape plays; complete, it takes the place of a shape's buffer, and the replaced one can be the blank of a later recording. */
 struct BufferData
 {
     BufferData() = default;
@@ -116,7 +116,7 @@ struct BufferData
     std::atomic<int> len { 0 };                            // samples in use
     std::atomic<bool> imported { false };                  // from a file (keeps its length); false once recorded
     std::atomic<bool> fromState { false };                 // read from a session / state file, unchanged since
-    std::atomic<uint32_t> version { 0 };                   // +1 when a recording into it starts and ends
+    std::atomic<uint32_t> version { 0 };                   // +1 when a recording into it starts and ends (odd: being written)
     /** Unique for the process (from 1): a freed buffer's address can come back in a new one with the same version,
         so the message thread tells buffers apart by id + version, never by pointer. */
     const uint64_t id = nextId();
@@ -131,6 +131,7 @@ struct PathData
 {
     std::vector<float> t, x, y;
     double duration = 0;                                   // loop length (> last t)
+    uint32_t id = 0;   // given by BufferPool: a new path starts from its beginning, also when its memory is an old one's
     bool valid() const noexcept { return ! t.empty() && duration > 0 && x.size() == t.size() && y.size() == t.size(); }
 };
 
@@ -158,7 +159,11 @@ struct ShapeTable
 struct BufferSlots
 {
     std::array<std::atomic<BufferData*>, NUM_SHAPES> incoming {};   // message -> audio: replaces the buffer
-    std::array<std::atomic<BufferData*>, NUM_SHAPES> spare {};      // message -> audio: empty buffer for the next recording
+    static constexpr int NUM_BLANKS = NUM_SHAPES + 3;
+    std::array<std::atomic<BufferData*>, NUM_BLANKS> blank {};      // both ways: buffers for the next recordings; nullptr = no one there
+    std::atomic<int> blankSize { 0 };                               // the capacity that they need
+    std::atomic<BufferData*> recording { nullptr };                 // the audio thread has it: the recording that goes on (end of block)
+    std::array<std::atomic<BufferData*>, NUM_SHAPES> fading {};     // and the replaced ones, while they fade out (end of block)
     std::array<std::atomic<BufferData*>, NUM_SHAPES> current {};    // audio -> message: the buffer in use (end of block)
     std::atomic<uint32_t> blockSeq { 0 };                           // odd while the audio thread is in process()
 };
@@ -193,11 +198,10 @@ struct Status
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // its quad now (also with vertex paths)
     std::array<std::atomic<float>, NUM_SHAPES> level {};                    // 0..1 gain now (drawing)
     std::array<std::atomic<float>, NUM_SHAPES> playPos {};                  // 0..1 in the buffer
-    std::array<std::atomic<uint32_t>, NUM_SHAPES> recStarts {};             // +1 when a recording into buffer n starts
+    std::array<std::atomic<uint32_t>, NUM_SHAPES> placed {};                // +1 when shape n gets a recording
     std::atomic<int32_t> samplerState { 0 };                                // SamplerState
-    std::array<std::atomic<int32_t>, NUM_SHAPES> recFrom {};                // the slot that recorded into buffer n last
-    std::atomic<int32_t> recSlot { -1 };                                    // the slot whose turn it is, -1 = none
-    std::atomic<int32_t> recBuffer { -1 };                                  // and the buffer it records into (not always the same number)
+    std::array<std::atomic<int32_t>, NUM_SHAPES> recFrom {};                // the slot whose recording shape n got last
+    std::atomic<int32_t> recSlot { -1 };                                    // the slot being recorded, -1 = none
     std::atomic<float> recProgress { 0 };                                   // 0..1 of that recording
     std::atomic<int32_t> recBeats { 0 };                                    // its length in beats (the slot can change meanwhile)
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
@@ -295,6 +299,9 @@ private:
     {
         BufferData* buf = nullptr;
         Head main, tail;                // tail: the previous pass, fading out after the loop point
+        BufferData* old = nullptr;      // the buffer that a recording has just replaced, while its heads fade out
+        Head oldMain, oldTail;
+        bool fadeIn = false;            // the new one starts under it
         bool started = false;           // positioned at the start of the region
         float scopeSum = 0;             // the samples of the scope's next point
         int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
@@ -330,8 +337,8 @@ private:
         double flPhase = 0, trPhase = 0;
         std::vector<float> dL, dR;      // flanger delay lines
         int dPos = 0;
-        const PathData* lastMove = nullptr;
-        const PathData* lastVertex[4] {};
+        uint32_t lastMove = 0;
+        uint32_t lastVertex[4] {};   // their ids
         double moveT = 0, vertexT[4] {};
         float px = 0.5f, py = 0.5f;     // position now
         float quad[8] {};
@@ -347,6 +354,9 @@ private:
     void effectGranular (Voice& v, float& l, float& r) noexcept;
     float nextRandom (Voice& v) noexcept;           // 0..1
     void takeBuffers() noexcept;
+    void finishRecording() noexcept;                // the recording is complete: the next shape that is not locked gets it
+    void discardRecording() noexcept;               // Stop, another sample rate: no shape gets it
+    void giveBack (BufferData* b) noexcept;         // a buffer that nobody plays any more: a blank again, if it is of use
     bool startRecording (const Params& p, double bpm) noexcept;
     void renderVoice (int v, float& l, float& r) noexcept;
     float readAt (const BufferData& b, const std::vector<float>& ch, double pos) const noexcept;
@@ -373,7 +383,7 @@ private:
     bool wasSyncedPlaying = false;
     SamplerState sState = SamplerState::Idle;
     int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...
-    int nextBuffer = 0, recBuffer = -1;  // ...and the buffers that are not locked
+    int nextShape = 0;                   // ...and the shapes that are not locked
     int recPos = 0, recLen = 0;
     int scopeCount = 0, scopeEvery = 4;  // samples in the scope's next point, and how many make one
     BufferData* recBuf = nullptr;
@@ -401,8 +411,8 @@ public:
     /** The buffer shape n plays (or will play once the audio thread takes it). */
     const BufferData* bufferOf (int n) const noexcept;
     BufferData* bufferOf (int n) noexcept;
-    /** Keeps a spare buffer ready when the next recording of shape n does not fit in its buffer. */
-    void ensureCapacity (int n, int samplesNeeded, double sampleRate);
+    /** Keeps blank buffers of this size ready for the next recordings. */
+    void ensureBlanks (int samplesNeeded, double sampleRate);
 
     /** Replaces a path (nullptr stops it). */
     void setMovePath (int n, std::unique_ptr<PathData> p);
@@ -418,6 +428,7 @@ private:
     ShellEngine& engine;
     std::vector<std::unique_ptr<BufferData>> buffers;
     std::vector<std::unique_ptr<PathData>> paths;
+    uint32_t nextPathId = 1;
 };
 
 } // namespace shell

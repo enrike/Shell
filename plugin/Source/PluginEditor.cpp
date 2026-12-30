@@ -159,7 +159,7 @@ void ShellEditor::placeSquare()
     // the original's edit window: 200 of the field's 600 units, at its top left. Right of the pitch ruler, under the "+ PITCH" label,
     // and left of the sequence bar; where that leaves no room, under the bar
     auto& square = inspector.content.quad;
-    square.setVisible (proc.model.squareVisible);
+    square.setVisible (proc.model.squareVisible && ! proc.model.selected.empty());   // a click on the background puts it away (owner)
     const float x = 56.0f, u = field.unitPx();
     float y = 36.0f, size = std::min (320.0f, 200.0f * u);
     if (const float room = field.barLeft() - x - 14.0f; field.barVisible() && room < size)

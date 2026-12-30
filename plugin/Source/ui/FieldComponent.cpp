@@ -14,6 +14,7 @@ static constexpr float SLOT_DX = 20.0f;         // slot spacing
 static constexpr float SLOT_SIZE = 13.0f;       // the squares
 static constexpr float SLOT_TOP = 35.0f, SLOT_BOTTOM = 140.0f;   // a square's top moves between these
 static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
+static constexpr float FALL_Y = 27.0f;          // under a number: where the fall of a recording starts
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };
@@ -63,7 +64,7 @@ FieldComponent::FieldComponent (Model& m) : model (m)
     model.addListener (this);
     setOpaque (true);
     setRepaintsOnMouseActivity (false);
-    for (int i = 0; i < NUM_SHAPES; ++i) seenStarts[(size_t) i] = model.recStarts (i);
+    for (int i = 0; i < NUM_SHAPES; ++i) seenStarts[(size_t) i] = model.placed (i);
     startTimerHz (15);
 }
 
@@ -134,6 +135,11 @@ int FieldComponent::beatsLeft (int beats, float progress)
     return jlimit (1, std::max (1, beats), (int) std::ceil ((float) beats * (1.0f - progress) - 1.0e-3f));
 }
 
+float FieldComponent::fallAt (float slotTop, float progress)
+{
+    return FALL_Y + (slotTop + SLOT_SIZE - FALL_Y) * jlimit (0.0f, 1.0f, progress);
+}
+
 float FieldComponent::yForBeats (int beats) { return SLOT_TOP + (float) (jlimit (MIN_BEATS, MAX_BEATS, beats) - 1) * 10.0f; }
 
 int FieldComponent::beatsForY (float y)
@@ -172,7 +178,7 @@ void FieldComponent::timerCallback()
     const double now = Time::getMillisecondCounterHiRes();
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
-        const uint32_t s = model.recStarts (i);
+        const uint32_t s = model.placed (i);
         if (s != seenStarts[(size_t) i]) { seenStarts[(size_t) i] = s; startedAt[(size_t) i] = now; }
     }
     if (const int rec = model.recSlot(); rec != seenRec) { if (seenRec >= 0) finishedAt = now; seenRec = rec; }
@@ -182,11 +188,11 @@ void FieldComponent::timerCallback()
 
 void FieldComponent::updateFrameRate()
 {
-    // 60 frames a second while something moves, 30 while a shape sounds (the oscilloscope under it), 15 otherwise. Only on a change: startTimer begins its wait again, and
+    // 60 frames a second while something moves, 30 while a shape sounds (the oscilloscope under it) or a slot records (its bar falls), 15 otherwise. Only on a change: startTimer begins its wait again, and
     // the mouse moving over the field would hold every frame back.
     bool moving = drag != Drag::None;
     for (const auto& s : model.shapes) moving = moving || s.moving() || s.vertexMoving();
-    bool sounding = false;
+    bool sounding = model.recSlot() >= 0;
     if (! moving && model.isPlaying())
         for (int i = 0; i < NUM_SHAPES; ++i) sounding = sounding || (model.heard (i) && model.bufferSeconds (i) > 0);
     const int ms = 1000 / (moving ? 60 : sounding ? 30 : 15);
@@ -403,8 +409,8 @@ void FieldComponent::paintBar (Graphics& g)
         const bool on = model.slotOn[(size_t) k];
         const float a = on ? 1.0f : 0.3f;   // right-click: off (the original's 30 %)
         const int beats = drag == Drag::Slot && dragSlot == k ? beatsForY (slotDragY) : model.beats[(size_t) k];
-        const bool counting = rec == k && ! (drag == Drag::Slot && dragSlot == k);   // the beats left of its recording, in red
-        g.setColour (counting ? Colour (0xffff0000) : c.withAlpha (a));
+        const bool counting = rec == k && ! (drag == Drag::Slot && dragSlot == k);   // the beats left of its recording
+        g.setColour (sampling || counting ? Colour (0xffff0000).withAlpha (a) : c.withAlpha (a));   // all in red while sampling (owner)
         g.setFont (mono (10.0f));
         g.drawText (String (counting ? beatsLeft (model.recBeats(), model.recProgress()) : beats), Rectangle<float> (r.getX() - 6.0f * u, (NUMBER_Y - 8.0f) * u, r.getWidth() + 12.0f * u, 16.0f * u),
                     Justification::centred, false);
@@ -415,9 +421,12 @@ void FieldComponent::paintBar (Graphics& g)
         g.drawRect (r, rec == k ? 2.0f : 1.0f);
         if (rec == k)
         {
-            // how far this slot's recording has got: a bar inside the square
-            g.setColour (Colour (0xffff0000).withAlpha (0.35f));
-            g.fillRect (r.reduced (2).withWidth ((r.getWidth() - 4) * model.recProgress()));
+            // how far this slot's recording has got (owner): a bar that falls from the number and has crossed the square when it ends
+            const float from = FALL_Y * u, y = fallAt (r.getY() / u, model.recProgress()) * u;
+            g.setColour (Colour (0xffff0000).withAlpha (0.2f));
+            g.fillRect (Rectangle<float>::leftTopRightBottom (r.getX(), from, r.getRight(), y));
+            g.setColour (Colour (0xffff0000));
+            g.fillRect (Rectangle<float> (r.getX(), y - 2.0f, r.getWidth(), 2.0f));
         }
     }
 }
@@ -435,15 +444,15 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const double now = Time::getMillisecondCounterHiRes();
     const double since = now - startedAt[(size_t) i];
     paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
-    if (model.recBuffer() == i)
+    if (startedAt[(size_t) i] > 0 && since < FINISHED_MS)
     {
-        // the original's green frame while its buffer records
+        // the original's green frame, when a recording reaches it
         g.setColour (REC_GREEN);
         g.drawRect (drawn.expanded (6.0f), 1.0f);
     }
     if (startedAt[(size_t) i] > 0 && since < 420.0)
     {
-        // trigger feedback (guide): an expanding ring in its colour when its buffer starts recording
+        // trigger feedback (guide): an expanding ring in its colour when a recording reaches it
         const float t = (float) (since / 420.0);
         const float rad = sz * 0.6f * (1.0f + 0.75f * t);
         g.setColour (shapeColourOn (i, ink() != Colours::black).withAlpha (0.6f * (1.0f - t)));
@@ -451,7 +460,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
     if (startedAt[(size_t) i] > 0 && since < 200.0 && barVisible())
     {
-        // and the original's green line from the slot that records into it to the shape
+        // and the original's green line: the slot has finished, and its sound goes to the shape
         g.setColour (REC_GREEN);
         g.drawLine (Line<float> (slotArea (jlimit (0, NUM_SHAPES - 1, model.recFrom (i))).getCentre(), c), 1.0f);
     }
@@ -645,13 +654,15 @@ void FieldComponent::endDrag()
     {
         recordingPath = false;
         recordPoint();
+        std::vector<std::pair<int, PathData>> group;
         for (size_t k = 0; k < dragFrom.size() && k < paths.size(); ++k)
         {
             auto& p = paths[k];
             if (p.t.size() < 2) continue;
             p.duration = (double) p.t.back() + 1.0 / 30.0;
-            model.setMovePath (dragFrom[k].first, std::move (p));
+            group.push_back ({ dragFrom[k].first, std::move (p) });
         }
+        model.setMovePaths (std::move (group));
         paths.clear();
         model.notifyToast ("Recorded the movement: it replays in a loop (Clear movement in the SHAPE card clears it).");
     }
@@ -695,7 +706,7 @@ bool FieldComponent::cancelDrag()
         std::vector<std::pair<int, Point<float>>> back;
         for (auto& [index, p] : from) back.push_back ({ index, p });
         model.moveShapes (back);
-        for (auto& [index, path] : stopped) model.setMovePath (index, path);   // the ones that were moving go on
+        model.setMovePaths (stopped);   // the ones that were moving go on
     }
     else if (what == Drag::Box) model.setSelection (selectedBefore);
     else if (what == Drag::Bpm) model.setParam ("bpm", bpmFrom);
@@ -1033,7 +1044,7 @@ String FieldComponent::getTooltip()
         if (const int k = slotAt (lastMouse); k >= 0)
             return String ("Slot ") + String (k + 1) + ": records "
                  + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
-                 + " into the next shape that is not protected" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
+                 + "; when it ends, the sound goes to the next shape that is not protected" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
         if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not protected";
         if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm). The dot lights up on each beat while Shell plays";
     }

@@ -201,3 +201,7 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
   over the slot that records (DECISIONS). Pending for v0.1.0: the guide's row 39 (`Limiter.h`, guide main d305884).
   Same branch: the oscilloscope in the line under each shape, Solo, and the square as a window over the field (DECISIONS). The owner
   likes Shell best at 30 bpm with slots of 5 to 8 beats: defaults or longer slots to be decided.
+  Then, all from the owner's tests: the square's window is see-through and goes with the selection; a recording goes to its shape when it is
+  complete (written into memory first), with the green line; the falling bar and the red numbers. A group recorded with M replays together (each
+  shape started late, and a path whose memory was reused did not start again: `PathData::id`, `Model::setMovePaths`). Not reproduced: the owner
+  saw one of the eight stay still after M + drag (its Speed at x0?).

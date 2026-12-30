@@ -399,9 +399,9 @@ struct SamplerRig : Rig
     }
     void prepareBuffers()
     {
-        int longest = 0;   // any slot can record into any buffer
+        int longest = 0;
         for (auto& b : e->shapes.beats) longest = std::max (longest, b.load());
-        for (int n = 0; n < NUM_SHAPES; ++n) pool.ensureCapacity (n, ShellEngine::slotSamples (longest, bpm, SR), SR);
+        pool.ensureBlanks (ShellEngine::slotSamples (longest, bpm, SR), SR);
     }
     long firstFrame (int n) const   // the input frame its buffer starts with
     {
@@ -827,7 +827,7 @@ void testBlockSizeIndependence()
         r.e->shapes.rotation[3] = 90.0f;
         r.p.sampling = true;
         r.input = [] (long f) { return 0.3f * (float) std::sin ((double) f * 0.02); };
-        for (int n = 4; n < NUM_SHAPES; ++n) r.pool.ensureCapacity (n, ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
+        r.pool.ensureBlanks (ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
         r.run (r.frames (2.5), block);
         outs.push_back (r.L);
     }
@@ -864,7 +864,7 @@ float roundTripDb (float gainDb, int rounds)
         r.e->shapes.x[(size_t) k] = 0.5f;
         r.e->shapes.y[(size_t) k] = 0.5f;
         r.e->shapes.volume[(size_t) k] = DEFAULT_VOLUME;
-        r.pool.ensureCapacity (k + 1, ShellEngine::slotSamples (1, 120, SR), SR);
+        r.pool.ensureBlanks (ShellEngine::slotSamples (1, 120, SR), SR);
         r.p.sampling = true;
         r.run (r.frames (1.6), 256, [&] (long) { r.pool.collect(); });
         r.p.sampling = false;
@@ -905,21 +905,20 @@ void testSampler()
         for (int n = 0; n < 8; ++n) r.e->shapes.beats[(size_t) n] = beats[n];
         r.prepareBuffers();
         r.p.sampling = true;
-        r.run (beat * 20 - 10, 256, [&] (long) { r.pool.collect(); });   // the 20 beats of one round, nearly
+        r.run (beat * 20 + r.e->latency() + 10, 256, [&] (long) { r.pool.collect(); });   // the 20 beats of one round
         long expect = 0;
         bool ok = true, lens = true, cont = true;
         for (int n = 0; n < 8; ++n)
         {
             ok = ok && r.firstFrame (n) == expect;
             lens = lens && r.pool.bufferOf (n)->len.load() == ShellEngine::slotSamples (beats[n], 120, SR);
-            if (n < 7) cont = cont && r.contiguous (n);
+            cont = cont && r.contiguous (n);
             expect += ShellEngine::slotSamples (beats[n], 120, SR);
         }
-        r.run (beat);
-        check (ok, "all on, none locked: slot n records into buffer n, one after the other from the first beat");
+        check (ok, "all on, none locked: shape n gets the recording of slot n, one after the other from the first beat");
         check (lens, "each buffer as long as its slot");
         check (cont, "recordings without gaps");
-        check (r.e->status.recStarts[0].load() == 2 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
+        check (r.e->status.placed[0].load() == 1 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
         check (r.e->status.lastRecorded.load() == 7, "the slot that has just recorded");
         check (r.e->status.recBeats.load() == beats[0], "the beats of the recording, for the countdown");
         r.e->shapes.beats[0] = beats[0] + 5;
@@ -937,11 +936,12 @@ void testSampler()
         bool ok = true;
         for (int n = 0; n < 8; ++n)
         {
-            ok = ok && r.e->status.recSlot.load() == n && r.e->status.recBuffer.load() == 4 && r.firstFrame (4) == at && r.pool.bufferOf (4)->len.load() == beat * beats[n];
-            at += (long) beat * beats[n];
+            ok = ok && r.e->status.recSlot.load() == n && r.e->status.placed[4].load() == (uint32_t) n;   // nothing reaches it until the slot ends
             r.run (beat * beats[n]);
+            ok = ok && r.firstFrame (4) == at && r.pool.bufferOf (4)->len.load() == beat * beats[n] && r.contiguous (4);
+            at += (long) beat * beats[n];
         }
-        check (ok && r.e->status.recStarts[4].load() == 9 && r.e->status.recStarts[2].load() == 0, "eight slots and one buffer: each slot records into it, with its own length");
+        check (ok && r.e->status.placed[4].load() == 8 && r.e->status.placed[2].load() == 0, "eight slots and one shape: it gets each recording when the slot ends, with its own length");
     }
     for (float y : { 0.5f, 0.62f, 0.3f })
     {   // the same with a steady tone, at several pitches: no click when the next slot is longer or shorter
@@ -962,22 +962,23 @@ void testSampler()
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (beat * 12 + r.e->latency() + 10, 256, [&] (long) { r.pool.collect(); });
-        bool ok = r.e->status.recStarts[0].load() == 2;
-        for (int n = 1; n < 8; ++n)
+        bool ok = r.e->status.placed[0].load() == 1;
+        for (int n = 0; n < 8; ++n)
             ok = ok && r.firstFrame (n) == (long) beat * (3 * (n / 2) + n % 2) && r.pool.bufferOf (n)->len.load() == beat * (n % 2 == 0 ? 1 : 2)
                  && r.e->status.recFrom[(size_t) n].load() == (n % 2 == 0 ? 2 : 5) && r.contiguous (n);
         check (ok, "two slots and eight buffers: they fill the eight in turn");
     }
-    {   // everything locked, or every slot off: nothing records, and it goes on when there is something again
+    {   // everything locked (the model does not let it): no shape gets anything; one unlocked while a slot records gets it at the end
         SamplerRig r;
         for (auto& l : r.e->shapes.locked) l = 1;
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (beat * 3);
-        const bool none = r.e->status.recSlot.load() == -1 && r.e->status.recBuffer.load() == -1;
+        bool none = true;
+        for (int n = 0; n < NUM_SHAPES; ++n) none = none && r.firstFrame (n) == -1;
         r.e->shapes.locked[6] = 0;
         r.run (beat * 2);
-        check (none && r.e->status.recBuffer.load() == 6 && r.pool.bufferOf (6)->len.load() > 0, "all locked: nothing records, until one is not");
+        check (none && r.firstFrame (6) == beat * 2, "all locked: no shape gets anything, until one is not");
     }
     {   // off slots and locked buffers are skipped without taking time
         SamplerRig r;
@@ -985,7 +986,7 @@ void testSampler()
         r.e->shapes.locked[2] = 1;
         r.prepareBuffers();
         r.p.sampling = true;
-        r.run (beat * 5 + 10);
+        r.run (beat * 6 + r.e->latency() + 10);
         check (r.firstFrame (0) == 0 && r.firstFrame (1) == beat * 2 && r.firstFrame (3) == beat * 4, "off slots and locked buffers skipped");
         check (r.firstFrame (2) == -1, "a locked buffer untouched");
     }
@@ -1008,29 +1009,29 @@ void testSampler()
         r.run (beat * 3);
         check (r.firstFrame (0) == beat, "starts on the next beat");
     }
-    {   // a longer slot or a slower tempo: the next recording takes the spare buffer; the length follows
+    {   // a longer slot or a slower tempo: the next recording has its length
         SamplerRig r (60);
         r.prepareBuffers();
         r.p.sampling = true;
         r.run (100 + r.e->latency());   // a slot starts that late, with the input from its beat on
-        const auto* first = r.pool.bufferOf (0);
-        check (first->len.load() == ShellEngine::slotSamples (2, 60, SR), "length at 60 bpm");
         r.e->shapes.beats[1] = 5;   // grows before its turn
         r.prepareBuffers();
-        r.run ((int) SR * 3);
+        r.run ((int) SR * 7);
+        check (r.pool.bufferOf (0)->len.load() == ShellEngine::slotSamples (2, 60, SR), "length at 60 bpm");
         check (r.pool.bufferOf (1)->len.load() == ShellEngine::slotSamples (5, 60, SR), "a slot made longer records its new length");
     }
-    {   // the buffer being recorded keeps looping (in place) and the region is kept
+    {   // the shape keeps its sound until the slot ends, then the new one; the region is kept
         SamplerRig r;
         r.prepareBuffers();
         r.shape (0, 0.5f, 1.0f, makeBuffer (beat * 2, SR, [] (int) { return 0.5f; }));
-        r.pool.ensureCapacity (0, beat * 2, SR);
         r.e->shapes.regionStart[0] = 0.5f;
-        r.run (100);
+        r.run (beat / 2);
         r.p.sampling = true;
-        r.run (beat * 3);
+        r.run (beat * 5 / 2 + r.e->latency() - 200);   // from beat 1, two beats
+        const bool kept = r.pool.bufferOf (0)->L[10] == 0.5f && r.peak ((size_t) beat, r.L.size()) > 0.05f && r.e->status.placed[0].load() == 0;
+        r.run (400);
+        check (kept && r.firstFrame (0) == beat && r.e->status.placed[0].load() == 1, "a shape keeps its sound while a slot records, and gets the new one when it ends");
         check (r.e->shapes.regionStart[0].load() == 0.5f, "a re-recording keeps the region");
-        check (r.peak ((size_t) beat, r.L.size()) > 0.0f, "the buffer sounds while it is recorded");
     }
     {   // Stop also stops sampling
         SamplerRig r;
@@ -1039,7 +1040,7 @@ void testSampler()
         r.run (beat / 2);
         r.p.play = false;
         r.run (beat);
-        check (r.e->status.samplerState.load() == (int) SamplerState::Idle && r.e->status.recSlot.load() == -1, "Stop ends sampling");
+        check (r.e->status.samplerState.load() == (int) SamplerState::Idle && r.e->status.recSlot.load() == -1 && r.firstFrame (0) == -1, "Stop ends sampling; a recording that is not complete goes to no shape");
     }
 }
 
@@ -1053,8 +1054,7 @@ void testHostSync()
     r.p.hostPlaying = true;
     r.p.play = false;
     r.p.sampling = true;
-    for (int n = 0; n < NUM_SHAPES; ++n)
-        r.pool.ensureCapacity (n, ShellEngine::slotSamples (r.e->shapes.beats[(size_t) n], 60, SR), SR);
+    r.prepareBuffers();
     const double startPpq = 0.5;
     r.run ((int) SR * 4, 512, [&] (long f) { r.p.hostPpq = startPpq + (double) f / SR; });
     check (r.firstFrame (0) == (long) std::lround (SR * 0.5) || r.firstFrame (0) == (long) std::lround (SR * 0.5) - 1
@@ -1168,13 +1168,37 @@ void testPool()
     r.run (256);
     r.pool.collect();
     check (r.pool.ownedBuffers() == 1 && r.pool.bufferOf (0)->L[0] == 0.3f, "the replaced buffer is freed after a block");
-    r.pool.ensureCapacity (0, 500, SR);
-    check (r.pool.ownedBuffers() == 1, "no spare when the buffer is big enough");
-    r.pool.ensureCapacity (0, 5000, SR);
-    check (r.pool.ownedBuffers() == 2 && r.e->buffers.spare[0].load() != nullptr, "a spare when it is not");
-    r.pool.ensureCapacity (0, 500, SR);
+    auto blanks = [&] { int n = 0; for (auto& b : r.e->buffers.blank) n += b.load() != nullptr ? 1 : 0; return n; };
+    r.pool.ensureBlanks (500, SR);
+    check (blanks() == 9, "blanks: two, and one for each shape whose buffer cannot be used again (" + std::to_string (blanks()) + ")");
+    r.pool.ensureBlanks (5000, SR);
     r.pool.collect();
-    check (r.pool.ownedBuffers() == 1, "an unneeded spare is freed");
+    bool room = true;
+    for (auto& b : r.e->buffers.blank) if (auto* p = b.load()) room = room && p->capacity >= 5000;
+    check (room && blanks() == 10 && r.pool.ownedBuffers() == 11, "longer ones when they are needed, the others freed");
+    for (int n = 0; n < NUM_SHAPES; ++n) r.pool.publish (n, std::make_unique<BufferData> (6000, SR));
+    r.run (256);
+    r.pool.ensureBlanks (5000, SR);
+    r.pool.collect();
+    check (blanks() == 2 && r.pool.ownedBuffers() == 10, "the ones that are not needed are freed");
+
+    // sampling for a long time uses the same buffers again and again
+    SamplerRig s;
+    for (auto& b : s.e->shapes.beats) b = 1;
+    s.prepareBuffers();
+    s.p.sampling = true;
+    size_t most = 0;
+    s.run (s.frames (20.0), 256, [&] (long f) { if (f % 2560 == 0) { s.pool.collect(); s.prepareBuffers(); most = std::max (most, s.pool.ownedBuffers()); } });
+    check (most <= 12 && s.e->status.placed[0].load() >= 4, "forty recordings: at most " + std::to_string (most) + " buffers");
+    // and without the message thread (a render faster than real time) none is lost
+    SamplerRig q;
+    for (auto& b : q.e->shapes.beats) b = 1;
+    q.prepareBuffers();
+    q.p.sampling = true;
+    q.run (q.frames (12.0));
+    uint32_t all = 0;
+    for (auto& p : q.e->status.placed) all += p.load();
+    check (all == 23, "a render without the message thread: every recording gets its buffer (" + std::to_string (all) + ")");
 }
 
 void testNoAllocation()
@@ -1249,7 +1273,7 @@ void testLimiter()
     const int one = ShellEngine::slotSamples (1, 120, SR);
     o.shape (0, 0.5f, 1.0f, makeBuffer (one, SR, [] (int i) { return (float) (i + 1) * 1e-5f; }));
     for (int n = 0; n < NUM_SHAPES; ++n) { o.e->shapes.beats[(size_t) n] = 1; o.e->shapes.slotOn[(size_t) n] = n == 1 ? 1 : 0; o.e->shapes.locked[(size_t) n] = n == 1 ? 0 : 1; }
-    o.pool.ensureCapacity (1, one, SR);
+    o.pool.ensureBlanks (one, SR);
     o.run (one / 2);
     o.p.sampling = true;
     o.run (one * 2);
@@ -1315,17 +1339,16 @@ void testRateChange()
     r.prepareBuffers();
     r.p.sampling = true;
     r.run ((int) SR / 4);
-    const auto v = r.pool.bufferOf (0)->version.load();
     check (r.e->status.recSlot.load() == 0 && r.e->prepare (SR * 2), "another sample rate cuts the slot being recorded, and says so");
-    check (r.pool.bufferOf (0)->version.load() > v && r.e->status.recSlot.load() == -1, "the cut slot counts as recorded");
-    for (int n = 0; n < NUM_SHAPES; ++n) r.pool.ensureCapacity (n, ShellEngine::slotSamples (2, 120, SR * 2), SR * 2);
+    check (r.firstFrame (0) == -1 && r.e->status.recSlot.load() == -1, "the cut slot goes to no shape");
+    r.pool.ensureBlanks (ShellEngine::slotSamples (2, 120, SR * 2), SR * 2);
     r.run ((int) SR * 2);
-    check (r.e->status.recStarts[0].load() == 1 && r.e->status.samplerState.load() == (int) SamplerState::Idle, "sampling waits, it does not record over the slots");
+    check (r.e->status.placed[0].load() == 0 && r.e->status.samplerState.load() == (int) SamplerState::Idle, "sampling waits, it does not record over the slots");
     r.p.sampling = false;
     r.run (512);
     r.p.sampling = true;
-    r.run ((int) SR * 2);
-    check (r.e->status.recStarts[0].load() == 2, "switched off and on, it samples again");
+    r.run ((int) SR * 4);   // the next beat and one second, at twice the rate
+    check (r.e->status.placed[0].load() == 1, "switched off and on, it samples again");
     check (! r.e->prepare (SR * 2), "the same rate again is not a cut");
 }
 

@@ -60,6 +60,7 @@ private:
     void toggleSquare();     // Hide Square (Q)
     void placeSquare();
     void settingsChanged() override { placeSquare(); }
+    void selectionChanged() override { placeSquare(); }   // it is there while a shape is selected
     void chooseSound (std::set<int> targets);
     void saveSession();
     void importSession();

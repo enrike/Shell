@@ -647,6 +647,24 @@ void Model::setMovePath (int i, PathData p)
     notifyShapes();
 }
 
+void Model::setMovePaths (std::vector<std::pair<int, PathData>> group)
+{
+    // the engine gets them one after the other with nothing in between: told one by one, the drawing of each delays the next
+    std::vector<std::pair<int, std::unique_ptr<PathData>>> ready;
+    for (auto& [i, p] : group)
+    {
+        auto* s = getShape (i);
+        if (s == nullptr || ! p.valid()) continue;
+        s->x = p.x.front();
+        s->y = p.y.front();
+        pushShape (i);
+        s->movePath = p;
+        ready.push_back ({ i, std::make_unique<PathData> (std::move (p)) });
+    }
+    for (auto& [i, p] : ready) pool.setMovePath (i, std::move (p));
+    notifyShapes();
+}
+
 void Model::stopMovement (int i)
 {
     auto* s = getShape (i);
@@ -800,9 +818,8 @@ const std::vector<float>& Model::peaksOf (int i)
     auto& in = info[(size_t) i];
     const auto* b = pool.bufferOf (i);
     const uint32_t v = b != nullptr ? b->version.load() : 0;
-    const bool recording = recBuffer() == i;
     const uint64_t id = b != nullptr ? b->id : 0;
-    if (id != in.peaksId || v != in.peaksVersion || recording)
+    if (id != in.peaksId || v != in.peaksVersion)
     {
         in.peaksId = id;
         in.peaksVersion = v;
@@ -830,14 +847,13 @@ void Model::ensureCapacities()
 {
     const double sr = engine.sampleRate();
     const double bpmA = param ("bpm"), bpmB = engine.status.bpm.load();
-    // any slot can record into any buffer that is not locked: room for the longest slot in each
+    // the recordings go to memory first: blank buffers with room for the longest slot
     int longest = 0;
     for (int k = 0; k < NUM_SHAPES; ++k) if (slotOn[(size_t) k]) longest = std::max (longest, beats[(size_t) k]);
     if (longest == 0) return;
     int need = ShellEngine::slotSamples (longest, bpmA, sr);
     if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr));
-    for (int i = 0; i < NUM_SHAPES; ++i)
-        if (! shapes[(size_t) i].lock) pool.ensureCapacity (i, need, sr);
+    pool.ensureBlanks (need, sr);
 }
 
 void Model::timerCallback()
