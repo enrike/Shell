@@ -9,9 +9,11 @@ docs/DESIGN.md.
   came after the build they tried.
 - `edit-path` (Edit Paths, DECISIONS) goes into `main` after it: the owner tried the build of 4f3549a (run 52818433998), all OK, Smooth loops too. No second part.
 - **The effects are to be thought over again** (owner, 2026-12-31): perhaps they all go. Do not work on them before the owner decides. If they stay, go through them with care first:
-  strange sounds have been heard. The one on record (Rec WAV, 19 s): one shape, nothing moving, some +30 st, a loop of 0.41 s that goes on untouched; over it, at 14.56 s, a low
-  sound (under some 350 Hz, more to the left) comes in at once, lasts nearly 3 s and comes again 4.2 s after it began. It is like none of the built-in sounds nor the loop at another
-  speed. The owner hears it as an echo; **the cause is not known**, nor that it is an effect: the first thing to try is Effects off in SETTINGS when it sounds.
+  strange sounds have been heard.
+- **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is not one of those: it sounds with Effects off too. It measures as a second voice: a recorded note
+  with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some
+  28 % from the left by its pan. A sound of 2 or 3 s lasts 20 s there, mostly under what is heard. The owner sees only one shape: to be confirmed on the screen (is there a shape at
+  the bottom edge? the line under it, which shows that it sounds, falls outside the field there). If there is none, it is a bug.
 - For the guide: `dsp/CleanReader.h`, `dsp/Oversampler.h` and `dsp/LoopEnds.h` stand on their own. Its §6 says "read back as in a mirror", which is what knocked; Lauki does the
   same. Told to the guide session after the merge.
 - **Then v0.1.0**, only when the owner asks: the guide's row 39 (`Limiter.h`) first, and the pending points further down.
