@@ -247,3 +247,6 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   other apps Lock fixes the pan or the pitch. A small umbrella marks it, not a padlock nor the shield tried first (owner). Only the UI changes: sessions keep the key `lock`, the code too.
 - **No Start at** (2026-12-29, owner: "it makes no sense in this app"): sampling always starts on the beat and goes on round the slots, so
   a threshold for the first one adds nothing. An exception to the guide's SAMPLING card. An older state's `startAtDb` is ignored.
+- **Metronome, visual** (2026-12-30, owner's idea): a dot after `120 bpm` lights up on each beat while Shell plays, so one comes in on
+  time, and the slot that records counts its beats down. No click: with a microphone and loudspeakers it would get into every
+  recording. The green line from the slot to the shape stays as it is (a curve and drops were offered; the owner prefers the line).

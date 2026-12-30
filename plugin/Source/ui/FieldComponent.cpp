@@ -114,6 +114,25 @@ Rectangle<float> FieldComponent::bpmArea() const
     return { barLeft(), (BPM_Y - 8.0f) * u, (SLOT_X0 - 6.0f) * u, 16.0f * u };
 }
 
+Rectangle<float> FieldComponent::pulseArea() const
+{
+    const auto r = bpmArea();
+    const float x = std::min (r.getX() + textWidth (sans (12.0f), "300 bpm") + 7.0f, r.getRight() - 8.0f);   // it does not move with the number
+    return Rectangle<float> (8.0f, 8.0f).withPosition (x, r.getCentreY() - 4.0f);
+}
+
+float FieldComponent::pulseAt (double beat, float bpm)
+{
+    const float phase = (float) (beat - std::floor (beat));
+    if (phase * 60.0f / std::max (1.0f, bpm) < 0.07f) return 1.0f;   // a frame at 15 a second: every beat is seen fully lit
+    return (1.0f - phase) * (1.0f - phase);
+}
+
+int FieldComponent::beatsLeft (int beats, float progress)
+{
+    return jlimit (1, std::max (1, beats), (int) std::ceil ((float) beats * (1.0f - progress) - 1.0e-3f));
+}
+
 float FieldComponent::yForBeats (int beats) { return SLOT_TOP + (float) (jlimit (MIN_BEATS, MAX_BEATS, beats) - 1) * 10.0f; }
 
 int FieldComponent::beatsForY (float y)
@@ -362,6 +381,16 @@ void FieldComponent::paintBar (Graphics& g)
     g.drawText (String::fromUTF8 ("sample \xe2\x86\x92"), sampleLabelArea(), Justification::centredLeft, false);
     g.setColour (c);
     g.drawText (String (roundToInt (model.bpmNow())) + " bpm", bpmArea(), Justification::centredLeft, false);
+    if (model.isPlaying())
+    {
+        // the metronome (owner): lit on each beat; red while sampling, as "sample ->"
+        const auto dot = pulseArea();
+        const Colour dc = sampling ? Colour (0xffff0000) : c;
+        g.setColour (dc.withMultipliedAlpha (0.35f));
+        g.drawEllipse (dot.reduced (0.5f), 1.0f);
+        g.setColour (dc.withMultipliedAlpha (pulseAt (model.beatNow(), model.bpmNow())));
+        g.fillEllipse (dot);
+    }
 
     const int rec = model.recSlot(), last = model.lastRecorded();
     for (int k = 0; k < NUM_SHAPES; ++k)
@@ -370,9 +399,10 @@ void FieldComponent::paintBar (Graphics& g)
         const bool on = model.slotOn[(size_t) k];
         const float a = on ? 1.0f : 0.3f;   // right-click: off (the original's 30 %)
         const int beats = drag == Drag::Slot && dragSlot == k ? beatsForY (slotDragY) : model.beats[(size_t) k];
-        g.setColour (c.withAlpha (a));
+        const bool counting = rec == k && ! (drag == Drag::Slot && dragSlot == k);   // the beats left of its recording, in red
+        g.setColour (counting ? Colour (0xffff0000) : c.withAlpha (a));
         g.setFont (mono (10.0f));
-        g.drawText (String (beats), Rectangle<float> (r.getX() - 6.0f * u, (NUMBER_Y - 8.0f) * u, r.getWidth() + 12.0f * u, 16.0f * u),
+        g.drawText (String (counting ? beatsLeft (model.recBeats(), model.recProgress()) : beats), Rectangle<float> (r.getX() - 6.0f * u, (NUMBER_Y - 8.0f) * u, r.getWidth() + 12.0f * u, 16.0f * u),
                     Justification::centred, false);
         g.setColour (Colours::white);   // solid (owner): the guides, the background and the shapes do not show through
         g.fillRect (r);
@@ -963,7 +993,7 @@ String FieldComponent::getTooltip()
                  + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
                  + " into the next shape that is not protected" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
         if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not protected";
-        if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm)";
+        if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm). The dot lights up on each beat while Shell plays";
     }
     if (hoverIndex < 0) return {};
     const int i = hoverIndex;

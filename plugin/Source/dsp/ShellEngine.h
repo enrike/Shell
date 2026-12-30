@@ -199,6 +199,7 @@ struct Status
     std::atomic<int32_t> recSlot { -1 };                                    // the slot whose turn it is, -1 = none
     std::atomic<int32_t> recBuffer { -1 };                                  // and the buffer it records into (not always the same number)
     std::atomic<float> recProgress { 0 };                                   // 0..1 of that recording
+    std::atomic<int32_t> recBeats { 0 };                                    // its length in beats (the slot can change meanwhile)
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
     std::atomic<uint8_t> playing { 0 };
     std::atomic<uint8_t> synced { 0 };                                      // tempo and transport from the host

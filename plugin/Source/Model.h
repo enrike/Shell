@@ -253,6 +253,8 @@ public:
     int recBuffer() const { return engine.status.recBuffer.load(); }           // the buffer it records into
     int recFrom (int i) const { return engine.status.recFrom[(size_t) i].load(); }   // the slot that recorded into buffer i last
     float recProgress() const { return engine.status.recProgress.load(); }
+    int recBeats() const { return engine.status.recBeats.load(); }             // how many beats it records
+    double beatNow() const { return engine.status.beat.load(); }              // the position in beats, while it plays
     int lastRecorded() const { return engine.status.lastRecorded.load(); }
     uint32_t recStarts (int i) const { return engine.status.recStarts[(size_t) i].load(); }
     void takePeaks (float& l, float& r);

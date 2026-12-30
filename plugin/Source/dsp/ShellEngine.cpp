@@ -270,7 +270,8 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
     for (int k = 0; k < NUM_SHAPES && slot < 0; ++k)
         if (const int s = (nextSlot + k) % NUM_SHAPES; shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) != 0) slot = s;
     if (slot < 0) return false;
-    const int wanted = slotSamples (shapes.beats[(size_t) slot].load (std::memory_order_relaxed), bpm, srD);
+    const int slotBeats = shapes.beats[(size_t) slot].load (std::memory_order_relaxed);
+    const int wanted = slotSamples (slotBeats, bpm, srD);
     for (int k = 0; k < NUM_SHAPES; ++k)
     {
         const int n = (nextBuffer + k) % NUM_SHAPES;
@@ -301,6 +302,7 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
         recBuffer = n;
         recPos = 0;
         recLen = need;
+        status.recBeats.store (slotBeats, std::memory_order_relaxed);
         sState = SamplerState::Recording;
         status.recFrom[(size_t) n].store (slot, std::memory_order_relaxed);
         status.recStarts[(size_t) n].fetch_add (1, std::memory_order_relaxed);

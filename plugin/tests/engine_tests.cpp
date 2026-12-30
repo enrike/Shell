@@ -921,6 +921,10 @@ void testSampler()
         check (cont, "recordings without gaps");
         check (r.e->status.recStarts[0].load() == 2 && r.e->status.recSlot.load() == 0, "round the eight: slot 1 again");
         check (r.e->status.lastRecorded.load() == 7, "the slot that has just recorded");
+        check (r.e->status.recBeats.load() == beats[0], "the beats of the recording, for the countdown");
+        r.e->shapes.beats[0] = beats[0] + 5;
+        r.run (256);
+        check (r.e->status.recBeats.load() == beats[0], "a slot changed while it records: its recording counts the beats it began with");
     }
     {   // the slots and the buffers go round on their own (owner, as the original): eight slots, one buffer that is not locked
         SamplerRig r;

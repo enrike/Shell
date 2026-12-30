@@ -42,6 +42,9 @@ public:
     bool barVisible() const { return model.sequenceVisible; }
     static int beatsForY (float yUnits);                    // y of a square's top (units) -> beats
     static float yForBeats (int beats);
+    juce::Rectangle<float> pulseArea() const;               // the metronome's dot, after "120 bpm"
+    static float pulseAt (double beat, float bpm);          // how lit it is: 1 on the beat, then it fades
+    static int beatsLeft (int beats, float progress);       // of a recording: 4, 3, 2, 1
 
     void paint (juce::Graphics&) override;
     void resized() override;

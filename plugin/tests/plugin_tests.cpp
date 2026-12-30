@@ -1246,6 +1246,37 @@ struct Runner : private Timer
                         white = white && (m.recSlot() == k || img.getPixelAt (c.x, c.y) == Colours::white);
                     }
                     check (white, "the sequence's squares are solid white on a dark background, an off one too");
+                    {
+                        // ---- the metronome: the dot on the beat and before the next one, the countdown over the slot that records
+                        using F = FieldComponent;
+                        check (F::pulseAt (4.0, 120) >= 1.0f && F::pulseAt (4.1, 120) >= 1.0f && F::pulseAt (4.5, 120) < 0.3f && F::pulseAt (4.99, 120) < 0.01f, "the dot is lit on the beat and fades");
+                        check (F::beatsLeft (4, 0) == 4 && F::beatsLeft (4, 0.24f) == 4 && F::beatsLeft (4, 0.26f) == 3 && F::beatsLeft (4, 0.8f) == 1 && F::beatsLeft (4, 1) == 1 && F::beatsLeft (1, 0.5f) == 1,
+                               "the countdown: 4, 3, 2, 1");
+                        auto& st = proc->engine.status;
+                        const bool playWas = m.isPlaying();
+                        const double beatWas = st.beat.load();
+                        const int slotRec = st.recSlot.load();
+                        m.setPlaying (true);
+                        auto dotAt = [&] (double beat)
+                        {
+                            st.beat = beat;
+                            const auto im = f.createComponentSnapshot (f.getLocalBounds());
+                            const auto c = f.pulseArea().getCentre().roundToInt();
+                            return im.getPixelAt (c.x, c.y).getBrightness();
+                        };
+                        const float lit = dotAt (8.0), dim = dotAt (8.95);
+                        check (lit > dim + 0.3f, "the dot is painted: " + String (lit, 2) + " on the beat, " + String (dim, 2) + " before the next");
+                        check (f.pulseArea().getRight() < f.slotArea (0).getX() && f.bpmArea().contains (f.pulseArea()), "the dot stays before the slots");
+                        st.beat = 8.0;
+                        st.recSlot = 2;
+                        st.recBeats = 4;
+                        st.recProgress = 0.3f;
+                        snapshot ("metronome@2x.png", 2.0f);
+                        st.recSlot = slotRec;
+                        st.recProgress = 0.0f;
+                        st.beat = beatWas;
+                        m.setPlaying (playWas);
+                    }
                     m.setSlotOn (3, slotWas);
                     if (samplingWas) m.setSampling (true);
                 }

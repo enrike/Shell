@@ -52,7 +52,8 @@ inside a DAW, on Windows, macOS and Linux.
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
 - **Sampling** (R): on the next beat slot 1 records its length into the first shape, then slot 2 into the next, and so on
   until you stop it. Slots and shapes go round on their own: each slot that is on records into the next shape that is not
-  protected, so eight slots can feed one shape, or two slots the eight. The buffers keep playing while they
+  protected, so eight slots can feed one shape, or two slots the eight. A dot after the tempo lights up on each beat, and the
+  slot that records counts down its beats. The buffers keep playing while they
   are recorded. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
   output starts at +11.8 dB, so sampling it again and again keeps the level).
 - **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and

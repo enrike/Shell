@@ -196,3 +196,6 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
 (`projectorrays decompile <file>.dir --dump-scripts`; build needs Boost, mpg123, zlib). The Pd patches are in
 `shell/`; the sound engine is `shell_main.pd` → `qsample.pd` (one per buffer) → `here_all_the_effects.pd`
 (`xxxflanger.pd`, `tremolo.pd`).
+
+- 2026-12-30: `clear-sound` merged (PR 8, ee38c30). Branch `metronome` (from main): a dot that lights up on each beat and the countdown
+  over the slot that records (DECISIONS). Pending for v0.1.0: the guide's row 39 (`Limiter.h`, guide main d305884).
