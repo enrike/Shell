@@ -3,6 +3,22 @@
 Updated at the end of each session. Read it after CLAUDE.md, docs/DECISIONS.md, docs/ORIGINAL.md and
 docs/DESIGN.md.
 
+## Next session, start here (2026-12-30)
+
+- **Branch `metronome`** (from `main` ee38c30), pushed, **not merged**: the owner is trying it on Linux. Last code commit 425ad1f, its Linux build is run
+  52794712618. What it has: the last entries of this file and of DECISIONS (all dated 2026-12-30).
+- **Waiting for the owner's word on that build**: the drive without aliasing and the cut under 20 Hz (the same recording again, 0 to +36 and -36 st,
+  and one with Vol 6 dB lower: measure it and compare it with the first, which had a trace 16 dB under an 8 kHz tone at about 2 and 7 s, -4.8 LUFS);
+  the pitch without aliasing; a click that no longer stops what moves; the size of the vertices' dots.
+- **Before the merge**: everything, not only the quick tests: ctest with g++ 13 and g++ 11 (since 0f09a64 + ac19c02 only g++ 13 has run them) and
+  `scripts/asan-build.sh`. Then ask the owner, PR and merge with the REST API.
+- **After the merge**: tell the guide session (`session_01UHj6KeN8Fkw14wf1H3qfT4`) the commit, that Isolate is in, and that `dsp/CleanReader.h` and
+  `dsp/Oversampler.h` stand on their own, for the apps that change the pitch of a recorded sound or bend the wave (only if the owner likes how
+  they sound). Clinamen reads its samples with linear interpolation and no filter; the other apps were not looked at.
+- **Then v0.1.0**, only when the owner asks: the guide's row 39 (`Limiter.h`) first, and the pending points further down.
+- To think about with the owner: `docs/IDEAS.md`. A menu or card for the imported sounds was also left for later (owner: "to think about before going on").
+- How the owner works: ask before every push and merge; they only test on Linux; chat in Spanish, everything in the project in English.
+
 ## Where things are (2026-12-21)
 
 - Port of Shell (ixi software, 2003: Macromedia Director 8.5 interface + Pure Data engine) to JUCE following
