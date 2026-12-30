@@ -1276,6 +1276,8 @@ struct Runner : private Timer
                         st.recProgress = 0.0f;
                         st.beat = beatWas;
                         m.setPlaying (playWas);
+                        const float up[] = { 0.2f, -0.1f, -0.2f, 0.1f, 0.3f }, dc[] = { 0.2f, 0.2f, 0.2f };
+                        check (F::scopeStart (up, 5) == 3 && F::scopeStart (dc, 3) == 0, "the oscilloscope starts on a rising zero");
                     }
                     m.setSlotOn (3, slotWas);
                     if (samplingWas) m.setSampling (true);
@@ -1548,6 +1550,48 @@ struct Runner : private Timer
                         worst = std::max (worst, peak);
                     }
                     check (worst < 1.0f, "first time: Play stays under 0 dBFS, limiter off (" + peaks.joinIntoString (" ") + ")");
+                }
+                {
+                    // ---- the line under each shape: timeline and oscilloscope, 30 frames a second while a shape sounds
+                    const auto qHeap = std::make_unique<ShellProcessor>();
+                    auto& q = *qHeap;
+                    q.prepareToPlay (48000, 512);
+                    std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (q.createEditor()));
+                    ed->setSize (1280, 960);
+                    auto& f = ed->getField();
+                    auto look = [&] { return f.createComponentSnapshot (f.getLocalBounds()); };
+                    auto rateNow = [&] { f.mouseMove (mouseAt (f, { 20.0f, 200.0f })); return f.frameInterval(); };
+                    auto rows = [&] (const Image& im)   // rows with red in the band under shape 1: 2 when the line is straight
+                    {
+                        const auto c = f.toPx (q.model.positionOf (0));
+                        const int half = roundToInt (f.shapePx (0) * 0.5f), y0 = roundToInt (c.y) + half + 3;
+                        int count = 0;
+                        for (int y = y0; y < jmin (im.getHeight(), y0 + 24); ++y)
+                        {
+                            bool red = false;
+                            for (int x = roundToInt (c.x) - half; x < roundToInt (c.x) + half; ++x)
+                                if (im.getBounds().contains (x, y)) { const auto p = im.getPixelAt (x, y); red = red || (p.getRed() > 190 && p.getGreen() < 120 && p.getBlue() < 140); }
+                            count += red ? 1 : 0;
+                        }
+                        return count;
+                    };
+                    for (int i = 0; i < NUM_SHAPES; ++i) q.model.moveShapes ({ { i, { 0.1f + 0.11f * (float) i, 0.5f } } });
+                    const int slow = rateNow();
+                    q.model.setPlaying (true);
+                    render (140, q, 0.0f);
+                    const int playing = rateNow(), wavy = rows (look());
+                    if (shots != File())
+                    {
+                        const File out = shots.getChildFile ("oscilloscope@2x.png");
+                        out.deleteFile();
+                        FileOutputStream os (out);
+                        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), os);
+                    }
+                    for (int i = 0; i < NUM_SHAPES; ++i) q.model.setMute (i, true);
+                    render (60, q, 0.0f);
+                    const int mutedRate = rateNow(), stillRows = rows (look());
+                    check (slow == 1000 / 15 && playing == 1000 / 30 && mutedRate == 1000 / 15, "the field: 30 frames a second while a shape sounds, 15 when stopped or all muted");
+                    check (wavy > 4 && stillRows <= 3, "the line under a shape vibrates with its sound (" + String (wavy) + " rows), straight when muted (" + String (stillRows) + ")");
                 }
                 presetProc = std::make_unique<ShellProcessor>();
                 presetProc->prepareToPlay (48000, 512);

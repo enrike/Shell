@@ -208,6 +208,12 @@ struct Status
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };                      // max since the last read (post-master)
     std::atomic<float> inPeakL { 0.0f }, inPeakR { 0.0f };                  // SAMPLING source, max since the last read
     std::atomic<int64_t> frames { 0 };                                      // frames processed since prepare()
+    /** What each shape sounds like now (its effects and volume in, before its pan and the master), for the line under it: a ring of
+        SCOPE_SIZE points, SCOPE_RATE a second. */
+    static constexpr int SCOPE_SIZE = 1024;
+    static constexpr double SCOPE_RATE = 11025.0;
+    std::array<std::array<std::atomic<float>, SCOPE_SIZE>, NUM_SHAPES> scope {};
+    std::atomic<uint32_t> scopeWrite { 0 };                                 // points written; the next one goes to scopeWrite % SCOPE_SIZE
 };
 
 class ShellEngine
@@ -220,6 +226,8 @@ public:
     BufferSlots buffers;
     Status status;
     double sampleRate() const noexcept { return sr.load (std::memory_order_relaxed); }
+    /** The last n points (up to SCOPE_SIZE / 2) of shape i's sound, the oldest first. */
+    void readScope (int i, float* dst, int n) const noexcept;
     /** How late the output is, in samples: the limiter's 3 ms. */
     int latency() const noexcept { return ixi::Limiter::latency (sampleRate()); }
     /** How much the limiter has turned the output down since the last call, in dB (0 or less). One reader. */
@@ -288,6 +296,7 @@ private:
         BufferData* buf = nullptr;
         Head main, tail;                // tail: the previous pass, fading out after the loop point
         bool started = false;           // positioned at the start of the region
+        float scopeSum = 0;             // the samples of the scope's next point
         int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
         float g = 0, gT = 0;            // volume and mute, glides to gT
         float pl = 1, pr = 1, plT = 1, prT = 1;   // balance (x), glides to plT / prT
@@ -366,6 +375,7 @@ private:
     int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...
     int nextBuffer = 0, recBuffer = -1;  // ...and the buffers that are not locked
     int recPos = 0, recLen = 0;
+    int scopeCount = 0, scopeEvery = 4;  // samples in the scope's next point, and how many make one
     BufferData* recBuf = nullptr;
     float inPkL = 0, inPkR = 0;
     // The limiter gives the output `latency` samples late, so the sampler works that much late with everything: the input and

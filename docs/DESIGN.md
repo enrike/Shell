@@ -51,7 +51,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
-- **Playhead**: a line under each shape, grey, red up to the play position in its region.
+- **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
+  last 25 ms of that shape (effects and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
+  stopped or silent. 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
 - **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
   (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected

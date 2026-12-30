@@ -17,6 +17,7 @@ static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };
+static constexpr float SCOPE_GAIN = 115.0f;   // the oscilloscope: pixels for a sound of 1, before it is held at the line's height
 static constexpr double FINISHED_MS = 400.0;   // a slot that has just recorded is green this long
 
 /** " (stereo phase n°)" for a fill whose hue moves the right channel's effect, else empty. */
@@ -181,11 +182,14 @@ void FieldComponent::timerCallback()
 
 void FieldComponent::updateFrameRate()
 {
-    // 60 frames a second while something moves, 15 otherwise. Only on a change: startTimer begins its wait again, and
+    // 60 frames a second while something moves, 30 while a shape sounds (the oscilloscope under it), 15 otherwise. Only on a change: startTimer begins its wait again, and
     // the mouse moving over the field would hold every frame back.
     bool moving = drag != Drag::None;
     for (const auto& s : model.shapes) moving = moving || s.moving() || s.vertexMoving();
-    const int ms = 1000 / (moving ? 60 : 15);
+    bool sounding = false;
+    if (! moving && model.isPlaying())
+        for (int i = 0; i < NUM_SHAPES; ++i) sounding = sounding || (! model.shapes[(size_t) i].mute && model.bufferSeconds (i) > 0);
+    const int ms = 1000 / (moving ? 60 : sounding ? 30 : 15);
     if (getTimerInterval() != ms) startTimer (ms);
 }
 
@@ -454,21 +458,21 @@ void FieldComponent::paintShape (Graphics& g, int i)
     if (s.lock)
     {
         // a small umbrella: protected from sampling
-        const auto r = Rectangle<float> (13.0f, 12.0f).withPosition (drawn.getRight() - 3.0f, drawn.getY() - 11.0f);
-        const float cx = r.getCentreX(), rim = r.getY() + 6.5f, w = r.getWidth() / 3.0f;
+        const auto box = Rectangle<float> (13.0f, 12.0f).withPosition (drawn.getRight() - 3.0f, drawn.getY() - 11.0f);
+        const float cx = box.getCentreX(), rim = box.getY() + 6.5f, w = box.getWidth() / 3.0f;
         Path dome, stem;
-        dome.startNewSubPath (r.getX(), rim);
-        dome.cubicTo (r.getX(), r.getY() - 1.6f, r.getRight(), r.getY() - 1.6f, r.getRight(), rim);
+        dome.startNewSubPath (box.getX(), rim);
+        dome.cubicTo (box.getX(), box.getY() - 1.6f, box.getRight(), box.getY() - 1.6f, box.getRight(), rim);
         for (int k = 0; k < 3; ++k)   // the scalloped edge, right to left
         {
-            const float x = r.getRight() - w * (float) k;
+            const float x = box.getRight() - w * (float) k;
             dome.quadraticTo (x - w * 0.5f, rim - 2.0f, x - w, rim);
         }
         dome.closeSubPath();
         stem.startNewSubPath (cx, rim - 1.5f);
-        stem.lineTo (cx, r.getBottom() - 1.8f);
-        stem.quadraticTo (cx, r.getBottom(), cx + 1.5f, r.getBottom());
-        stem.quadraticTo (cx + 3.0f, r.getBottom(), cx + 3.0f, r.getBottom() - 1.8f);
+        stem.lineTo (cx, box.getBottom() - 1.8f);
+        stem.quadraticTo (cx, box.getBottom(), cx + 1.5f, box.getBottom());
+        stem.quadraticTo (cx + 3.0f, box.getBottom(), cx + 3.0f, box.getBottom() - 1.8f);
         g.setColour (ink() == Colours::black ? slate700 : Colour (0xffcbd5e1));
         g.fillPath (dome);
         g.strokePath (stem, PathStrokeType (1.3f));
@@ -484,23 +488,61 @@ void FieldComponent::paintShape (Graphics& g, int i)
     }
 }
 
+int FieldComponent::scopeStart (const float* points, int n)
+{
+    // the first rising zero: the drawing holds still instead of running sideways
+    for (int k = 1; k < n; ++k) if (points[k - 1] <= 0 && points[k] > 0) return k;
+    return 0;
+}
+
 void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 {
-    // where the loop is: a grey line under the shape, red up to the play position in its region (owner)
+    // a line under the shape, two things in one (owner): red up to the play position in its region, and it vibrates with what the
+    // shape sounds like now, as an oscilloscope. Straight when stopped or silent
     if (model.bufferSeconds (i) <= 0) return;
     const auto& s = model.shapes[(size_t) i];
+    const bool playing = model.isPlaying();
     const float span = std::max (1.0e-6f, s.regionEnd - s.regionStart);
-    float t = model.isPlaying() ? (model.playPosOf (i) - s.regionStart) / span : 0.0f;
+    float t = playing ? (model.playPosOf (i) - s.regionStart) / span : 0.0f;
     t = jlimit (0.0f, 1.0f, t);
-    const auto line = Rectangle<float> (r.getX(), r.getBottom() + 5.0f, r.getWidth(), 2.0f);   // r: the turned shape's bounds
+    const float height = std::min (9.0f, 0.2f * shapePx (i));   // how far it swings, each way
+    const float x0 = r.getX(), w = r.getWidth(), y0 = r.getBottom() + 4.0f + height;   // r: the turned shape's bounds
     const float a = s.mute ? MUTED_ALPHA : 1.0f;
-    g.setColour ((ink() == Colours::black ? slate300 : Colour (0xff6b7280)).withAlpha (a));
-    g.fillRect (line);
-    if (t > 0)
+    const Colour rest = (ink() == Colours::black ? Colour (0xff94a3b8) : Colour (0xff6b7280)).withAlpha (a), played = Colour (0xffe11d48).withAlpha (a);
+
+    constexpr int window = 276;   // points: 25 ms
+    std::array<float, 2 * window> points {};
+    float most = 0;
+    if (playing)
     {
-        g.setColour (Colour (0xffe11d48).withAlpha (a));
-        g.fillRect (line.withWidth (line.getWidth() * t));
+        model.readScope (i, points.data(), (int) points.size());
+        for (float p : points) most = std::max (most, std::abs (p));
     }
+    if (most * SCOPE_GAIN < 0.3f)
+    {
+        g.setColour (rest);
+        g.fillRect (x0, y0 - 1.0f, w, 2.0f);
+        g.setColour (played);
+        g.fillRect (x0, y0 - 1.0f, w * t, 2.0f);
+        return;
+    }
+    const float* from = points.data() + scopeStart (points.data(), window);
+    const int n = jlimit (8, window / 2, roundToInt (w));   // one point per pixel
+    const int upTo = roundToInt (t * (float) n);
+    Path before, after;
+    for (int k = 0; k <= n; ++k)
+    {
+        const int b = k * (window - 1) / (n + 1), e = std::max (b + 1, (k + 1) * (window - 1) / (n + 1));
+        float v = 0;
+        for (int j = b; j < e; ++j) v += from[j];
+        const Point<float> pt { x0 + w * (float) k / (float) n, y0 - height * std::tanh (v / (float) (e - b) * SCOPE_GAIN / height) };
+        if (k <= upTo) { if (k == 0) before.startNewSubPath (pt); else before.lineTo (pt); }
+        if (k >= upTo) { if (k == upTo) after.startNewSubPath (pt); else after.lineTo (pt); }
+    }
+    g.setColour (rest);
+    g.strokePath (after, PathStrokeType (1.5f));
+    g.setColour (played);
+    g.strokePath (before, PathStrokeType (1.5f));
 }
 
 void FieldComponent::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)

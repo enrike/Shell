@@ -246,6 +246,7 @@ public:
     std::atomic<int> numInputs { 2 };              // set by the processor
 
     // ---- engine read-back (UI) ----
+    void readScope (int i, float* dst, int n) const { engine.readScope (i, dst, n); }   // what the shape sounds like now
     float levelOf (int i) const { return engine.status.level[(size_t) i].load (std::memory_order_relaxed); }
     float playPosOf (int i) const { return engine.status.playPos[(size_t) i].load (std::memory_order_relaxed); }
     SamplerState samplerState() const { return (SamplerState) engine.status.samplerState.load(); }

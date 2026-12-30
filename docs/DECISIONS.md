@@ -250,3 +250,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Metronome, visual** (2026-12-30, owner's idea): a dot after `120 bpm` lights up on each beat while Shell plays, so one comes in on
   time, and the slot that records counts its beats down. No click: with a microphone and loudspeakers it would get into every
   recording. The green line from the slot to the shape stays as it is (a curve and drops were offered; the owner prefers the line).
+- **The line under a shape is an oscilloscope too** (2026-12-30, owner: "it is hard to tell which sound is in each shape"): timeline and
+  waveform in one line. Tried in videos and not wanted: rings that come out of the shape (as Clinamen's), an outline that vibrates, the
+  buffer's waveform under it; a second line above would be eight lines more. Standalone playing, nothing moving: from
+  9 % to 12 % of a core (30 frames a second instead of 15).

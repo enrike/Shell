@@ -1135,6 +1135,27 @@ void testPaths()
     check (near (stays, was, 0.001) && near (held->e->status.x[0].load(), was + 0.1, 0.005), "movement at x0 holds its place, and goes on from there");
 }
 
+void testScope()
+{
+    Rig r;
+    r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (2 * 3.141592653589793 * 200.0 * i / SR); }));
+    r.shape (1, 0.5f, 0.5f, makeBuffer (r.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (2 * 3.141592653589793 * 200.0 * i / SR); }));
+    r.shape (2, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int) { return 0.5f; }));
+    r.e->shapes.mute[2] = 1;
+    r.run (r.frames (0.5));
+    std::array<float, 512> p {};
+    auto most = [&] (int i) { r.e->readScope (i, p.data(), (int) p.size()); float m = 0; for (float v : p) m = std::max (m, std::abs (v)); return m; };
+    const float quiet = most (1), muted = most (2), loud = most (0);
+    int rises = 0;
+    for (size_t k = 1; k < p.size(); ++k) if (p[k - 1] <= 0 && p[k] > 0) ++rises;
+    const double rate = SR / std::max (1.0, (double) std::lround (SR / Status::SCOPE_RATE));
+    check (std::abs (rises - 200.0 * 512 / rate) <= 1.01, "scope: the wave of the shape, " + std::to_string (rises) + " cycles of 200 Hz");
+    check (near (quiet / loud, 0.125, 0.005) && loud > 0.1f && muted < 1e-4f, "scope: with the shape's volume, flat when muted");
+    r.p.play = false;
+    r.run (r.frames (0.6));
+    check (most (0) < 1e-4f, "scope: flat after Stop");
+}
+
 void testPool()
 {
     Rig r;
@@ -1348,6 +1369,7 @@ int main (int argc, char** argv)
     testSampler();
     testHostSync();
     testPaths();
+    testScope();
     testPool();
     testNoAllocation();
     testLimiter();

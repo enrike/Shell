@@ -235,6 +235,10 @@ void ShellEngine::reset() noexcept
     recSlot = -1;
     recBuf = nullptr;
     recPos = recLen = 0;
+    scopeCount = 0;
+    scopeEvery = std::max (1, (int) std::lround (srD / Status::SCOPE_RATE));
+    for (auto& v : voice) v.scopeSum = 0;
+    for (auto& ring : status.scope) for (auto& point : ring) point.store (0.0f, std::memory_order_relaxed);
     recBuffer = -1;
     nextSlot = nextBuffer = 0;
     status.samplerState = 0;
@@ -762,6 +766,14 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     outL = yL * v.sw * v.pl;
     outR = yR * v.sw * v.pr;
     if (! std::isfinite (outL + outR)) { recover (v); outL = outR = 0; }
+    else v.scopeSum += 0.5f * (yL + yR) * v.sw;
+}
+
+void ShellEngine::readScope (int i, float* dst, int n) const noexcept
+{
+    const uint32_t end = status.scopeWrite.load (std::memory_order_acquire);
+    const auto& ring = status.scope[(size_t) i];
+    for (int k = 0; k < n; ++k) dst[k] = ring[(size_t) ((end - (uint32_t) (n - k)) % (uint32_t) Status::SCOPE_SIZE)].load (std::memory_order_relaxed);
 }
 
 void ShellEngine::recover (Voice& v) noexcept
@@ -847,6 +859,18 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
             renderVoice (v, vl, vr);
             l += vl;
             r += vr;
+        }
+        if (++scopeCount >= scopeEvery)
+        {
+            const uint32_t w = status.scopeWrite.load (std::memory_order_relaxed);
+            for (int v = 0; v < NUM_SHAPES; ++v)
+            {
+                auto& sum = voice[(size_t) v].scopeSum;
+                status.scope[(size_t) v][(size_t) (w % (uint32_t) Status::SCOPE_SIZE)].store (sum / (float) scopeCount, std::memory_order_relaxed);
+                sum = 0;
+            }
+            status.scopeWrite.store (w + 1, std::memory_order_release);
+            scopeCount = 0;
         }
         // the master volume glides only while it moves; once settled it stays exactly on its target
         if (std::abs (mT - mGain) > 1.0e-6f) mGain += (mT - mGain) * kMaster;

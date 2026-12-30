@@ -44,6 +44,7 @@ public:
     static float yForBeats (int beats);
     juce::Rectangle<float> pulseArea() const;               // the metronome's dot, after "120 bpm"
     static float pulseAt (double beat, float bpm);          // how lit it is: 1 on the beat, then it fades
+    static int scopeStart (const float* points, int n);     // where the oscilloscope's line begins
     static int beatsLeft (int beats, float progress);       // of a recording: 4, 3, 2, 1
 
     void paint (juce::Graphics&) override;
