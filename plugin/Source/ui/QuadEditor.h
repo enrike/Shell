@@ -66,19 +66,22 @@ public:
     {
         using namespace ixi::ui;
         const auto a = area();
-        g.fillAll (juce::Colours::white);
-        g.setColour (slate300);
+        // see-through (owner): the shapes that pass under it are seen, in the field's own colour so that a dark one works too
+        const bool dark = model.isFieldDark();
+        const juce::Colour ink = dark ? juce::Colour (0xffcbd5e1) : slate700;
+        g.fillAll (model.background.withAlpha (0.55f));
+        g.setColour (dark ? juce::Colour (0xff6b7280) : slate300);
         g.drawRect (getLocalBounds(), 1);
         const int i = model.shown;
         const auto q = model.quadOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
-        drawShape (g, a, q, SHAPE_COLOURS[i].withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
+        drawShape (g, a, q, shapeColourOn (i, dark).withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
         g.setFont (mono (9.0f));
         for (int k = 0; k < 4; ++k)
         {
             const auto p = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
             const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
-            g.setColour (moving ? juce::Colour (0xffdc2626) : slate700);
+            g.setColour (moving ? juce::Colour (0xffdc2626) : ink);
             g.fillEllipse (p.x - 2.5f, p.y - 2.5f, 5.0f, 5.0f);
             // the number inside the quad, next to its vertex (as the original)
             const float dx = (k == 0 || k == 3) ? 8.0f : -14.0f, dy = (k == 0 || k == 1) ? 6.0f : -16.0f;

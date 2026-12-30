@@ -1242,6 +1242,26 @@ struct Runner : private Timer
                     }
                     editor->setSize (sizeWas.getWidth(), sizeWas.getHeight());
                     check (big && clear, "the square's window: on the field, not over the sequence bar, at four window sizes (" + String (sq.getWidth()) + " px)");
+                    {
+                        const auto placeWas = Point<float> (m.shapes[3].x, m.shapes[3].y);
+                        const auto selWas = m.selected;
+                        const auto bgWas = m.background;
+                        m.selectOnly (2);
+                        auto& f = editor->getField();
+                        const auto centre = (sq.getBounds().getCentre() - f.getPosition()).toFloat();
+                        m.moveShapes ({ { 3, f.toNorm (centre) } });
+                        snapshot ("square_window@2x.png", 2.0f);
+                        m.background = Colour (0xff202020);
+                        m.notifySettings();
+                        snapshot ("square_window_dark@2x.png", 2.0f);
+                        const auto edge = sq.getBounds().getTopLeft().translated (4, 4);
+                        const float under = editor->createComponentSnapshot (editor->getLocalBounds()).getPixelAt (edge.x, edge.y).getBrightness();
+                        check (under < 0.3f, "the square's window takes the field's colour (" + String (under, 2) + " on a dark one)");
+                        m.background = bgWas;
+                        m.moveShapes ({ { 3, placeWas } });
+                        m.setSelection (selWas);
+                        m.notifySettings();
+                    }
                     editor->keyPressed (KeyPress ('q', ModifierKeys(), 'q'));
                     const bool hidden = ! sq.isVisible() && ! m.squareVisible;
                     editor->getInspector().content.squareBtn.onClick();

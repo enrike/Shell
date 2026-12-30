@@ -61,7 +61,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
 - **The square's window** (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
-  screen. `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
+  screen. See-through: the field's colour at 55 %. `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
 - **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
   shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
 - **Movement paths** (original §2.3): a shape's movement or its vertices' movement can be recorded and is replayed

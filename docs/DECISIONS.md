@@ -258,4 +258,5 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   the selection; none selected, all of them. Mute wins; the others go on moving and recording; drawn faint. Not saved; a session, a preset,
   `new session` and `reset to default` turn it off. Sampling Shell's output records what is heard. The card's six buttons go in two rows.
 - **The square is a window over the field** (2026-12-30, owner: "as in the original Shell"): larger, and the panel gets shorter. Everything else
-  stays in the SHAPE card. It can be hidden (Q), as it covers the shapes that go under it.
+  stays in the SHAPE card. Its background is see-through (owner), so the shapes under it are
+  seen; to click on one, hide the window (Q).
