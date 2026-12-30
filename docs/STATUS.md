@@ -5,9 +5,9 @@ docs/DESIGN.md.
 
 ## Next session, start here (2026-12-30)
 
-- **Branch `metronome`** (from `main` ee38c30), **not merged**. The owner tried the build of 81990c4 (run 52798986015): the knock near +36 st was still there. On top
-  of it, a second fix, the end of the loop in step with its beginning (DECISIONS, the last entries). The quick tests pass (engine at 44.1 / 48 / 96 kHz, plugin tests).
-- **Waiting for the owner's word**: that second fix; the quick press on what moves; the size of the vertices' dots; how the pitch, the drive and -36 st sound.
+- **Branch `metronome`** (from `main` ee38c30), **not merged**. Pushed up to a426b38 (Linux build 52803795189): the end of a loop in step with its beginning. The owner
+  likes it with and without, so on top of it there is a switch, Smooth loops in SETTINGS (DECISIONS).
+- The owner tried a426b38 on Linux: all OK (2026-12-30). The switch itself is not tried by them yet.
 - To propose to the guide, once the owner has tried it: `dsp/LoopEnds.h` (its §6 says "read back as in a mirror", which is what knocked; Lauki does the same).
 - **Before the merge**: everything, not only the quick tests: ctest with g++ 13 and g++ 11 (since 0f09a64 + ac19c02 only g++ 13 has run them) and
   `scripts/asan-build.sh`. Then ask the owner, PR and merge with the REST API.

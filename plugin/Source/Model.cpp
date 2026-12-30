@@ -364,6 +364,7 @@ Params Model::engineParams() const
     p.pitchOn = flag ("pitchOn");
     p.effectsOn = flag ("effectsOn");
     p.limiter = flag ("limiter");
+    p.smoothLoops = flag ("smoothLoops");
     p.source = recSource();
     p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();
@@ -1206,6 +1207,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("pitchOn", flag ("pitchOn"));
     settings->setProperty ("effectsOn", flag ("effectsOn"));
     settings->setProperty ("limiter", flag ("limiter"));
+    settings->setProperty ("smoothLoops", flag ("smoothLoops"));
     settings->setProperty ("backgroundColor", colourToHex (background));
     if (bgImage.has()) settings->setProperty ("image", imageToJson());   // linked, like the buffers (guide §3)
     settings->setProperty ("guides", guidesVisible);
@@ -1321,6 +1323,7 @@ void Model::applySettingsJson (const var& g, bool keepImage, const File& session
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
     setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
     setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // an older session: on
+    setParam ("smoothLoops", g["smoothLoops"].isVoid() || (bool) g["smoothLoops"] ? 1.0f : 0.0f);
     applyLook (g, keepImage, sessionFile);
 }
 

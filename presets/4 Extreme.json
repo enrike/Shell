@@ -13,6 +13,7 @@
     "pitchOn": true,
     "effectsOn": true,
     "limiter": true,
+    "smoothLoops": true,
     "backgroundColor": "#ffffff",
     "guides": true,
     "sequenceVisible": true

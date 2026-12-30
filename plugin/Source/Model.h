@@ -37,6 +37,7 @@ inline constexpr ParamDef PARAMS[] = {
     { "pitchOn",      "Pitch",           0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "effectsOn",    "Effects",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "limiter",      "Limiter",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+    { "smoothLoops",  "Smooth Loops",    0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
 };
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

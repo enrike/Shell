@@ -570,6 +570,28 @@ void testLoopKnock()
                 check (dip < 0.7, std::string ("a tone in a loop keeps its level where it ends, ") + c.name + (inside ? ", a region, " : ", ") + std::to_string (part) + " (" + std::to_string (dip) + " dB)");
             }
     {
+        // the switch: off, the tone keeps its exact pitch and is cut where the loop ends; on, it goes on
+        auto dip = [] (bool smooth)
+        {
+            Rig r;
+            r.p.smoothLoops = smooth;
+            r.shape (0, 1.0f, 1.0f, makeBuffer ((int) (SR / 188.0 * 200.5), SR, [] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * 188.0 / SR * i); }));
+            r.run (r.frames (2.0));
+            const size_t wave = (size_t) std::lround (SR / 376.0);
+            double lowest = 1e9, highest = 0;
+            for (size_t i = (size_t) r.frames (0.2); i + wave < r.L.size(); i += wave / 8)
+            {
+                double e = 0;
+                for (size_t k = 0; k < wave; ++k) e += (double) r.L[i + k] * r.L[i + k];
+                lowest = std::min (lowest, e);
+                highest = std::max (highest, e);
+            }
+            return 10.0 * std::log10 (highest / lowest);
+        };
+        const double on = dip (true), off = dip (false);
+        check (on < 0.7 && off > 3, "Smooth loops: on " + std::to_string (on) + " dB, off " + std::to_string (off) + " dB");
+    }
+    {
         // a low tone with a bump: stretched, and 100 passes later still on time
         const int len = (int) (SR / 47.0 * 40.5), passes = 100;
         Rig r;

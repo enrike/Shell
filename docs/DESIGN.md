@@ -94,7 +94,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
   after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
-  or slower, so that its end meets its beginning in step (`LoopEnds::stretch`).
+  or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
 - **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
   `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
   (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
@@ -180,7 +180,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      badge then names the session ("None selected", "No sessions").
   4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
      with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host
-     on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
+     on / off, Smooth loops on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
   **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
   key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
@@ -216,7 +216,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 6. Host parameters (APVTS, automatable)
 
-play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off, limiter.
+play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off, limiter, smooth loops.
 Shape positions, quads, paths, regions and slots are **state, not parameters** (guide §6: they move by themselves).
 
 ## 7. Sessions and state

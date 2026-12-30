@@ -399,6 +399,7 @@ void ShellEngine::control (const Params& p) noexcept
 
         v.modeT = std::clamp ((int) shapes.effect[i].load (std::memory_order_relaxed), 0, kNumEffects - 1);
         effectsOn = p.effectsOn;
+        smoothLoops = p.smoothLoops;
         fxTargets (v, n);
         v.speedT = speedFor (shapes.rotation[i].load (std::memory_order_relaxed));
         v.toneT = p.effectsOn ? shapes.tone[i].load (std::memory_order_relaxed) : 0.0f;
@@ -652,6 +653,7 @@ void ShellEngine::drawDetune (Voice& v) noexcept
 
 void ShellEngine::fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept
 {
+    if (! smoothLoops) { v.stretch = 0; v.stretchOf = nullptr; return; }
     const uint32_t version = b.version.load (std::memory_order_relaxed);
     const bool back = v.rate < 0;
     if (v.stretchOf == &b && v.stretchVersion == version && v.stretchFrom == s0 && v.stretchTo == s1 && v.stretchBack == back) return;

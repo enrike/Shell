@@ -1977,6 +1977,17 @@ struct Runner : private Timer
                     o->getProperty ("settings").getDynamicObject()->removeProperty ("limiter");
                     pm.applySessionJson (saved, File());
                     check (pm.flag ("limiter"), "session: an older one, without the limiter, opens with it on");
+                    {
+                        pm.setParam ("smoothLoops", 0.0f);
+                        const bool toEngine = ! pm.engineParams().smoothLoops;
+                        const var off = pm.toSessionJson();
+                        pm.setParam ("smoothLoops", 1.0f);
+                        pm.applySessionJson (off, File());
+                        const bool kept = ! pm.flag ("smoothLoops");
+                        off["settings"].getDynamicObject()->removeProperty ("smoothLoops");
+                        pm.applySessionJson (off, File());
+                        check (toEngine && kept && pm.flag ("smoothLoops"), "session: Smooth loops is saved; an older one opens with it on");
+                    }
                     check (std::abs (pm.shapes[0].moveSpeed - 1.0f) < 1e-6f, "session: an older one, without Speed, moves as recorded");
                     pm.selectSession (pm.store.displayNames().indexOf ("4 Extreme"));
                 }

@@ -211,7 +211,7 @@ private:
     Txt bgLbl;
     Btn bgBtn { {}, Btn::normal(), 10.0f }, guidesBtn { "Hide Guides (G)", Btn::normal(), 11.0f };
     bool laidOutImage = false;
-    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) }, limiterRow { juce::Colour (0xff059669) };
+    ToggleRow effectsRow { juce::Colour (0xff059669) }, pitchRow { juce::Colour (0xff059669) }, syncRow { juce::Colour (0xff2563eb) }, smoothRow { juce::Colour (0xff059669) }, limiterRow { juce::Colour (0xff059669) };
     ixi::ui::Badge limiterBadge;      // how much it takes off, the most of the last second
     float limiterMost = 0;
     double limiterWhen = 0;

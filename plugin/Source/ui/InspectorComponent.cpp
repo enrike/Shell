@@ -392,6 +392,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (syncRow, "Sync to host", "In a plugin: the host's tempo and transport drive the sequence and Play (when the host gives them)");
     syncRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("syncToHost", on ? 1.0f : 0.0f); syncParams(); };
+    initRow (smoothRow, "Smooth loops", "On: the end of a loop is fitted to its beginning, so a held tone goes on without a knock (its pitch moves 26 cents at the most, less in long loops). Off: the loop is cut where it ends, at its exact pitch. It lasts the same either way");
+    smoothRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("smoothLoops", on ? 1.0f : 0.0f); syncParams(); };
     const String limiterTip ("On: the output never goes over 0 dBFS; what is under it sounds the same. The amber label says how much it turns the volume "
                              "down: with a lower Vol it goes away. The output is 3 ms late, on or off");
     initRow (limiterRow, "Limiter", limiterTip);
@@ -637,6 +639,7 @@ void InspectorContent::syncParams()
     pitchRow.seg.setState (model.flag ("pitchOn"));
     syncRow.seg.setState (model.flag ("syncToHost"));
     limiterRow.seg.setState (model.flag ("limiter"));
+    smoothRow.seg.setState (model.flag ("smoothLoops"));
     syncFoldBadges();
 }
 
@@ -916,7 +919,7 @@ void InspectorContent::resized()
     for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
                           (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
                           (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
-                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &limiterRow.name, (Component*) &limiterRow.seg,
+                          (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &smoothRow.name, (Component*) &smoothRow.seg, (Component*) &limiterRow.name, (Component*) &limiterRow.seg,
                           (Component*) &resetDefaultsBtn,
                           (Component*) &imgLbl, (Component*) &imgBtn, (Component*) &imgClearBtn, (Component*) &imgAmountLbl, (Component*) &imgAmount,
                           (Component*) &imgAmountVal, (Component*) &imgFitLbl, (Component*) &imgFit })
@@ -997,6 +1000,7 @@ void InspectorContent::resized()
         y += rowH;
     }
     row (syncRow);
+    row (smoothRow);
     row (limiterRow);
     updateLimiterBadge (0.0f, Time::getMillisecondCounterHiRes());
     y += 5;   // between the widgets of a card (no separator: the panel still fits at 1280 x 960)

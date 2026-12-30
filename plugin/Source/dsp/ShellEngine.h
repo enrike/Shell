@@ -191,6 +191,7 @@ struct Params
     RecSource source = RecSource::Input12;
     float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
+    bool smoothLoops = true;           // the end of a loop meets its beginning in step (LoopEnds::stretch)
     bool limiter = true;               // the limiter at the output (its delay is there also when it is off)
     bool lowCut = true;                // nothing under 20 Hz at the output: it is not heard and takes the room of what is
     bool monoOut = false;              // a mono output: outL gets the downmix (also metered); outR is scratch
@@ -390,6 +391,7 @@ private:
     bool stretchDone = false;   // one voice in each control period works out its stretch
     int64_t frameCounter = 0;
     int delayLen = 0, histLen = 0, stutLen = 0;
+    bool smoothLoops = true;
     bool effectsOn = true;
     double curBeat = 0, curBpm = DEFAULT_BPM;       // for the tempo-synced effects
     bool beatRunning = false;
