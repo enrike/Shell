@@ -20,6 +20,7 @@ THE SEQUENCE BAR (top of the field, as the original)
 - sample -> : sampling on / off (R). Red while on.
 - 120 bpm: drag it up / down to change the tempo (30 to 300 bpm). In a plugin with Sync to host on, the host's tempo is used. The dot after it is a silent metronome: it lights up on each beat while Shell plays (red while sampling).
 - The eight squares are the eight slots: how long each recording is. They are not tied to the shapes: when a slot ends, its sound goes to the next shape that is not protected (the green line), each round at its own pace. Until then the shape keeps the sound it had; Stop drops a recording that is not complete. Eight slots can feed one shape, or two slots the eight. Drag a square down to make the slot longer: 1 to 12 beats (the number above it). Right-click: the slot off (faint) or on; a slot that is off is skipped. While sampling the numbers are red. The one that records counts down its beats (4, 3, 2, 1) while a red bar falls from it to its square; when it gets there, the square is green for a moment and the green line comes out.
+- beat / bar, under the tempo: what the slots' numbers count, beats or bars of 4 beats. Bars give long recordings without a slow tempo: at 120 bpm, 5 to 8 bars last 10 to 16 seconds.
 - A new length (or tempo) is used the next time that slot records. Protected shapes keep their sound. One slot at least stays on, and one shape at least unprotected.
 - Hide Sequence (S, or the button in the SAMPLING card) hides the bar: it is neither drawn nor clickable, and sampling goes on.
 

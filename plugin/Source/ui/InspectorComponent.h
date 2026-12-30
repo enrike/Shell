@@ -169,7 +169,9 @@ private:
 
     // SHAPE
     ixi::ui::Heading shapeHead { "Shape" };
-    Txt values { ixi::ui::mono (9.5f), ixi::ui::slate700 }, values2 { ixi::ui::mono (9.5f), ixi::ui::slate700 };
+    // each vertex's two values, in its colour
+    Txt values { ixi::ui::mono (9.5f), QuadEditor::vertexColour (0) }, values2 { ixi::ui::mono (9.5f), QuadEditor::vertexColour (1) },
+        values3 { ixi::ui::mono (9.5f), QuadEditor::vertexColour (2) }, values4 { ixi::ui::mono (9.5f), QuadEditor::vertexColour (3) };
     Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
     Txt volLbl, volVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };

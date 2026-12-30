@@ -115,11 +115,11 @@ double ShellEngine::stutterBeatsFor (float n) noexcept
     return steps[std::clamp ((int) ((clampf (n, 0.1f, 1.0f) - 0.1f) / 0.9f * 5.0f), 0, 4)];
 }
 
-int ShellEngine::slotSamples (int beats, double bpm, double sampleRate) noexcept
+int ShellEngine::slotSamples (int beats, double bpm, double sampleRate, int unit) noexcept
 {
     beats = std::clamp (beats, MIN_BEATS, MAX_BEATS);
     bpm = std::max (1.0, bpm);
-    return (int) std::lround ((double) beats * 60.0 / bpm * sampleRate);
+    return (int) std::lround ((double) beats * (double) std::clamp (unit, 1, BEATS_PER_BAR) * 60.0 / bpm * sampleRate);
 }
 
 void ShellEngine::pathAt (const PathData& path, double t, float& x, float& y) noexcept
@@ -267,7 +267,7 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
         if (const int s = (nextSlot + k) % NUM_SHAPES; shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) != 0) slot = s;
     if (slot < 0) return false;
     const int slotBeats = shapes.beats[(size_t) slot].load (std::memory_order_relaxed);
-    const int need = slotSamples (slotBeats, bpm, srD);
+    const int need = slotSamples (slotBeats, bpm, srD, shapes.slotUnit.load (std::memory_order_relaxed));
     // a blank buffer: one with room, else the biggest (the sound is cut, the slot still lasts what it says)
     int best = -1, room = 1;
     for (int k = 0; k < BufferSlots::NUM_BLANKS; ++k)

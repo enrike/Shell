@@ -279,6 +279,26 @@ struct Runner : private Timer
                 check (! m.slotOn[1], "right-click: slot off");
                 field.mouseDown (mouseAt (field, field.slotArea (1).getCentre(), ModifierKeys::rightButtonModifier));
                 check (m.slotOn[1], "right-click: slot on again");
+                {
+                    // beat / bar, under the tempo
+                    const auto bar = field.unitArea (true), beatWord = field.unitArea (false);
+                    check (! bar.intersects (beatWord) && ! bar.intersects (field.bpmArea().reduced (0, 2)) && bar.getRight() < field.slotArea (0).getX(), "beat and bar have their own place");
+                    const bool plain = ! m.toSessionJson (File(), {}, false).hasProperty ("sequenceUnit");
+                    field.mouseDown (mouseAt (field, bar.getCentre()));
+                    field.mouseUp (mouseAt (field, bar.getCentre()));
+                    check (plain && m.slotBars && proc->engine.shapes.slotUnit.load() == 4 && m.toSessionJson (File(), {}, false)["sequenceUnit"].toString() == "bar"
+                               && proc->engine.buffers.blankSize.load() == ShellEngine::slotSamples (*std::max_element (m.beats.begin(), m.beats.end()), m.param ("bpm"), proc->engine.sampleRate(), 4),
+                           "bar: the slots count bars, with room for them, and the session says it");
+                    snapshot ("bars@2x.png", 2.0f);
+                    MemoryBlock st;
+                    proc->getStateInformation (st);
+                    const auto other = std::make_unique<ShellProcessor>();
+                    other->setStateInformation (st.getData(), (int) st.getSize());
+                    check (other->model.slotBars && other->engine.shapes.slotUnit.load() == 4, "bar: kept in the state");
+                    field.mouseDown (mouseAt (field, beatWord.getCentre()));
+                    field.mouseUp (mouseAt (field, beatWord.getCentre()));
+                    check (! m.slotBars && proc->engine.shapes.slotUnit.load() == 1, "beat: back to beats");
+                }
                 const auto b = field.bpmArea().getCentre();
                 field.mouseDown (mouseAt (field, b));
                 field.mouseDrag (dragAt (field, b, b + Point<float> (0, -20 * u)));

@@ -119,7 +119,9 @@ public:
 
     // ---- data ----
     std::array<Shape, NUM_SHAPES> shapes;
-    std::array<int, NUM_SHAPES> beats {};    // slot lengths
+    std::array<int, NUM_SHAPES> beats {};    // slot lengths, in beats or in bars
+    bool slotBars = false;                   // the slots count bars of BEATS_PER_BAR (owner)
+    int slotUnit() const { return slotBars ? BEATS_PER_BAR : 1; }
     std::array<bool, NUM_SHAPES> slotOn {};
     std::array<BufferInfo, NUM_SHAPES> info;
     std::set<int> selected;
@@ -228,6 +230,7 @@ public:
 
     // ---- sequence ----
     void setBeats (int slot, int b);
+    void setSlotBars (bool bars);
     void setSlotOn (int slot, bool on);
 
     // ---- play and sampling ----

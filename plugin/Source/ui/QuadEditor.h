@@ -40,6 +40,13 @@ public:
         return t;
     }
 
+    /** One colour per vertex (owner), here and for its values in the SHAPE card. None is the red of what moves. */
+    static juce::Colour vertexColour (int k)
+    {
+        static const juce::uint32 c[4] = { 0xffd97706, 0xffdb2777, 0xff0891b2, 0xff8b5cf6 };
+        return juce::Colour (c[juce::jlimit (0, 3, k)]);
+    }
+
     float scale() const { return area().getWidth() / EDIT_SIZE; }
     juce::Rectangle<float> area() const
     {
@@ -68,7 +75,6 @@ public:
         const auto a = area();
         // see-through (owner): the shapes that pass under it are seen, in the field's own colour so that a dark one works too
         const bool dark = model.isFieldDark();
-        const juce::Colour ink = dark ? juce::Colour (0xffcbd5e1) : slate700;
         g.fillAll (model.background.withAlpha (0.55f));
         g.setColour (dark ? juce::Colour (0xff6b7280) : slate300);
         g.drawRect (getLocalBounds(), 1);
@@ -76,15 +82,21 @@ public:
         const auto q = model.quadOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
         drawShape (g, a, q, shapeColourOn (i, dark).withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
-        g.setFont (mono (9.0f));
+        g.setFont (mono (11.0f));
         for (int k = 0; k < 4; ++k)
         {
             const auto p = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
             const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
-            g.setColour (moving ? juce::Colour (0xffdc2626) : ink);
-            g.fillEllipse (p.x - 2.5f, p.y - 2.5f, 5.0f, 5.0f);
+            g.setColour (vertexColour (k));
+            g.fillEllipse (p.x - 4.0f, p.y - 4.0f, 8.0f, 8.0f);
+            if (moving)   // it replays a movement: a red ring
+            {
+                g.setColour (juce::Colour (0xffdc2626));
+                g.drawEllipse (p.x - 6.5f, p.y - 6.5f, 13.0f, 13.0f, 1.5f);
+                g.setColour (vertexColour (k));
+            }
             // the number inside the quad, next to its vertex (as the original)
-            const float dx = (k == 0 || k == 3) ? 8.0f : -14.0f, dy = (k == 0 || k == 1) ? 6.0f : -16.0f;
+            const float dx = (k == 0 || k == 3) ? 9.0f : -19.0f, dy = (k == 0 || k == 1) ? 8.0f : -18.0f;
             g.drawText (juce::String (k + 1), juce::Rectangle<float> (p.x + dx, p.y + dy, 10, 10), juce::Justification::centred);
         }
         if (recording)

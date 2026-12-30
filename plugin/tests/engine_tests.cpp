@@ -139,6 +139,7 @@ void testHelpers()
     check (ShellEngine::slotSamples (2, 120, SR) == (int) std::lround (SR), "2 beats at 120 bpm = 1 s");
     check (ShellEngine::slotSamples (1, 60, SR) == (int) std::lround (SR), "1 beat at 60 bpm = 1 s");
     check (ShellEngine::slotSamples (99, 120, SR) == ShellEngine::slotSamples (MAX_BEATS, 120, SR), "beats clamped");
+    check (ShellEngine::slotSamples (5, 120, SR, BEATS_PER_BAR) == (int) std::lround (SR * 10), "5 bars at 120 bpm = 10 s");
 
     Params p;
     p.pitchMin = -12; p.pitchMax = 12;
@@ -967,6 +968,17 @@ void testSampler()
             ok = ok && r.firstFrame (n) == (long) beat * (3 * (n / 2) + n % 2) && r.pool.bufferOf (n)->len.load() == beat * (n % 2 == 0 ? 1 : 2)
                  && r.e->status.recFrom[(size_t) n].load() == (n % 2 == 0 ? 2 : 5) && r.contiguous (n);
         check (ok, "two slots and eight buffers: they fill the eight in turn");
+    }
+    {   // the slots in bars
+        SamplerRig r;
+        r.e->shapes.slotUnit = BEATS_PER_BAR;
+        r.e->shapes.beats[0] = 2;
+        r.e->shapes.beats[1] = 1;
+        r.pool.ensureBlanks (beat * 8, SR);
+        r.p.sampling = true;
+        r.run (beat * 12 + r.e->latency() + 10);
+        check (r.pool.bufferOf (0)->len.load() == beat * 8 && r.contiguous (0) && r.pool.bufferOf (1)->len.load() == beat * 4 && r.firstFrame (1) == beat * 8,
+               "slots in bars: four beats each");
     }
     {   // everything locked (the model does not let it): no shape gets anything; one unlocked while a slot records gets it at the end
         SamplerRig r;

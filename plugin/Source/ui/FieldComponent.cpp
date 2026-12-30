@@ -16,6 +16,7 @@ static constexpr float SLOT_TOP = 35.0f, SLOT_BOTTOM = 140.0f;   // a square's t
 static constexpr float NUMBER_Y = 20.0f;        // the beat numbers (centre)
 static constexpr float FALL_Y = 27.0f;          // under a number: where the fall of a recording starts
 static constexpr float BPM_Y = 39.0f;           // "120 bpm" (centre)
+static constexpr float UNIT_Y = 57.0f;          // "beat  bar" (centre): what the numbers count
 static constexpr float MUTED_ALPHA = 0.25f;
 static const Colour REC_GREEN { 0xff00c000 };
 static constexpr float SCOPE_GAIN = 115.0f;   // the oscilloscope: pixels for a sound of 1, before it is held at the line's height
@@ -114,6 +115,14 @@ Rectangle<float> FieldComponent::bpmArea() const
 {
     const float u = unitPx();
     return { barLeft(), (BPM_Y - 8.0f) * u, (SLOT_X0 - 6.0f) * u, 16.0f * u };
+}
+
+Rectangle<float> FieldComponent::unitArea (bool bar) const
+{
+    // the two words of the selector, one after the other
+    const float u = unitPx(), first = textWidth (sans (12.0f), "beat") + 10.0f;
+    const float x = barLeft() + (bar ? first : 0.0f);
+    return { x, (UNIT_Y - 8.0f) * u, bar ? textWidth (sans (12.0f), "bar") + 6.0f : first, 16.0f * u };
 }
 
 Rectangle<float> FieldComponent::pulseArea() const
@@ -230,7 +239,7 @@ void FieldComponent::updateCursor()
     else if (drag == Drag::Shapes || drag == Drag::Slot || drag == Drag::Bpm) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (hoverIndex >= 0) setMouseCursor (MouseCursor::DraggingHandCursor);
     else if (lastMouse.x >= 0 && (slotAt (lastMouse) >= 0 || (barVisible() && bpmArea().contains (lastMouse)))) setMouseCursor (MouseCursor::UpDownResizeCursor);
-    else if (lastMouse.x >= 0 && barVisible() && sampleLabelArea().contains (lastMouse)) setMouseCursor (MouseCursor::PointingHandCursor);
+    else if (lastMouse.x >= 0 && barVisible() && (sampleLabelArea().contains (lastMouse) || unitArea (false).contains (lastMouse) || unitArea (true).contains (lastMouse))) setMouseCursor (MouseCursor::PointingHandCursor);
     else setMouseCursor (MouseCursor::NormalCursor);
 }
 
@@ -391,6 +400,15 @@ void FieldComponent::paintBar (Graphics& g)
     g.drawText (String::fromUTF8 ("sample \xe2\x86\x92"), sampleLabelArea(), Justification::centredLeft, false);
     g.setColour (c);
     g.drawText (String (roundToInt (model.bpmNow())) + " bpm", bpmArea(), Justification::centredLeft, false);
+    for (const bool bar : { false, true })   // the selector: the one in use, underlined; the other faint
+    {
+        const auto r = unitArea (bar);
+        const bool inUse = model.slotBars == bar;
+        g.setColour (c.withMultipliedAlpha (inUse ? 1.0f : 0.45f));
+        g.drawText (bar ? "bar" : "beat", r, Justification::centredLeft, false);
+        if (inUse) g.fillRect (r.getX(), r.getCentreY() + 8.0f, textWidth (sans (12.0f), bar ? "bar" : "beat"), 1.0f);
+    }
+    g.setColour (c);
     if (model.isPlaying())
     {
         // the metronome (owner): lit on each beat; red while sampling, as "sample ->"
@@ -762,6 +780,8 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         return;
     }
     if (barVisible() && sampleLabelArea().contains (pos)) { if (! mods.isPopupMenu()) model.toggleSampling(); return; }
+    for (const bool bar : { false, true })
+        if (barVisible() && unitArea (bar).contains (pos)) { if (! mods.isPopupMenu()) model.setSlotBars (bar); return; }
     if (barVisible() && bpmArea().contains (pos) && ! mods.isPopupMenu())
     {
         if (model.engineParams().syncToHost && model.isPlaying() && std::abs (model.bpmNow() - model.param ("bpm")) > 0.5f)
@@ -1043,9 +1063,12 @@ String FieldComponent::getTooltip()
     {
         if (const int k = slotAt (lastMouse); k >= 0)
             return String ("Slot ") + String (k + 1) + ": records "
-                 + String (model.beats[(size_t) k]) + " beat" + (model.beats[(size_t) k] == 1 ? "" : "s")
+                 + String (model.beats[(size_t) k]) + (model.slotBars ? " bar" : " beat") + (model.beats[(size_t) k] == 1 ? "" : "s")
+                 + " (" + formatSeconds (model.beats[(size_t) k] * model.slotUnit() * 60.0 / std::max (1.0f, model.bpmNow())) + ")"
                  + "; when it ends, the sound goes to the next shape that is not protected" + (model.slotOn[(size_t) k] ? "" : " (off)") + ". Drag down: longer. Right-click: on / off";
         if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not protected";
+        if (barVisible() && (unitArea (false).contains (lastMouse) || unitArea (true).contains (lastMouse)))
+            return "What the slots' numbers count: beats, or bars of 4 beats (recordings four times as long at the same tempo)";
         if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm). The dot lights up on each beat while Shell plays";
     }
     if (hoverIndex < 0) return {};

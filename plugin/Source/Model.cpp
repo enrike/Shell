@@ -450,6 +450,7 @@ void Model::setSolo (bool on)
 
 void Model::pushSequence()
 {
+    engine.shapes.slotUnit.store (slotUnit(), relaxed);
     for (size_t n = 0; n < (size_t) NUM_SHAPES; ++n)
     {
         engine.shapes.beats[n].store (beats[n], relaxed);
@@ -731,6 +732,15 @@ void Model::setBeats (int slot, int b)
     notifySequence();
 }
 
+void Model::setSlotBars (bool bars)
+{
+    if (slotBars == bars) return;
+    slotBars = bars;
+    pushSequence();
+    ensureCapacities();
+    notifySequence();
+}
+
 void Model::setSlotOn (int slot, bool on)
 {
     if (slot < 0 || slot >= NUM_SHAPES) return;
@@ -851,8 +861,8 @@ void Model::ensureCapacities()
     int longest = 0;
     for (int k = 0; k < NUM_SHAPES; ++k) if (slotOn[(size_t) k]) longest = std::max (longest, beats[(size_t) k]);
     if (longest == 0) return;
-    int need = ShellEngine::slotSamples (longest, bpmA, sr);
-    if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr));
+    int need = ShellEngine::slotSamples (longest, bpmA, sr, slotUnit());
+    if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr, slotUnit()));
     pool.ensureBlanks (need, sr);
 }
 
@@ -1275,6 +1285,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     for (int i : selected) sel.add (i);
     root->setProperty ("shapes", arr);
     root->setProperty ("sequence", seq);
+    if (slotBars) root->setProperty ("sequenceUnit", "bar");   // beats when it says nothing
     root->setProperty ("selected", sel);
     root->setProperty ("shown", shown);
     return var (root.release());
@@ -1385,6 +1396,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
     }
     const auto* sq = data["sequence"].getArray();
+    slotBars = data["sequenceUnit"].toString() == "bar";
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         const var v = sq != nullptr && i < sq->size() ? (*sq)[i] : var();
@@ -1520,6 +1532,7 @@ void Model::newSession()
         { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
     resetShapes (true);
+    slotBars = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         beats[(size_t) i] = DEFAULT_BEATS;

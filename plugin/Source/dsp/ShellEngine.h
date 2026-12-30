@@ -62,6 +62,7 @@ constexpr float EDIT_SIZE = 199.0f;    // the quad's square: corners (0,0) .. (1
 
 constexpr float MIN_BPM = 30.0f, MAX_BPM = 300.0f, DEFAULT_BPM = 120.0f;
 constexpr int MIN_BEATS = 1, MAX_BEATS = 12, DEFAULT_BEATS = 2;
+constexpr int BEATS_PER_BAR = 4;
 
 constexpr double LOOP_XFADE_S = 0.005; // crossfade after the loop point (it takes no time from the pass)
 constexpr double GLIDE_S = 0.020;      // gain and pitch glide (time constant)
@@ -150,6 +151,7 @@ struct ShapeTable
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
     std::array<std::atomic<int32_t>, NUM_SHAPES> beats {};                  // slot length, MIN_BEATS..MAX_BEATS
+    std::atomic<int32_t> slotUnit { 1 };                                    // what `beats` counts, in beats: 1, or BEATS_PER_BAR
     std::array<std::atomic<uint8_t>, NUM_SHAPES> slotOn {};
     std::array<std::atomic<const PathData*>, NUM_SHAPES> movePath {};       // nullptr = stays at x, y
     std::array<std::array<std::atomic<const PathData*>, 4>, NUM_SHAPES> vertexPath {};
@@ -273,7 +275,7 @@ public:
     /** Granular / Stutter's slice in beats for its value 0..1 (0 = off, then 1/32 to 1/2 beat). */
     static double stutterBeatsFor (float n) noexcept;
     /** Samples of one slot recording at this tempo. */
-    static int slotSamples (int beats, double bpm, double sampleRate) noexcept;
+    static int slotSamples (int beats, double bpm, double sampleRate, int unit = 1) noexcept;   // unit: beats in each
     /** Position (x, y) of a path at time t (seconds, looped). */
     static void pathAt (const PathData& path, double t, float& x, float& y) noexcept;
 

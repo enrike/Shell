@@ -266,3 +266,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **A bar falls from a slot's number to its square while it records** (2026-12-30, owner), in place of the one that crossed the square from
   left to right; when it gets there the green line comes out. The numbers are all red while sampling.
 - **The square's window goes with the selection** (2026-12-30, owner): a click on the background puts it away.
+- **The slots count beats or bars** (2026-12-30, owner): he set 30 bpm and slots of 5 to 8 to get recordings of 10 to 16 s. With bars that is
+  5 to 8 at 120 bpm: the tempo stays the music's, and it works with a host's tempo. The defaults do not change.
+- **One colour per vertex** (2026-12-30, owner), in the square's window and in its values in the SHAPE card; one that replays a movement has a
+  red ring. Effects and Pitch share a row in SETTINGS; Limiter keeps its own, for the amber label.

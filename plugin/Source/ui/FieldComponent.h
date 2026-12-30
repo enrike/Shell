@@ -37,6 +37,7 @@ public:
     float barLeft() const;                                  // px
     juce::Rectangle<float> sampleLabelArea() const;
     juce::Rectangle<float> bpmArea() const;
+    juce::Rectangle<float> unitArea (bool bar) const;   // "beat" / "bar"
     juce::Rectangle<float> slotArea (int slot) const;       // the square where it is now
     int slotAt (juce::Point<float> px) const;               // -1 = none (also while the bar is hidden)
     bool barVisible() const { return model.sequenceVisible; }

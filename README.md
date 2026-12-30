@@ -48,7 +48,7 @@ inside a DAW, on Windows, macOS and Linux.
   when none is selected. Esc never stops the sound or a movement: it cancels a drag, closes the help, leaves full
   screen or clears the selection, one thing per press.
 - **The sequence bar** at the top of the field, as in the original: `sample →` starts and stops sampling,
-  `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats);
+  `120 bpm` is dragged up and down, and the eight slots are dragged down to make them longer (1–12 beats, or bars of 4 beats with the `beat bar` selector under the tempo);
   right-click switches a slot off. **S** (or Hide Sequence) hides it while sampling goes on.
 - **Sampling** (R): on the next beat slot 1 records its length, and when it ends its sound goes to the first shape (a green line);
   then slot 2, to the next one, and so on until you stop it. Slots and shapes go round on their own, and a protected shape is

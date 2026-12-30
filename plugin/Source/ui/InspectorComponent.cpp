@@ -160,7 +160,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &squareBtn, &values, &values2, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &squareBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
     effectLbl.setText ("Effect");
     for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
@@ -513,7 +513,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
-    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &bufferInfo })
+    for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &values3, (Component*) &values4, (Component*) &bufferInfo })
     {
         c->setEnabled (! none);
         c->setAlpha (none ? 0.35f : 1.0f);
@@ -532,7 +532,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     else effectBox.setSelectedId (0, dontSendNotification);   // mixed: no effect shown, so any choice applies
     fillSwatch.setColour (s.fill);
     values.setTooltip ("Each vertex's distance in from its own corner. " + QuadEditor::mappingText (s.effect));
-    values2.setTooltip (values.getTooltip());
+    for (auto* t : { &values2, &values3, &values4 }) t->setTooltip (values.getTooltip());
     {
         const float gain = ShellEngine::gainFor (loudest);
         volVal.setText (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB));
@@ -722,8 +722,12 @@ void InspectorContent::tick()
         // the vertex values follow vertex paths, and parameters can change from the host (automation)
         const auto v = ShellEngine::quadValues (model.quadOf (i).data());
         auto f = [] (float x) { return String (roundToInt (x)).paddedLeft (' ', 3); };
-        values.setText ("1H " + f (v[0]) + "  1V " + f (v[1]) + "  2H " + f (v[2]) + "  2V " + f (v[3]));
-        values2.setText ("3H " + f (v[4]) + "  3V " + f (v[5]) + "  4H " + f (v[6]) + "  4V " + f (v[7]));
+        Txt* const each[] = { &values, &values2, &values3, &values4 };
+        for (int k = 0; k < 4; ++k)
+        {
+            const String n (k + 1);
+            each[k]->setText (n + "H " + f (v[(size_t) (2 * k)]) + "  " + n + "V " + f (v[(size_t) (2 * k + 1)]));
+        }
         syncFromModel (false);
         syncParams();
     }
@@ -827,9 +831,11 @@ void InspectorContent::resized()
         y += 22 + 6;
     }
     // the values of the square, which is a window over the field (ShellEditor::placeSquare)
-    values.setBounds (ix, y, iw, 13);
+    values.setBounds (ix, y, iw / 2, 13);
+    values2.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13;
-    values2.setBounds (ix, y, iw, 13);
+    values3.setBounds (ix, y, iw / 2, 13);
+    values4.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13 + 5;
     rowOf ({ &squareBtn, &clearMoveBtn }, btnH);
     y += 4;
@@ -978,8 +984,18 @@ void InspectorContent::resized()
     }
     sep();
     y -= 2;
-    row (effectsRow);
-    row (pitchRow);
+    {
+        // the two short names on one row; the limiter needs its own, for the label of what it takes off
+        const int half = (iw - 14) / 2;
+        int x = ix;
+        for (auto* r : { &effectsRow, &pitchRow })
+        {
+            r->name.setBounds (x, y + 2, half - 80, 20);
+            r->seg.setBounds (x + half - 76, y + 2, 76, 20);
+            x = ix + iw - half;
+        }
+        y += rowH;
+    }
     row (syncRow);
     row (limiterRow);
     updateLimiterBadge (0.0f, Time::getMillisecondCounterHiRes());
