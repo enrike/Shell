@@ -91,7 +91,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
-  Hermite interpolation (as Lauki), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
+  Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
   after its end, or read back as in a mirror where there is none.
 - **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in

@@ -1147,6 +1147,29 @@ void testPaths()
     check (near (stays, was, 0.001) && near (held->e->status.x[0].load(), was + 0.1, 0.005), "movement at x0 holds its place, and goes on from there");
 }
 
+void testAliasing()
+{
+    // a tone at `part` of the sample rate, in a loop at +st: its level at the output, against a low one
+    auto level = [] (double part, float st)
+    {
+        Rig r;
+        r.p.limiter = false;
+        r.p.pitchMin = -36;
+        r.p.pitchMax = 36;
+        r.shape (0, (st + 36.0f) / 72.0f, DEFAULT_VOLUME, makeBuffer (r.frames (8.0), SR, [part] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * part * i); }));
+        r.run (r.frames (0.6));
+        double s = 0;
+        const size_t from = (size_t) r.frames (0.1);
+        for (size_t i = from; i < r.L.size(); ++i) s += (double) r.L[i] * r.L[i];
+        return 10.0 * std::log10 (s / (double) (r.L.size() - from) + 1e-20);
+    };
+    const double low = level (0.002, 12);
+    const double folds = level (0.31, 12) - low, high = level (0.17, 12) - low, three = level (0.2, 36) - low, same = level (0.31, 0) - low;
+    std::printf ("  +12 st: what does not fit %.1f dB, a high tone that fits %.2f dB; +36 st: %.1f dB; no pitch: %.2f dB\n", folds, high, three, same);
+    check (folds < -50 && three < -50, "no aliasing: what does not fit when the pitch goes up is not heard");
+    check (std::abs (high) < 0.5 && std::abs (same) < 0.5, "and what fits keeps its level");
+}
+
 void testScope()
 {
     Rig r;
@@ -1404,6 +1427,7 @@ int main (int argc, char** argv)
     testSampler();
     testHostSync();
     testPaths();
+    testAliasing();
     testScope();
     testPool();
     testNoAllocation();

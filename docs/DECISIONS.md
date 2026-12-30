@@ -274,3 +274,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   The last ones selected go on alone (`Model::soloed`). Clinamen still lets all be heard; told to the guide session.
 - **Solo is called Isolate** (2026-12-30, owner, in the guide): it is not the Solo of a mixer but one switch that follows the selection. In the code, `solo`.
 - **A click does not stop a movement** (2026-12-30, owner): a shape or a vertex that moves lost its movement with a click; now only a drag stops it.
+- **No aliasing when the pitch goes up** (2026-12-30, owner): `dsp/CleanReader.h`, a file on its own so that the other apps can copy it if the owner
+  likes it. What does not fit goes from audible to about -68 dB at +12 st; what fits keeps its level; at the original pitch and below nothing
+  changes. CPU of the engine with the eight shapes at +12 st: 1.8 % to 5.2 % of a core; at +36 st, 15 %. The drive and the grains of
+  Granular / Stutter still have none.

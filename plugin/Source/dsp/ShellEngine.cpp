@@ -588,25 +588,31 @@ void ShellEngine::effectGranular (Voice& v, float& l, float& r) noexcept
     r = yR + v.fx[6] * gR * norm;
 }
 
-float ShellEngine::readAt (const BufferData& b, const std::vector<float>& ch, double pos) const noexcept
+void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept
 {
     const int len = b.len.load (std::memory_order_relaxed);
+    // past an end it reads back from it, as in a mirror: the pass that ends fades out over that, without a step
+    auto mirror = [len] (int k)
+    {
+        if (len < 2) return 0;
+        const int period = 2 * (len - 1);
+        k %= period;
+        if (k < 0) k += period;
+        return k >= len ? period - k : k;
+    };
+    // faster than recorded: without aliasing (CleanReader.h)
+    const float clean = ixi::CleanReader::mix (rate);
+    float cl = 0, cr = 0;
+    if (clean > 0) cleanReader.read (b.L.data(), b.R.data(), len, pos, rate, cl, cr, mirror);
+    if (clean >= 1.0f) { l = cl; r = cr; return; }
+
     const int i = (int) std::floor (pos);
     const float t = (float) (pos - i);
-    // past an end it reads back from it, as in a mirror: the pass that ends fades out over that, without a step
-    auto at = [&] (int k)
-    {
-        if (k < 0 || k >= len)
-        {
-            if (len < 2) return 0.0f;
-            const int period = 2 * (len - 1);
-            k %= period;
-            if (k < 0) k += period;
-            if (k >= len) k = period - k;
-        }
-        return ch[(size_t) k];
-    };
-    return hermite (at (i - 1), at (i), at (i + 1), at (i + 2), t);
+    size_t k[4];
+    for (int n = 0; n < 4; ++n) { const int at = i - 1 + n; k[n] = (size_t) (at >= 0 && at < len ? at : mirror (at)); }
+    l = hermite (b.L[k[0]], b.L[k[1]], b.L[k[2]], b.L[k[3]], t);
+    r = hermite (b.R[k[0]], b.R[k[1]], b.R[k[2]], b.R[k[3]], t);
+    if (clean > 0) { l += (cl - l) * clean; r += (cr - r) * clean; }
 }
 
 void ShellEngine::region (const Voice& v, int len, int& s0, int& s1) const noexcept
@@ -687,14 +693,17 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         }
         wrap (v, s0, s1);
 
-        float aL = readAt (*b, b->L, v.main.pos) * v.main.amp;
-        float aR = readAt (*b, b->R, v.main.pos) * v.main.amp;
+        float aL = 0, aR = 0, l = 0, r = 0;
+        readAt (*b, v.main.pos, v.rate, aL, aR);
+        aL *= v.main.amp;
+        aR *= v.main.amp;
         if (v.main.amp < 1.0f) v.main.amp = std::min (1.0f, v.main.amp + v.main.step);
         v.main.pos += v.rate;
         if (v.tail.on)
         {
-            aL += readAt (*b, b->L, v.tail.pos) * v.tail.amp;
-            aR += readAt (*b, b->R, v.tail.pos) * v.tail.amp;
+            readAt (*b, v.tail.pos, v.tail.rate, l, r);
+            aL += l * v.tail.amp;
+            aR += r * v.tail.amp;
             v.tail.pos += v.tail.rate;
             v.tail.amp += v.tail.step;
             if (v.tail.amp <= 0) v.tail.on = false;
@@ -712,8 +721,10 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         {
             if (! h->on || h->amp <= 0 || env <= 0 || v.old->len.load (std::memory_order_relaxed) < 2) { h->on = false; continue; }
             const float g = h->amp * v.g * env;
-            xL += readAt (*v.old, v.old->L, h->pos) * g;
-            xR += readAt (*v.old, v.old->R, h->pos) * g;
+            float l = 0, r = 0;
+            readAt (*v.old, h->pos, h->rate, l, r);
+            xL += l * g;
+            xR += r * g;
             h->pos += h->rate;
             h->amp += h->step;
         }

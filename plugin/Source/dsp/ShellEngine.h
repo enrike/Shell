@@ -25,6 +25,7 @@
 #include <memory>
 #include <vector>
 
+#include "CleanReader.h"
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/Limiter.h"
 
@@ -361,7 +362,8 @@ private:
     void giveBack (BufferData* b) noexcept;         // a buffer that nobody plays any more: a blank again, if it is of use
     bool startRecording (const Params& p, double bpm) noexcept;
     void renderVoice (int v, float& l, float& r) noexcept;
-    float readAt (const BufferData& b, const std::vector<float>& ch, double pos) const noexcept;
+    void readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept;
+    ixi::CleanReader cleanReader;
     void wrap (Voice& v, int s0, int s1) noexcept;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;
 
