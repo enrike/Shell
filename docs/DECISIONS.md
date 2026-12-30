@@ -284,8 +284,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   shapes with full drive: from 3.2 % to 7.5 % of a core. The grains of Granular / Stutter still have aliasing.
 - **No knock where a loop ends** (2026-12-30, owner: "a plock when I get near +36, a little before as I go up", with two recordings): at the end of the
   sound the pass that ends was read back as in a mirror, which folds a low tone; a longer crossfade does not help. Now the sound goes on with its own last
-  period (`dsp/LoopEnds.h`, a file on its own too). The owner's sound at +36 st: from 8.7 dB over its level at the loop point to 0.7. The
-  crossfade is still 5 ms and a pass its exact length: at the original pitch, a very low tone that does not fit the loop still has a soft step.
+  period (`dsp/LoopEnds.h`, a file on its own too). The crossfade is
+  still 5 ms and a pass its exact length. It was only half of it: the owner still heard it (another recording).
+- **And the end of the loop in step with its beginning** (2026-12-30, the same knock): a tone that does not fit the loop a whole number of times was cut in the
+  middle of a wave, and the two passes nearly cancelled each other in the crossfade. A pass now reads a little more or less of the sound, up to 15 ms and 1.5 % of
+  the loop (26 cents; about 2 cents in a loop of 10 s), that much faster or slower, so it lasts the same (`LoopEnds::stretch`). Nothing changes when the two
+  ends are not alike (a rhythm). The owner's sound at +36 st, cut at half a wave: from a dip of 4.1 dB to 0.4.
 - **A quick press on what moves is a click** (2026-12-30, owner: one chases it, so "it nearly always ends up as a drag and it stops"): for the first
   0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
   What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).

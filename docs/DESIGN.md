@@ -93,7 +93,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
   Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
-  after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`).
+  after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
+  or slower, so that its end meets its beginning in step (`LoopEnds::stretch`).
 - **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
   `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
   (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),

@@ -541,11 +541,53 @@ void testLoopKnock()
             if (part == 0.35) std::printf ("  loop of a low tone, %s: bend %.2f of what is allowed\n", c.name, bend / own);
             check (bend < own * 1.2 && top < 0.27f, std::string ("no knock at the end of a sound that loops, ") + c.name + ", " + std::to_string (part) + " (" + std::to_string (bend / own) + ", " + std::to_string (top) + ")");
         }
+    // and the level: in the middle of a wave, the two passes nearly cancelled each other in the crossfade (owner's recording). The lowest and the
+    // highest level of a wave, all along; and the pass lasts its exact length all the same
+    for (const auto& c : { Case { "no pitch", 0, false }, Case { "+12 st", 12, false }, Case { "+36 st", 36, false }, Case { "+36 st reversed", 36, true }, Case { "-12 st", -12, false } })
+        for (double part : { 0.2, 0.35, 0.5, 0.8 })
+            for (bool inside : { false, true })   // to the end of the sound, or a region inside it
+            {
+                const double hz = 47.0, now = hz * std::exp2 (c.st / 12.0);
+                const int one = (int) (SR / hz * (50 + part));
+                Rig r;
+                r.p.pitchMin = -36;
+                r.p.pitchMax = 36;
+                r.p.limiter = false;
+                r.e->shapes.reverse[0] = c.reverse ? 1 : 0;
+                if (inside) { r.e->shapes.regionStart[0] = 0.25f; r.e->shapes.regionEnd[0] = 0.75f; }
+                r.shape (0, (c.st + 36.0f) / 72.0f, 1.0f, makeBuffer (inside ? 2 * one : one, SR, [hz] (int i) { return 0.5f * (float) std::sin (6.283185307179586 * hz / SR * i); }));
+                r.run (r.frames (c.st > 20 ? 1.0 : c.st < 0 ? 5.0 : 2.5));
+                const size_t wave = (size_t) std::lround (SR / now);
+                double lowest = 1e9, highest = 0;
+                for (size_t i = (size_t) r.frames (0.2); i + wave < r.L.size(); i += std::max ((size_t) 1, wave / 8))
+                {
+                    double e = 0;
+                    for (size_t k = 0; k < wave; ++k) e += (double) r.L[i + k] * r.L[i + k];
+                    lowest = std::min (lowest, e);
+                    highest = std::max (highest, e);
+                }
+                const double dip = 10.0 * std::log10 (highest / lowest);
+                check (dip < 0.7, std::string ("a tone in a loop keeps its level where it ends, ") + c.name + (inside ? ", a region, " : ", ") + std::to_string (part) + " (" + std::to_string (dip) + " dB)");
+            }
+    {
+        // a low tone with a bump: stretched, and 100 passes later still on time
+        const int len = (int) (SR / 47.0 * 40.5), passes = 100;
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [len] (int i) { const double d = (i - len * 0.5) / (SR * 0.0005); return (float) (0.3 * std::sin (6.283185307179586 * 47.0 / SR * i) + 0.6 * std::exp (-d * d)); }));
+        r.run (len * (passes + 2));
+        auto peak = [&] (int pass) { const auto a = r.L.begin() + (long) len * pass + len / 4; return (double) (std::max_element (a, a + len / 2) - r.L.begin()); };
+        const double off = peak (passes + 1) - peak (1) - (double) len * passes;
+        check (std::abs (off) <= 1, "and a pass still lasts its exact length (" + std::to_string (off) + " samples off after 100)");
+    }
     // how long it takes: it is done in the audio thread when a recording is complete
     auto b = makeBuffer ((int) SR * 2, SR, [] (int i) { return (float) std::sin (i * 0.0067); });
     const auto from = std::chrono::steady_clock::now();
     for (int k = 0; k < 50; ++k) b->ends.make (b->L.data(), b->R.data(), b->len.load(), b->sr);
-    std::printf ("  the ends of a sound: %.0f us\n", std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - from).count() / 50);
+    const auto half = std::chrono::steady_clock::now();
+    int sum = 0;
+    for (int k = 0; k < 50; ++k) sum += b->ends.stretch (b->L.data(), b->R.data(), b->len.load(), k, b->len.load(), false, b->sr);
+    const auto end = std::chrono::steady_clock::now();
+    std::printf ("  the ends of a sound: %.0f us; a loop's stretch: %.0f us (%d)\n", std::chrono::duration<double, std::micro> (half - from).count() / 50, std::chrono::duration<double, std::micro> (end - half).count() / 50, sum);
 }
 
 void testEffects()

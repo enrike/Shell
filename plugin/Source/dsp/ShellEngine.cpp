@@ -650,21 +650,35 @@ void ShellEngine::drawDetune (Voice& v) noexcept
     v.rate = v.rateT = detuned (v);
 }
 
+void ShellEngine::fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept
+{
+    const uint32_t version = b.version.load (std::memory_order_relaxed);
+    const bool back = v.rate < 0;
+    if (v.stretchOf == &b && v.stretchVersion == version && v.stretchFrom == s0 && v.stretchTo == s1 && v.stretchBack == back) return;
+    if (stretchDone) return;   // in one of the next control periods, not eight at once
+    stretchDone = true;
+    v.stretch = b.ends.stretch (b.L.data(), b.R.data(), b.len.load (std::memory_order_relaxed), s0, s1, back, b.sr);
+    v.stretchOf = &b;
+    v.stretchVersion = version;
+    v.stretchFrom = s0;
+    v.stretchTo = s1;
+    v.stretchBack = back;
+}
+
 void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
 {
     const double span = (double) (s1 - s0), pos = v.main.pos;
-    if (pos >= s0 && pos < s1) return;
+    const double lo = v.rate < 0 ? s0 - v.stretch : s0, hi = v.rate < 0 ? s1 : s1 + v.stretch;
+    if (pos >= lo && pos < hi) return;
     // The end of a pass (or the region or the buffer changed). The next one starts exactly there, so a pass lasts the region
     // divided by the rate; the one that ends fades out under it over what comes after its end (readAt).
     double fade = std::min (xfadeN, 0.5 * span / std::max (1.0e-6, std::abs (v.rate)));   // over before the next end
     fade = std::max (1.0, fade);
     v.tail = v.main;
-    v.tail.rate = v.rate;   // it ends at its own pitch
+    v.tail.rate = v.rate * (span + v.stretch) / span;   // it ends at its own pitch
     v.tail.step = -v.tail.amp / (float) fade;
     v.tail.on = v.tail.amp > 0;
-    double p = std::fmod (pos - s0, span);
-    if (p < 0) p += span;
-    v.main.pos = s0 + p;
+    v.main.pos = pos >= hi ? s0 + std::fmod (pos - hi, span) : std::max ((double) s0, s1 - std::max (1.0e-9, std::fmod (lo - pos, span)));
     v.main.amp = 0;
     v.main.step = (float) (1.0 / fade);
     drawDetune (v);
@@ -686,6 +700,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     {
         int s0 = 0, s1 = len;
         region (v, len, s0, s1);
+        if (v.stretchOf != b) v.stretch = 0;
+        fitLoop (v, *b, s0, s1);
         if (! v.started)
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
@@ -708,7 +724,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         aL *= v.main.amp;
         aR *= v.main.amp;
         if (v.main.amp < 1.0f) v.main.amp = std::min (1.0f, v.main.amp + v.main.step);
-        v.main.pos += v.rate;
+        v.main.pos += v.rate * (double) (s1 - s0 + v.stretch) / (double) (s1 - s0);
         if (v.tail.on)
         {
             readAt (*b, v.tail.pos, v.tail.rate, l, r);
@@ -897,7 +913,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
 
     for (int i = 0; i < n; ++i)
     {
-        if (frameCounter % CONTROL_N == 0) control (p);
+        if (frameCounter % CONTROL_N == 0) { control (p); stretchDone = false; }
         ++frameCounter;
 
         if (playing) env = std::min (1.0f, env + startStep);
@@ -1017,7 +1033,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         for (int k = 0; k < 8; ++k) status.quad[i][(size_t) k].store (vo.quad[k], std::memory_order_relaxed);
         status.level[i].store (vo.g * env, std::memory_order_relaxed);
         const int len = vo.buf != nullptr ? vo.buf->len.load (std::memory_order_relaxed) : 0;
-        status.playPos[i].store (len > 0 && vo.started ? (float) (vo.main.pos / len) : 0.0f, std::memory_order_relaxed);
+        status.playPos[i].store (len > 0 && vo.started ? clampf ((float) (vo.main.pos / len), 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
         buffers.current[i].store (vo.buf, std::memory_order_release);
         buffers.fading[i].store (vo.old, std::memory_order_release);
     }

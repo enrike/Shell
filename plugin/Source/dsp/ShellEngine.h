@@ -308,6 +308,11 @@ private:
         Head main, tail;                // tail: the previous pass, fading out after the loop point
         BufferData* old = nullptr;      // the buffer that a recording has just replaced, while its heads fade out
         Head oldMain, oldTail;
+        // how much more of the sound a pass reads, so that its end meets its beginning in step (LoopEnds::stretch), and for what it was worked out
+        int stretch = 0, stretchFrom = -1, stretchTo = -1;
+        const BufferData* stretchOf = nullptr;
+        uint32_t stretchVersion = 0;
+        bool stretchBack = false;
         bool fadeIn = false;            // the new one starts under it
         bool started = false;           // positioned at the start of the region
         float scopeSum = 0;             // the samples of the scope's next point
@@ -370,6 +375,7 @@ private:
     void renderVoice (int v, float& l, float& r) noexcept;
     void readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept;
     ixi::CleanReader cleanReader;
+    void fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept;
     void wrap (Voice& v, int s0, int s1) noexcept;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;
 
@@ -381,6 +387,7 @@ private:
     float env = 0, startStep = 0, stopStep = 0;
     bool wasPlaying = false;
     double xfadeN = 220;
+    bool stretchDone = false;   // one voice in each control period works out its stretch
     int64_t frameCounter = 0;
     int delayLen = 0, histLen = 0, stutLen = 0;
     bool effectsOn = true;
