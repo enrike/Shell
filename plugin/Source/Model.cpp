@@ -437,6 +437,8 @@ void Model::pushShape (int i)
 
 void Model::pushMutes()
 {
+    if (! solo) soloed.clear();
+    else if (! selected.empty()) soloed = selected;
     for (int i = 0; i < NUM_SHAPES; ++i) engine.shapes.mute[(size_t) i].store (heard (i) ? 0 : 1, relaxed);
 }
 

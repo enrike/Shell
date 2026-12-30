@@ -270,3 +270,5 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   5 to 8 at 120 bpm: the tempo stays the music's, and it works with a host's tempo. The defaults do not change.
 - **One colour per vertex** (2026-12-30, owner), in the square's window and in its values in the SHAPE card; one that replays a movement has a
   red ring. Effects and Pitch share a row in SETTINGS; Limiter keeps its own, for the amber label.
+- **Solo stays when the selection is cleared** (2026-12-30, owner): a click on the background let all the shapes be heard again, which was odd.
+  The last ones selected go on alone (`Model::soloed`). Clinamen still lets all be heard; told to the guide session.

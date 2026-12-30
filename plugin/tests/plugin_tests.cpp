@@ -1495,6 +1495,8 @@ struct Runner : private Timer
                     m.selectOnly (3);
                     m.setVolume (0, m.shapes[0].volume);   // a change of one that is left out does not bring it back
                     check (only ({ 3 }), "Solo: another selected, that one is heard");
+                    m.clearSelection();
+                    check (m.solo && only ({ 3 }), "Solo: the selection cleared, the last one goes on alone");
                     const var js = JSON::parse (JSON::toString (m.toSessionJson ({}, {}, false)));
                     check (! (bool) js["shapes"][0]["mute"], "Solo is not saved, nor as Mute");
                     c.soloBtn.onClick();

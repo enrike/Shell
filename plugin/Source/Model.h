@@ -125,7 +125,8 @@ public:
     std::array<bool, NUM_SHAPES> slotOn {};
     std::array<BufferInfo, NUM_SHAPES> info;
     std::set<int> selected;
-    bool solo = false;                       // only the selected shapes are heard (all of them when none is). Never saved
+    bool solo = false;                       // only the shapes in soloed are heard (all of them when it is empty). Never saved
+    std::set<int> soloed;                    // the last ones selected since Solo went on: clearing the selection changes nothing (owner)
     int shown = 0;                           // the shape in the SHAPE card (the last one clicked)
     juce::Colour background = DEFAULT_BACKGROUND;
     /** The background image (guide §3, SETTINGS): a score, a graphic score, a map or a photo to play over. Only seen,
@@ -176,7 +177,7 @@ public:
     std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
     void setSolo (bool on);
     /** Not muted, and not left out by Solo. */
-    bool heard (int i) const { return ! shapes[(size_t) i].mute && (! solo || selected.empty() || selected.count (i) > 0); }
+    bool heard (int i) const { return ! shapes[(size_t) i].mute && (! solo || soloed.empty() || soloed.count (i) > 0); }
     void selectOnly (int i);
     void toggleSelected (int i);
     void setSelection (std::set<int> indices);
