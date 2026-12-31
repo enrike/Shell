@@ -39,7 +39,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
   round of sampling records over it; **Protect** keeps it.
 - **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, another one at every start and every repetition of its loop.
-- **Movement.** Hold Ctrl (Cmd on a Mac) or M (Linux stops a laptop's trackpad while a letter is held: use Ctrl there) and drag a shape (or one of its points) to record the movement, which then replays in a
+- **Movement.** Hold Ctrl (Cmd on a Mac) and drag a shape (or one of its points) to record the movement, which then replays in a
   loop, also with the window closed; **Speed** in the card replays it slower or faster, from ×0 (still) to ×2. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
   when none is selected. Esc never stops the sound or a movement: it cancels a drag, closes the help, leaves full
   screen or clears the selection, one thing per press.
@@ -194,7 +194,7 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
   resizes every buffer.
 * **Movements** are recorded with their timing and replayed in real time on the audio thread (the original
   stored one point per Director frame), also with the window closed and when rendering offline.
-* **Keys**: Space plays / stops, R starts / stops sampling, Ctrl or M + drag records a movement, Shift + drag keeps one
+* **Keys**: Space plays / stops, R starts / stops sampling, Ctrl + drag records a movement, Shift + drag keeps one
   direction, Ctrl / Cmd + A selects all (it toggled the marks before), Esc clears the selection (it never stops anything), G hides the
   guides, S the sequence bar, H the help; the mouse wheel sets the volume, Ctrl / Cmd + wheel the rotation.
 * Presets become sessions (`.json` files with the recorded buffers as WAV files next to them).

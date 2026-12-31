@@ -160,9 +160,6 @@ public:
     bool guidesVisible = true;
     bool editPaths = false;                 // Edit Paths (E): the paths of the selected shapes, with points to drag; not saved
     bool squareVisible = true;               // Hide Square (Q): the window with the shown shape's square, over the field
-    /** M was pressed: the next drag of a shape or a point records its movement, held or not. Linux stops a laptop's trackpad while a letter is held (not to move with the palm when
-        typing), so there M + drag cannot be done. Not saved. */
-    bool movementNext = false;
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
         SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */

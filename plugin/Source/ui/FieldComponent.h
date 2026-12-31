@@ -23,7 +23,6 @@ public:
 
     void invalidateGuides() { guides = {}; repaint(); }
     std::function<void (std::set<int>)> onImport;        // "import sound" in the shape menu
-    std::function<bool()> recordKeyDown = recordMovementKeyDown;   // M held: a drag records the movement (tests replace it)
 
     // geometry (also used by the tests)
     float unitPx() const { return (float) std::max (1, getHeight()) / FIELD_H; }   // pixels per unit
@@ -139,8 +138,8 @@ private:
     bool boxAdds = false, moved = false, clickedInGroup = false, modClick = false, addedOnDown = false;
     bool axisLock = false;                                  // Shift + drag: keep to the main direction
     int axis = -1;                                          // 0 horizontal, 1 vertical, -1 not decided yet
-    bool ctrlRecords = false;                               // Ctrl / Cmd was held when a shape was pressed: a drag records, as with M (a held letter stops a trackpad on Linux)
-    bool recordingPath = false;                             // M + drag
+    bool ctrlRecords = false;                               // Ctrl / Cmd was held when a shape was pressed: a drag records the movement
+    bool recordingPath = false;                             // Ctrl + drag
     double pathStart = 0;
     std::vector<PathData> paths;                            // one per dragged shape (same order as dragFrom)
     std::set<int> boxBase, selectedBefore;

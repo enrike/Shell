@@ -207,7 +207,6 @@ bool ShellEditor::keyStateChanged (bool)
     if (vDown && ! isKeyReallyDown ('v') && ! isKeyReallyDown ('V')) vDown = false;
     if (escDown && ! escapeReallyDown()) escDown = false;
     if (rDown && ! isKeyReallyDown ('r') && ! isKeyReallyDown ('R')) rDown = false;
-    if (mDown && ! isKeyReallyDown ('m') && ! isKeyReallyDown ('M')) mDown = false;
     return false;
 }
 
@@ -224,7 +223,6 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         const bool inTextBox = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
         grabKeyboardFocus();   // not unfocusAllComponents(): the keys would go to the window, not here (guide §10)
         if (field.cancelDrag() || inspector.content.quad.cancelDrag() || inspector.content.cards.cancelDrag()) return true;   // everything back as it was
-        if (std::exchange (model.movementNext, false)) { field.repaint(); return true; }
         if (ModifierKeys::currentModifiers.isAnyMouseButtonDown()) return true;       // a slider being dragged: leave it
         if (help.isVisible()) { help.setVisible (false); return true; }
         if (inTextBox) return true;                                                   // left, keeping the selection
@@ -270,9 +268,6 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         case 's': toggleSequence(); return true;
         case 'q': toggleSquare(); return true;
         case 'e': toggleEditPaths(); return true;
-        case 'm':   // held while dragging, or pressed before: the drag records the movement. Kept from the host (M mutes a track in many DAWs)
-            if (! mDown) { mDown = true; model.movementNext = ! model.movementNext; field.repaint(); }
-            return true;
         case 'r':
             if (! rDown) { rDown = true; model.toggleSampling(); }   // held: it does not start and stop again and again
             return true;

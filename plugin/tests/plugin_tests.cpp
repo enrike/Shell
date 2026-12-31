@@ -362,7 +362,7 @@ struct Runner : private Timer
                 check (m.shapes[5].moving(), "Esc does not stop a movement");
                 m.stopMovement (5);
                 check (! m.shapes[5].moving() && std::abs (m.positionOf (5).x - at.x) < 0.05f, "stop movement: it stays where it is");
-                // M + drag records a movement; Alt + drag does not (Linux window managers take it)
+                // Ctrl + drag records a movement; Alt + drag does not (Linux window managers take it)
                 {
                     const auto anyMoving = [&m] { for (auto& sh : m.shapes) if (sh.moving()) return true; return false; };
                     const auto recordDrag = [&field, &m] (int shape, ModifierKeys mods)
@@ -376,17 +376,13 @@ struct Runner : private Timer
                         field.mouseUp (dragAt (field, a, a + Point<float> (50, 0), mods));
                     };
                     m.stopAllPaths();
-                    field.recordKeyDown = [] { return false; };
                     recordDrag (4, ModifierKeys::altModifier);
                     check (! anyMoving(), "Alt + drag no longer records a movement");
-                    field.recordKeyDown = [] { return true; };
-                    recordDrag (4, {});
-                    field.recordKeyDown = recordMovementKeyDown;
-                    check (anyMoving(), "M + drag records the movement");
+                    recordDrag (4, ModifierKeys::ctrlModifier);
+                    check (anyMoving(), "Ctrl + drag records the movement");
                     m.stopAllPaths();
                     {
                         // Ctrl held: a drag records, a click adds or takes out as always
-                        field.recordKeyDown = [] { return false; };
                         const auto selWas = m.selected;
                         m.selectOnly (2);
                         recordDrag (4, ModifierKeys::ctrlModifier);
@@ -407,36 +403,9 @@ struct Runner : private Timer
                         check (out && m.selected == std::set<int> { 2, 4 } && m.shapes[4].moving() && m.shapes[2].moving(), "Ctrl + click: out of the selection and in again, still moving");
                         m.stopAllPaths();
                         m.setSelection (selWas);
-                        field.recordKeyDown = recordMovementKeyDown;
                     }
                     {
-                        // M pressed and let go, then the drag (a trackpad stops while a key is held): one movement, and off
-                        field.recordKeyDown = [] { return false; };
-                        const KeyPress mKey ('m', ModifierKeys(), 'm');
-                        const bool kept = editor->keyPressed (mKey);
-                        editor->keyPressed (mKey);   // its auto-repeat
-                        check (kept && m.movementNext, "the editor keeps M from the host, and the next drag records");
-                        recordDrag (4, {});
-                        const bool one = anyMoving() && ! m.movementNext;
-                        m.stopAllPaths();
-                        recordDrag (4, {});
-                        check (one && ! anyMoving(), "M, then drag: one movement, and the next drag only moves");
-                        editor->keyStateChanged (false);
-                        editor->keyPressed (mKey);
-                        const bool on = m.movementNext;
-                        editor->keyStateChanged (false);
-                        editor->keyPressed (KeyPress (KeyPress::escapeKey));
-                        const bool esc = ! m.movementNext;
-                        editor->keyStateChanged (false);
-                        editor->keyPressed (mKey);
-                        editor->keyStateChanged (false);
-                        editor->keyPressed (mKey);
-                        check (on && esc && ! m.movementNext, "M again, or Esc: the next drag does not record");
-                        editor->keyStateChanged (false);
-                        field.recordKeyDown = recordMovementKeyDown;
-                    }
-                    {
-                        // the eight selected, M + drag by each of them in turn: all of them move (owner: one stayed still)
+                        // the eight selected, Ctrl + drag by each of them in turn: all of them move (owner: one stayed still)
                         const auto selWas = m.selected;
                         std::vector<std::pair<int, Point<float>>> were, spread;
                         for (int i = 0; i < NUM_SHAPES; ++i)
@@ -444,7 +413,6 @@ struct Runner : private Timer
                             were.push_back ({ i, m.positionOf (i) });
                             spread.push_back ({ i, { 0.15f + 0.2f * (float) (i % 4), 0.3f + 0.3f * (float) (i / 4) } });
                         }
-                        field.recordKeyDown = [] { return true; };
                         String still;
                         float apart = 0;
                         for (int by = 0; by < NUM_SHAPES; ++by)
@@ -452,7 +420,7 @@ struct Runner : private Timer
                             m.stopAllPaths();
                             m.moveShapes (spread);
                             m.selectAll();
-                            recordDrag (by, {});
+                            recordDrag (by, ModifierKeys::ctrlModifier);
                             render (1, *proc);
                             std::array<float, NUM_SHAPES> lo {}, hi {};
                             lo.fill (2.0f);
@@ -472,7 +440,7 @@ struct Runner : private Timer
                                 if (! m.shapes[(size_t) i].moving() || hi[(size_t) i] - lo[(size_t) i] < 0.01f)
                                     still << " " << i + 1 << " (by " << by + 1 << ", x" << m.shapes[(size_t) i].moveSpeed << ", " << m.shapes[(size_t) i].movePath.t.size() << ")";
                         }
-                        check (still.isEmpty(), "the eight selected, M + drag by each: all move" + still);
+                        check (still.isEmpty(), "the eight selected, Ctrl + drag by each: all move" + still);
                         check (apart < 1.0e-3f, "and they go on moving together (" + String (apart, 4) + ")");
                         {
                             // a click (with or without M) on one that moves: it goes on with its movement; a drag stops it
@@ -488,7 +456,6 @@ struct Runner : private Timer
                             m.selectAll();
                             press (0);
                             const bool withM = m.shapes[2].movePath.t.size() == points && m.shapes[5].moving();
-                            field.recordKeyDown = [] { return false; };
                             press (0);
                             check (withM && m.shapes[2].moving() && m.shapes[2].movePath.t.size() == points && m.shapes[5].moving(), "a click on a shape that moves: it goes on moving");
                             m.selectOnly (2);
@@ -610,7 +577,6 @@ struct Runner : private Timer
                             editor->keyPressed (KeyPress ('e', ModifierKeys(), 'e'));
                             check (! m.editPaths, "E again: off");
                         }
-                        field.recordKeyDown = recordMovementKeyDown;
                         m.stopAllPaths();
                         m.moveShapes (were);
                         m.setSelection (selWas);
@@ -705,18 +671,14 @@ struct Runner : private Timer
                         q.mouseUp (dragAt (q, v3, v3 + Point<float> (60, -40), mods));
                     };
                     m.removePoints (1);
-                    q.recordKeyDown = [] { return false; };
                     recordVertex (ModifierKeys::altModifier);
                     check (! m.shapes[1].vertexMoving(), "quad editor: Alt + drag no longer records");
                     m.removePoints (1);
-                    q.recordKeyDown = [] { return true; };
-                    recordVertex ({});
-                    q.recordKeyDown = recordMovementKeyDown;
-                    check (m.shapes[1].vertexPaths[0].valid(), "quad editor: M + drag records a new point");
+                    recordVertex (ModifierKeys::ctrlModifier);
+                    check (m.shapes[1].vertexPaths[0].valid(), "quad editor: Ctrl + drag records a new point");
                     {
                         // it moves: a quick press is a click, held it is a drag and the vertex comes to the pointer
                         const auto vertexNow = [&] { const auto n = m.quadOf (1); return q.toPx (n[0], n[1]); };
-                        q.recordKeyDown = [] { return false; };
                         auto a = vertexNow();
                         q.mouseDown (mouseAt (q, a));
                         q.mouseDrag (dragAt (q, a, a + Point<float> (20, 0)));
@@ -728,7 +690,6 @@ struct Runner : private Timer
                         q.mouseDrag (dragAt (q, a, a + Point<float> (5, 0), {}, 300));
                         q.mouseDrag (dragAt (q, a, a + Point<float> (25, 0), {}, 320));
                         q.mouseUp (dragAt (q, a, a + Point<float> (25, 0), {}, 330));
-                        q.recordKeyDown = recordMovementKeyDown;
                         check (goesOn && ! m.shapes[1].vertexPaths[0].valid(), "quad editor: a vertex that moves goes on after a quick press, a held drag stops it");
                         check (vertexNow().getDistanceFrom (a + Point<float> (25, 0)) < 1.5f, "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (25, 0)), 1) + " px)");
                     }
@@ -763,16 +724,14 @@ struct Runner : private Timer
                     const auto p1 = v3 + Point<float> (60, -40);
                     q.mouseDown (mouseAt (q, p1)); q.mouseDrag (dragAt (q, p1, p1 + Point<float> (30, 10))); q.mouseUp (dragAt (q, p1, p1 + Point<float> (30, 10)));
                     check (std::abs (m.shapes[2].quad[0] - 90.0f / q.scale()) < 1.0f && std::abs (m.shapes[1].quad[1] - m.shapes[2].quad[1]) < 0.01f && points (2) == 1, "selection: a drag moves the same point in each");
-                    q.recordKeyDown = [] { return true; };
-                    q.mouseDown (mouseAt (q, v3));
+                    q.mouseDown (mouseAt (q, v3, ModifierKeys::ctrlModifier));
                     Thread::sleep (20);
-                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (40, 30)));
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (40, 30), ModifierKeys::ctrlModifier));
                     Thread::sleep (20);
-                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (80, 50)));
-                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (80, 50)));
-                    q.recordKeyDown = recordMovementKeyDown;
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (80, 50), ModifierKeys::ctrlModifier));
+                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (80, 50), ModifierKeys::ctrlModifier));
                     check (m.shapes[1].vertexPaths[1].valid() && m.shapes[2].vertexPaths[1].valid() && ! m.shapes[3].vertexMoving(),
-                           "selection: M + drag in the quad editor records the vertex in each");
+                           "selection: Ctrl + drag in the quad editor records the vertex in each");
                     c.region.editor.onChange (0.25f, 0.75f);
                     check (std::abs (m.shapes[2].regionStart - 0.25f) < 1e-6f && std::abs (m.shapes[2].regionEnd - 0.75f) < 1e-6f
                                && std::abs (m.shapes[3].regionStart) < 1e-6f, "selection: the same Region in each");
@@ -1409,7 +1368,6 @@ struct Runner : private Timer
                     // ---- Esc cancels a drag: everything back as it was, what moved goes on moving
                     {
                         auto centreOf = [&] (int i) { const auto p = m.positionOf (i); return Point<float> (p.x * (float) fld.getWidth(), (1.0f - p.y) * (float) fld.getHeight()); };
-                        auto noKey = fld.recordKeyDown;
                         const auto c4 = centreOf (4);
                         const int grabbed = fld.shapeAt (c4);
                         fld.mouseDown (mouseAt (fld, c4));
@@ -1425,14 +1383,12 @@ struct Runner : private Timer
                         m.stopMovement (4);
                         const auto at4 = m.positionOf (4);
                         const auto q4 = centreOf (4);
-                        fld.recordKeyDown = [] { return true; };
-                        fld.mouseDown (mouseAt (fld, q4));
-                        fld.mouseDrag (dragAt (fld, q4, q4 + Point<float> (50, 30)));
+                        fld.mouseDown (mouseAt (fld, q4, ModifierKeys::ctrlModifier));
+                        fld.mouseDrag (dragAt (fld, q4, q4 + Point<float> (50, 30), ModifierKeys::ctrlModifier));
                         esc();
-                        fld.mouseUp (dragAt (fld, q4, q4 + Point<float> (50, 30)));
-                        fld.recordKeyDown = noKey;
+                        fld.mouseUp (dragAt (fld, q4, q4 + Point<float> (50, 30), ModifierKeys::ctrlModifier));
                         check (! m.shapes[4].moving() && std::abs (m.positionOf (4).x - at4.x) < 1e-4f && std::abs (m.positionOf (4).y - at4.y) < 1e-4f,
-                               "Esc cancels an M + drag: nothing recorded, the shape back in its place");
+                               "Esc cancels a Ctrl + drag: nothing recorded, the shape back in its place");
                         auto& sq = editor->getInspector().content.quad;
                         m.selectOnly (4);
                         m.stopVertexPaths (4);

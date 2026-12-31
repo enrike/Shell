@@ -318,9 +318,9 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   as the loop, and the mouse wheel over one changes it. Sessions from before: the vertices that were pulled in are points in the same place, the ones in their corners none. The presets were made again.
 - **No Hide Square button, and a small Fill** (2026-12-31, owner): a click on the background already puts the window away, so the button was one too many (`Q` stays, and says how to bring it
   back); Fill was far too wide for its height: now a small swatch after Speed.
-- **Ctrl + drag records a movement too** (2026-12-31, owner: on a laptop's trackpad M + drag did not move the shape). Linux stops the trackpad while a letter is held, not while Ctrl, Shift, Alt or Super
-  is (libinput 1.25, `tp_key_is_modifier` in evdev-mt-touchpad.c). M stays, held, or pressed and let go before the drag (as in the first Lauki; a line in red says that the next drag records, once). Ctrl +
-  click still adds to the selection or takes out: only a drag records, and of a shape that was not selected, that one alone.
+- **Ctrl + drag records a movement, and no longer M** (2026-12-31, owner: on a laptop's trackpad M + drag did not move the shape). Linux stops the trackpad while a letter is held, not while Ctrl, Shift,
+  Alt or Super is (libinput 1.25, `tp_key_is_modifier` in evdev-mt-touchpad.c). Not kept: M pressed before the drag, as in the first Lauki (one could not tell when it was on). Ctrl + click still adds to
+  the selection or takes out: only a drag records, and of a shape that was not selected, that one alone.
 - **The rotation moves the points** (2026-12-31, owner): "either it is good for something or we take it out". Turning the points changes where they are, so each sounds as where it gets to, as if
   dragged there by hand; the starting point, the line of reference and the box stay. 0 to 360 degrees, 0 at the left as the other sliders. They turn on a circle round the
   middle (owner; at first on a square, so that none left the area): one that would go out stays at the edge meanwhile. Not kept: the rotation as the place where the loop starts

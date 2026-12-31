@@ -139,7 +139,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the right-clicked shape is selected, every change in the card and in the shape menu goes to every selected shape —
   toggles (mute, reverse, lock) take that shape's new value, reset / random / snap / stop act on each, a drag in
   the points' window moves the same point (or all of them), or pulls out a new one, by the same amount in each (as a group drag on the field;
-  M + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
+  Ctrl + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
   double-click resets each. Copy sound to and the vertex numbers stay per shape.
 - Import a file into the selected shapes' buffers (guide: several selected all take it); copy a shape's sound
   (buffer, region, reverse) to others (context menu, right-button drag; `Model::copySound` / `soundTargets`);
@@ -200,7 +200,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`setMouseClickGrabsKeyboardFocus (false)` on the panel, its viewport and its content, guide §10): the arrows go on
   moving the shapes, and a menu in use keeps them.
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
-  group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **Ctrl / Cmd + drag, or M, then drag** (M held or not: `Model::movementNext`, as Linux stops a trackpad while a letter is held; one movement each time, M again or Esc: off) = record the
+  group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **Ctrl / Cmd + drag** (held; not a letter: Linux stops a trackpad while one is) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
   mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch
@@ -211,8 +211,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   nothing); audio files dropped on a shape go into it (a selected one: the selection), ringed with a "Drop here"
   label while dragged, elsewhere into the selected shapes; drag on empty space = box selection.
 - **Keys**: Space play / stop · R sampling · arrows move the selection (Shift × 5) · Ctrl/Cmd + A select all ·
-  M (held) + drag record · G guides · S sequence bar · Q square · E edit paths · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
-  (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by M + drag,
+  Ctrl / Cmd (held) + drag record · G guides · S sequence bar · Q square · E edit paths · H / ? help · V / F11 full screen · Esc: one thing per press, the first that applies (guide §3): cancels a drag (everything back as it was, a movement being recorded is dropped), closes the help, leaves a text box, leaves full screen, clears the selection; it never stops the sound, the sampling or a movement, and held it does not go on to the next step · 1–8 select shape n.
+  (Changes from the original: Space was sampling; R + drag, H / V + drag and C + click are replaced by Ctrl + drag,
   Shift + drag and the context menu.)
 
 ## 6. Host parameters (APVTS, automatable)

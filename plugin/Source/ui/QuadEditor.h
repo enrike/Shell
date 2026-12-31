@@ -1,6 +1,6 @@
 // Shell — the window of a shape's points, over the field's top left (where the original had its 200 x 200 edit area, docs/ORIGINAL.md §2.4). A drag from the
 // starting point, at the middle of its left edge, pulls a new point out, four at most. Drag a point to move it, back on the starting point to
-// remove it, or drag inside to move them all; M + drag records the movement; the wheel over a point is its volume; double-click a point = remove it,
+// remove it, or drag inside to move them all; Ctrl + drag records the movement; the wheel over a point is its volume; double-click a point = remove it,
 // anywhere else = remove them all; right-click a point = its menu. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -15,13 +15,12 @@ namespace shell
 class QuadEditor : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
-    std::function<bool()> recordKeyDown = recordMovementKeyDown;   // M held: a drag records the movement (tests replace it)
 
     explicit QuadEditor (Model& m) : model (m)
     {
         setTooltip ("Drag from the starting point, at the left, to pull a point out: a copy of the shape's loop, four at most. Up / down: its pitch, the shape's own on the middle line, up to an octave over and under. "
                     "Across: how late, on time at the left to 2 beats at the right. Mouse wheel over a point: its volume. Drag a point back to the start, or double-click it, to remove it. Drag inside to move them all. "
-                    "Hold Ctrl (or M) and drag to record the movement. Right-click a point: its menu. "
+                    "Hold Ctrl and drag to record the movement. Right-click a point: its menu. "
                     "With the shown shape selected, every selected shape changes the same way");
         startTimerHz (15);
     }
@@ -165,7 +164,7 @@ public:
         for (int k : model.cardTargets())
             for (int n = 0; n < 4; ++n)
                 moves = moves || (! adding && (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid());
-        recording = e.mods.isCommandDown() || e.mods.isCtrlDown() || model.movementNext || (recordKeyDown != nullptr && recordKeyDown());   // M + drag
+        recording = e.mods.isCommandDown() || e.mods.isCtrlDown();   // Ctrl + drag
         clickOrDrag.press (e, moves && ! recording);
         pressed = model.pointsOf (i);
         grab (recording);
@@ -235,12 +234,11 @@ public:
     void mouseUp (const juce::MouseEvent&) override
     {
         if (! std::exchange (down, false)) return;   // the menu, a fifth point, or Esc has cancelled it
-        if (recording && ! dragged) { cancelDrag(); startTimerHz (15); return; }   // M + click: nothing to record
+        if (recording && ! dragged) { cancelDrag(); startTimerHz (15); return; }   // Ctrl + click: nothing to record
         if (recording)
         {
             record();
             recording = false;
-            model.movementNext = false;
             for (auto& t : targets)
                 for (int k = 0; k < 4; ++k)
                 {

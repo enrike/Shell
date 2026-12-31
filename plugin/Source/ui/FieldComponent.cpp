@@ -286,7 +286,7 @@ FieldComponent::Frame FieldComponent::nextFrame()
     }
     // host automation and the host's tempo change these without a notification
     const auto p = model.engineParams();
-    const std::array<float, 12> key { model.movementNext ? 2.0f : 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
+    const std::array<float, 12> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
                                      model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded(), model.isPlaying() ? 1.0f : 0.0f, model.isSampling() ? 1.0f : 0.0f };
     if (key != idleKey) whole = true;
     idleKey = key;
@@ -754,11 +754,11 @@ void FieldComponent::paint (Graphics& g)
         g.setColour (Colours::white);
         g.drawText (dropLabel, r, Justification::centred);
     }
-    if (recordingPath || model.movementNext)
+    if (recordingPath)
     {
         g.setColour (Colour (0xffff0000));
         g.setFont (sans (13.0f));
-        g.drawText (String::fromUTF8 (recordingPath ? "\xe2\x97\x8f recording the movement (let go to replay it)" : "\xe2\x97\x8f drag a shape or a point to record its movement (M again, or Esc: no)"), getLocalBounds().reduced (10).removeFromBottom (18),
+        g.drawText (String::fromUTF8 ("\xe2\x97\x8f recording the movement (let go to replay it)"), getLocalBounds().reduced (10).removeFromBottom (18),
                     Justification::centredRight);
     }
     bool empty = true;
@@ -777,16 +777,9 @@ void FieldComponent::paint (Graphics& g)
 // ---------------------------------------------------------------- mouse
 void FieldComponent::endDrag()
 {
-    if (recordingPath && ! moved)   // M + click: nothing to record, what moved goes on
-    {
-        recordingPath = false;
-        paths.clear();
-        model.setMovePaths (stoppedPaths);
-    }
     if (recordingPath)
     {
         recordingPath = false;
-        model.movementNext = false;   // one movement each time
         recordPoint();
         std::vector<std::pair<int, PathData>> group;
         for (size_t k = 0; k < dragFrom.size() && k < paths.size(); ++k)
@@ -926,8 +919,8 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         return;
     }
 
-    // a point of a path, over the shapes: one that moves passes over them. M held: a drag records, as always
-    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! model.movementNext && ! (recordKeyDown != nullptr && recordKeyDown()))
+    // a point of a path, over the shapes: one that moves passes over them. Ctrl held: a drag records, as always
+    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! (mods.isCommandDown() || mods.isCtrlDown()))
     {
         drag = Drag::PathPoint;
         pathPoint = point;
@@ -978,18 +971,12 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         axis = -1;
         dragFrom.clear();
         stoppedPaths.clear();
-        recordingPath = model.movementNext || (recordKeyDown != nullptr && recordKeyDown());   // M + drag (not Alt: the Linux window managers take it)
+        recordingPath = false;
         bool moving = false;
         for (int i : model.selected) moving = moving || model.shapes[(size_t) i].moving();
-        ctrlRecords = mods.isCommandDown() || mods.isCtrlDown();
-        clickOrDrag.press (e, moving && ! recordingPath);
-        grabShapes (recordingPath);
-        if (recordingPath)
-        {
-            pathStart = Time::getMillisecondCounterHiRes();
-            paths.assign (dragFrom.size(), PathData());
-            recordPoint();
-        }
+        ctrlRecords = mods.isCommandDown() || mods.isCtrlDown();   // not a letter: Linux stops a trackpad while one is held; not Alt: the window managers take it
+        clickOrDrag.press (e, moving);
+        grabShapes (false);
         updateCursor();
         updateFrameRate();
         return;
@@ -1050,7 +1037,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         {
             if (ctrlRecords)
             {
-                // Ctrl held: as M, but known now: a click with it adds the shape to the selection or takes it out
+                // known only now: a click with it adds the shape to the selection or takes it out
                 if (addedOnDown) model.selectOnly (grabbedIndex);
                 recordingPath = true;
             }
