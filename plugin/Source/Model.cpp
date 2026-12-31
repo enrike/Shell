@@ -398,6 +398,12 @@ Point<float> Model::positionOf (int i) const
     return { engine.status.x[(size_t) i].load (relaxed), engine.status.y[(size_t) i].load (relaxed) };
 }
 
+std::array<float, 8> Model::turned (std::array<float, 8> q, float degrees)
+{
+    for (size_t k = 0; k < 4; ++k) ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees);
+    return q;
+}
+
 std::array<float, 8> Model::quadOf (int i) const
 {
     const auto& s = shapes[(size_t) i];
@@ -426,7 +432,7 @@ void Model::pushShape (int i)
     t.drive[n].store (drive, relaxed);
     t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
-    t.turn[n].store (s.rotation / 360.0f, relaxed);
+    t.rotation[n].store (s.rotation, relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
     for (size_t k = 0; k < 4; ++k) t.pointVolume[n][k].store (s.on[k] ? s.pointVolume[k] : 0.0f, relaxed);
@@ -546,8 +552,11 @@ void Model::movePoint (int i, int k, float x, float y)
     if (s == nullptr || k < 0 || k >= 4) return;
     if (! s->on[(size_t) k]) s->pointVolume[(size_t) k] = 1.0f;   // a new one
     s->on[(size_t) k] = true;
-    s->quad[(size_t) (2 * k)] = jlimit (0.0f, EDIT_SIZE, x);
-    s->quad[(size_t) (2 * k + 1)] = jlimit (0.0f, EDIT_SIZE, y);
+    x = jlimit (0.0f, EDIT_SIZE, x);
+    y = jlimit (0.0f, EDIT_SIZE, y);
+    ShellEngine::turnPoint (x, y, -s->rotation);
+    s->quad[(size_t) (2 * k)] = x;
+    s->quad[(size_t) (2 * k + 1)] = y;
     pushShape (i);
     notifyShapes();
 }
@@ -609,7 +618,7 @@ void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volum
 
 String Model::copyText (int i, int k) const
 {
-    const auto q = quadOf (i);
+    const auto q = pointsOf (i);
     if (! shapes[(size_t) i].on[(size_t) k]) return "off";
     const auto p = engineParams();
     const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], ShellEngine::pitchFor (positionOf (i).y, p), p);

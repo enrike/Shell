@@ -69,10 +69,10 @@ struct Shape
     float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pan), bottom -> top (pitch)
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
-    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: where its loop starts (a whole turn, the whole loop)
+    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: its points, turned (pointsOf)
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
-    // its points (0 to 4), copies of the loop: x1 y1 .. x4 y4 in the edit square; which there are (their numbers and colours stay when others go); their volumes
+    // its points (0 to 4), copies of the loop: x1 y1 .. x4 y4 in the edit square, before the rotation; which there are (their numbers and colours stay when others go); their volumes
     std::array<float, 8> quad { START_X, START_Y, START_X, START_Y, START_X, START_Y, START_X, START_Y };
     std::array<bool, 4> on {};
     std::array<float, 4> pointVolume { 1, 1, 1, 1 };
@@ -181,6 +181,9 @@ public:
     // ---- shapes ----
     juce::Point<float> positionOf (int i) const;   // where it is now (on its path: where the engine moved it)
     std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
+    /** And where they are, as the shape is turned: what is seen and heard. */
+    std::array<float, 8> pointsOf (int i) const { return turned (quadOf (i), shapes[(size_t) i].rotation); }
+    static std::array<float, 8> turned (std::array<float, 8> quad, float degrees);
     void setSolo (bool on);
     /** Not muted, and not left out by Solo. */
     bool heard (int i) const { return ! shapes[(size_t) i].mute && (! solo || soloed.empty() || soloed.count (i) > 0); }
@@ -193,7 +196,7 @@ public:
     void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions);
     void nudgeSelected (float dx, float dy);       // normalised, clamped to the field
     void setPoints (int i, const std::array<float, 8>& q, const std::array<bool, 4>& on);
-    void movePoint (int i, int k, float x, float y);   // makes it if there is none
+    void movePoint (int i, int k, float x, float y);   // to a place of the window, its shape turned or not; makes it if there is none
     void removePoint (int i, int k);                   // with its movement
     void removePoints (int i);                         // the loop alone
     void randomPoints (int i);

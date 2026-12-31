@@ -22,7 +22,7 @@ docs/DESIGN.md.
   arrive in time. So: the fill does both channels at once with a quicker tanh (`dsp/Stereo.h`), the copies' places are looked at every 8 samples, and the panel no longer lays itself out 15 times a
   second. Their case: engine 19-24 -> 8 % of a core, its worst block of 64 samples 77 -> 45 %; drawing 8 -> 5 %, stopped 5 -> 1 %. **Not confirmed on the laptop.**
 - The test "first time: the state brings back the sounds inside by name" failed once in 16 runs (2026-12-31), cause unknown: look at it if it comes back.
-- In `points` after the build of f5f1921 (not yet tried by the owner): Rotation from 0 to 360 degrees, it is where the loop starts (a trial), and the points' window turns with the shape.
+- In `points` after the build of f5f1921 (not yet tried by the owner): Rotation from 0 to 360 degrees, that turns the points and with them what they sound like (DECISIONS).
 - **For later** (owner, 2026-12-31): muted shapes are hard to see. `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note

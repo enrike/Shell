@@ -472,7 +472,7 @@ struct Runner : private Timer
                             check (editor->getInspector().content.quad.getTooltip().contains ("copy of the shape's loop"), "Copies: in the window's tooltip");
                             const auto upright = m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3);
                             m.setRotation (1, 25.0f);
-                            check (m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3) == upright, "Copies: the rotation does not change them");
+                            check (m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3) != upright, "Copies: the rotation changes them");
                             Thread::sleep (300);
                             editor->getInspector().content.tick();
                             snapshot ("copies@2x.png", 2.0f);
@@ -601,16 +601,23 @@ struct Runner : private Timer
                     q.mouseDoubleClick (mouseAt (q, q.toPx (EDIT_SIZE * 0.95f, EDIT_SIZE * 0.05f), {}, 2));
                     check (one && points (1) == 0, "points: a double-click removes one, or all of them on an empty part");
                     {
-                        // a turned shape is turned in its window too: a point comes out under the pointer
+                        // the rotation moves the points in the window; the starting point stays, and what is dragged is under the pointer
+                        pull (q.toPx (150, 60));
+                        const String was = m.copyText (1, 0);
                         m.setRotation (1, 90.0f);
-                        const auto from = q.toPx (START_X, START_Y), to = q.getLocalBounds().getCentre().toFloat() + Point<float> (30, 10);
-                        q.mouseDown (mouseAt (q, from)); q.mouseDrag (dragAt (q, from, to)); q.mouseUp (dragAt (q, from, to));
-                        const auto at = q.toPx (m.shapes[1].quad[0], m.shapes[1].quad[1]);
-                        check (std::abs (from.x - (float) q.getWidth() * 0.5f) < 1.0f && from.y < 20.0f && points (1) == 1 && at.getDistanceFrom (to) < 1.0f && m.shapes[1].quad[1] < START_Y - 10.0f,
-                               "points: turned a quarter, the starting point is at the top of the window, and a new one is under the pointer");
+                        const auto now = m.pointsOf (1);
+                        check (std::abs (now[0] - (EDIT_SIZE - 60)) < 1.0f && std::abs (now[1] - 150) < 1.0f && m.copyText (1, 0) != was && q.pointAt (v3) == QuadEditor::START,
+                               "rotation: the point goes to another place, and is another copy (" + was + " -> " + m.copyText (1, 0) + ")");
+                        const auto grab = q.toPx (now[0], now[1]);
+                        pullFrom (q, grab, grab + Point<float> (-30, -25));
+                        const auto to = m.pointsOf (1);
+                        check (q.toPx (to[0], to[1]).getDistanceFrom (grab + Point<float> (-30, -25)) < 1.0f && points (1) == 1, "rotation: a point of a turned shape goes where it is dragged");
+                        pull (q.toPx (120, 170));
+                        const auto new2 = m.pointsOf (1);
+                        check (std::abs (new2[2] - 120) < 1.0f && std::abs (new2[3] - 170) < 1.0f, "rotation: and a new one too");
+                        m.setRotation (1, 0);
+                        check (std::abs (m.pointsOf (1)[0] - m.shapes[1].quad[0]) < 1e-6f, "rotation: 0 = where they were put");
                         m.setRotation (1, 35.0f);
-                        pullFrom (q, q.toPx (START_X, START_Y), q.toPx (150, 40));
-                        pullFrom (q, q.toPx (START_X, START_Y), q.toPx (120, 170));
                         snapshot ("points_turned@2x.png", 2.0f);
                         m.removePoints (1);
                         m.setRotation (1, 0);
@@ -957,10 +964,10 @@ struct Runner : private Timer
                 check (near (over, 140.0f) && near (m.rotationOf (2), 300.0f), "rotation: 0..360, and it goes on round");
                 m.setRotation (2, 45.0f);
                 {
-                    // a turned shape is hit in the corners its square reaches
+                    // its box stays upright
                     const auto ctr = field.toPx (m.positionOf (2));
-                    const float reach = field.shapePx (2) * 0.5f * 1.3f;
-                    check (field.shapeAt (ctr + Point<float> (reach, 0)) == 2, "a turned shape is hit where it is drawn");
+                    const float half = field.shapePx (2) * 0.5f;
+                    check (field.shapeAt (ctr + Point<float> (half, half)) == 2 && field.shapeAt (ctr + Point<float> (half * 1.4f, 0)) != 2, "a turned shape is hit in its box");
                 }
                 m.setRotation (2, 0.0f);
                 m.setRotation (6, 0.0f);

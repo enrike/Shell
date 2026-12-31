@@ -632,39 +632,42 @@ float rmsOf (const std::vector<float>& x, size_t from, size_t to)
     return (float) std::sqrt (s / std::max<size_t> (1, n));
 }
 
-void testTurn()
+void testRotation()
 {
-    // the rotation: where the loop starts. A knock of 20 ms at the beginning of a sound of 1 s (reversed, at its end)
-    auto knock = [] (int i) { return i < 0.02 * SR ? 0.5f * (float) std::sin (i * 3.14159265 / (0.02 * SR)) : 0.0f; };
-    auto first = [] (const Rig& r, size_t from) { for (size_t i = from; i < r.L.size(); ++i) if (std::abs (r.L[i]) > 0.005f) return (double) (i - from) / SR; return -1.0; };
-    for (const bool back : { false, true })
+    auto near2 = [] (float x, float y, float a, float b) { return std::abs (x - a) < 0.01f && std::abs (y - b) < 0.01f; };
+    float x = 150, y = 60;
+    ShellEngine::turnPoint (x, y, 90);
+    const bool quarter = near2 (x, y, EDIT_SIZE - 60, 150);
+    ShellEngine::turnPoint (x, y, -90);
+    bool back = near2 (x, y, 150, 60), inside = true;
+    for (int d = 0; d <= 360; d += 7)
+        for (const auto& p : { std::pair<float, float> { 0, 0 }, { EDIT_SIZE, 30 }, { 120, 90 } })
+        {
+            float a = p.first, b = p.second;
+            ShellEngine::turnPoint (a, b, (float) d);
+            inside = inside && a >= 0 && b >= 0 && a <= EDIT_SIZE && b <= EDIT_SIZE;
+            ShellEngine::turnPoint (a, b, (float) -d);
+            back = back && std::abs (a - p.first) < 0.05f && std::abs (b - p.second) < 0.05f;
+        }
+    check (quarter && back && inside, "a point turned: a quarter is exact, it never leaves the square, and it comes back");
+
+    // it sounds as the points moved there by hand
+    auto tone = [] (int i) { return 0.3f * (float) std::sin (i * 0.031) * (float) std::sin (i * 0.0004); };
+    auto play = [&] (float degrees, bool byHand)
     {
         Rig r;
-        r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.0), SR, knock));
-        r.e->shapes.reverse[0] = back ? 1 : 0;
-        r.e->shapes.turn[0] = 0.25f;
+        r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.5), SR, tone));
+        float q[4] = { 60, 30, 150, 140 };
+        if (byHand) for (int k = 0; k < 2; ++k) ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees);
+        else r.e->shapes.rotation[0] = degrees;
+        setPoints (r, 0, q, 2);
         r.run (r.frames (3.0));
-        const double at = first (r, 1000), again = first (r, (size_t) r.frames (at + 1000 / SR + 0.1)) + 0.1;
-        check (std::abs (at + 1000 / SR - (back ? 0.73 : 0.75)) < 0.01 && std::abs (again - 1.0) < 0.01, std::string ("a quarter of a turn: the loop starts a quarter further on, as long as before") + (back ? ", reversed" : ""));
-    }
-    {
-        // turned while it plays: it goes on from there, without a click; a whole turn is the same place
-        auto tone = [] (int i) { return 0.3f * (float) std::sin (i * 2.0 * 3.14159265358979 * 200.0 / SR); };
-        auto play = [&] (float to)
-        {
-            auto r = std::make_unique<Rig>();
-            r->shape (0, 0.5f, 0.5f, makeBuffer (r->frames (1.0), SR, tone));
-            r->run (r->frames (0.5));
-            r->e->shapes.turn[0] = to;
-            r->run (r->frames (1.5));
-            return r;
-        };
-        const auto still = play (0), whole = play (1), turned = play (0.3713f);
-        float differ = 0, step = 0;
-        for (size_t i = 0; i < still->L.size(); ++i) differ = std::max (differ, std::abs (still->L[i] - whole->L[i]));
-        for (size_t i = 1; i < turned->L.size(); ++i) step = std::max (step, std::abs (turned->L[i] - turned->L[i - 1]));
-        check (differ == 0 && step < 0.02f && std::abs (turned->e->status.playPos[0].load() - 0.3713f) < 0.02f, "turned while it plays: no click, and 360 is 0 (" + std::to_string (step) + ", " + std::to_string (turned->e->status.playPos[0].load()) + ")");
-    }
+        return r.L;
+    };
+    const auto turned = play (130, false), hand = play (130, true), still = play (0, false);
+    float same = 0, other = 0;
+    for (size_t i = 0; i < turned.size(); ++i) { same = std::max (same, std::abs (turned[i] - hand[i])); other = std::max (other, std::abs (turned[i] - still[i])); }
+    check (same < 1e-6f && other > 0.005f, "the rotation: as the points moved by hand, and another sound (" + std::to_string (same) + ", " + std::to_string (other) + ")");
 }
 
 void testCopies()
@@ -1585,7 +1588,7 @@ int main (int argc, char** argv)
     testDetune();
     testEffectsOff();
     testFill();
-    testTurn();
+    testRotation();
     testCopies();
     testSpread();
     testPitchLabels();

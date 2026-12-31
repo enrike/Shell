@@ -31,11 +31,10 @@ static String stereoText (Colour fill)
     return " (spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %)";
 }   // the original's record frame / line / just-recorded slot
 
-Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, const std::array<bool, 4>& on, Colour c, float thickness, Colour fill, float rotation, bool box)
+Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, const std::array<bool, 4>& on, Colour c, float thickness, Colour fill, bool box)
 {
     const float sx = r.getWidth() / EDIT_SIZE, sy = r.getHeight() / EDIT_SIZE;
     auto pt = [&] (float x, float y) { return Point<float> (r.getX() + x * sx, r.getY() + y * sy); };
-    const auto t = AffineTransform::rotation (degreesToRadians (rotation), r.getCentreX(), r.getCentreY());
     // a line from the starting point to the first one, and on through the others (owner); from three on they close, between themselves: a figure with a tail, as the original's
     Path p, inside, square;
     int n = 0;
@@ -51,10 +50,7 @@ Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<fl
     }
     const bool closed = n > 2;
     if (closed) { p.lineTo (first); inside.closeSubPath(); }
-    inside.applyTransform (t);
-    p.applyTransform (t);
     square.addRectangle (r);
-    square.applyTransform (t);
     if (fill.getAlpha() > 0)
     {
         g.setColour (fill);
@@ -68,7 +64,7 @@ Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<fl
     g.setColour (c);
     if (n > 0) g.strokePath (p, PathStrokeType (thickness, PathStrokeType::curved, PathStrokeType::rounded));
     const float dot = jlimit (1.5f, 3.0f, r.getWidth() * 0.06f);
-    const auto start = pt (START_X, START_Y).transformedBy (t);
+    const auto start = pt (START_X, START_Y);
     if (box) g.fillEllipse (Rectangle<float> (2 * dot, 2 * dot).withCentre (start));
     return (box ? square.getBounds() : p.getBounds()).expanded (thickness * 0.5f);
 }
@@ -100,9 +96,7 @@ int FieldComponent::shapeAt (Point<float> px) const
         for (int i = NUM_SHAPES - 1; i >= 0; --i)
         {
             if ((model.selected.count (i) > 0) != (pass == 0)) continue;
-            // a turned shape reaches further: the bounds of its square turned
-            const float a = degreesToRadians (model.rotationOf (i));
-            const float half = std::max (8.0f, shapePx (i) * 0.5f * (std::abs (std::cos (a)) + std::abs (std::sin (a)))) + 3.0f;
+            const float half = std::max (8.0f, shapePx (i) * 0.5f) + 3.0f;
             const auto c = toPx (model.positionOf (i));
             if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return i;
         }
@@ -303,8 +297,8 @@ FieldComponent::Frame FieldComponent::nextFrame()
 
 Rectangle<int> FieldComponent::shapeArea (int i) const
 {
-    // however it is turned, with its frame, umbrella and line
-    const float half = shapePx (i) * 0.71f + 26.0f;
+    // with its frame, umbrella and line
+    const float half = shapePx (i) * 0.5f + 26.0f;
     return Rectangle<float> (2 * half, 2 * half).withCentre (toPx (model.positionOf (i))).getSmallestIntegerContainer();
 }
 
@@ -560,11 +554,11 @@ void FieldComponent::paintShape (Graphics& g, int i)
     if (! (startedAt[(size_t) i] > 0 && since < 500.0) && ! g.reduceClipRegion (area)) return;   // (its ring and the line from the slot go out of it)
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (a);
-    const auto drawn = r.transformedBy (AffineTransform::rotation (degreesToRadians (s.rotation), c.x, c.y)).expanded (0.75f);
+    const auto drawn = r.expanded (0.75f);
     paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
     const bool selected = model.selected.count (i) > 0;
     if (! g.clipRegionIntersects (drawn.expanded (selected ? 4.0f : 1.0f).withTrimmedTop (s.lock ? -12.0f : 0.0f).withTrimmedRight (s.lock ? -11.0f : 0.0f).getSmallestIntegerContainer())) return;   // only its line
-    drawShape (g, r, model.quadOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation);
+    drawShape (g, r, model.pointsOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a));
     if (startedAt[(size_t) i] > 0 && since < FINISHED_MS)
     {
         // the original's green frame, when a recording reaches it

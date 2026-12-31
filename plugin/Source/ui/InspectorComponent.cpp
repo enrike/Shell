@@ -69,7 +69,7 @@ void ShapeButton::paint (Graphics& g)
     g.drawRoundedRectangle (r, 3.0f, isShown ? 1.5f : 1.0f);
     const float s = std::min (r.getWidth(), r.getHeight()) - 10.0f;
     const float alpha = model.heard (index) ? 1.0f : 0.25f;
-    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index), model.shapes[(size_t) index].on, SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
+    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.pointsOf (index), model.shapes[(size_t) index].on, SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
                model.shapes[(size_t) index].fill.withMultipliedAlpha (alpha));
     if (model.selected.count (index) > 0)
     {
@@ -172,7 +172,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     rotLbl.setText ("Rotation");
     rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
     rotSlider.setDoubleClickReturnValue (true, 0.0);
-    rotSlider.setTooltip ("Turns the shape, and with it the place where its loop starts, as the hand of a clock: a whole turn is the whole loop, 90 is a quarter further on. It moves its sound against the other shapes'. "
+    rotSlider.setTooltip ("Turns the points of the shape round the middle of its window: each one sounds as where it gets to, as if it had been dragged there. The starting point stays. Without points it changes nothing. "
                           "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
     rotSlider.onValueChange = [this]
     {

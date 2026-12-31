@@ -318,9 +318,9 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   as the loop, and the mouse wheel over one changes it. Sessions from before: the vertices that were pulled in are points in the same place, the ones in their corners none. The presets were made again.
 - **No Hide Square button, and a small Fill** (2026-12-31, owner): a click on the background already puts the window away, so the button was one too many (`Q` stays, and says how to bring it
   back); Fill was far too wide for its height: now a small swatch after Speed.
-- **The rotation is where the loop starts, tried** (2026-12-31; owner: "either it is good for something or we take it out"; what it does, Claude's proposal): 0 to 360 degrees, a whole turn is the
-  whole loop. The owner doubts that it can be heard: alone, only while it is turned; with other shapes, their rhythms move against each other. To hear and decide.
-  The window of the points turns with the shape (owner): its points, its starting point and its line of reference; it gets smaller as it turns, so that its corners stay in.
+- **The rotation moves the points** (2026-12-31, owner): "either it is good for something or we take it out". Turning the points changes where they are, so each sounds as where it gets to, as if
+  dragged there by hand; the starting point, the line of reference and the box stay. 0 to 360 degrees, 0 at the left as the other sliders. Not kept: the rotation as the place where the loop starts
+  (Claude's; the owner doubted that it could be heard), and a window that turned whole, with nothing changing in the sound.
 - **The rotation only turns the drawing** (2026-12-31, owner): turning the places of the copies too (Claude's), with rings in the square to show them, was hard to understand. One rule: the
   vertices place the copies, and nothing else does.
 - **SAMPLING is the first card** (2026-12-31, owner's idea): SAMPLING, SHAPE, SESSIONS, SETTINGS. In Shell one samples first, and at the top its button never moves, as SHAPE is the one

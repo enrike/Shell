@@ -61,6 +61,16 @@ float ShellEngine::yForPitch (double st, const Params& p) noexcept
     return clampf ((float) ((st - lo) / (hi - lo)), 0.0f, 1.0f);
 }
 
+void ShellEngine::turnPoint (float& x, float& y, float degrees) noexcept
+{
+    constexpr double half = EDIT_SIZE * 0.5;
+    const double dx = x - half, dy = y - half, far = std::max (std::abs (dx), std::abs (dy)), turns = degrees / 360.0;
+    if (far < 1.0e-6 || turns == std::floor (turns)) return;
+    const double a = std::atan2 (dy, dx) + turns * 2.0 * 3.14159265358979323846, c = std::cos (a), s = std::sin (a), k = far / std::max (std::abs (c), std::abs (s));
+    x = clampf ((float) (half + c * k), 0.0f, EDIT_SIZE);
+    y = clampf ((float) (half + s * k), 0.0f, EDIT_SIZE);
+}
+
 float ShellEngine::copyLevel (float x, float y, float volume) noexcept
 {
     return gainFor (volume) * clampf (std::hypot (x - START_X, y - START_Y) / (EDIT_SIZE * 0.06f), 0.0f, 1.0f);
@@ -355,11 +365,14 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
+        const float turned = shapes.rotation[i].load (std::memory_order_relaxed);
         for (int k = 0; k < 4; ++k)
         {
-            v.copyBeats[k] = copyBeats (v.quad[2 * k]);
-            v.copySt[k] = copyInterval (v.quad[2 * k + 1], st, p);
-            v.levelT[k] = p.effectsOn ? copyLevel (v.quad[2 * k], v.quad[2 * k + 1], shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed)) : 0.0f;
+            float x = v.quad[2 * k], y = v.quad[2 * k + 1];
+            if (std::isfinite (turned)) turnPoint (x, y, turned);
+            v.copyBeats[k] = copyBeats (x);
+            v.copySt[k] = copyInterval (y, st, p);
+            v.levelT[k] = p.effectsOn ? copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed)) : 0.0f;
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
@@ -367,7 +380,6 @@ void ShellEngine::control (const Params& p) noexcept
         v.baseRate = rate;
         v.detune = p.pitchOn ? clampf (shapes.detune[i].load (std::memory_order_relaxed), 0.0f, DETUNE_MAX_ST) : 0.0f;   // after the grid
         v.rateT = detuned (v);
-        if (const float turn = shapes.turn[i].load (std::memory_order_relaxed); std::isfinite (turn)) v.turnT = clampf (turn, 0.0f, 1.0f);
         v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (shapes.volume[i].load (std::memory_order_relaxed));
         panFor (v.px, v.plT, v.prT);
 
@@ -495,23 +507,6 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     drawDetune (v);
 }
 
-void ShellEngine::turnLoop (Voice& v, int s0, int s1) noexcept
-{
-    // the shape has been turned: its loop goes on from another place, as far on (or back) as the turn, with a crossfade
-    if (v.turn == v.turnT || v.tail.on || v.main.amp < 1.0f) return;
-    const double span = (double) (s1 - s0), by = (double) v.turnT - v.turn, on = by - std::floor (by);
-    v.turn = v.turnT;
-    if (std::min (on, 1.0 - on) * span < 1.0) return;   // 0 and 360 degrees are the same
-    const double done = v.rate < 0 ? s1 - v.main.pos : v.main.pos - s0, to = std::fmod (std::max (0.0, done) + on * span, span);
-    const double fade = std::max (1.0, std::min (xfadeN, 0.5 * span / std::max (1.0e-6, std::abs (v.rate))));
-    v.tail = v.main;
-    v.tail.rate = v.rate * (span + v.stretch) / span;
-    v.tail.step = -v.tail.amp / (float) fade;
-    v.main.pos = v.rate < 0 ? s1 - std::max (1.0e-9, to) : s0 + to;
-    v.main.amp = 0;
-    v.main.step = (float) (1.0 / fade);
-}
-
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
     v.placed = true;
@@ -614,8 +609,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             drawDetune (v);
             v.main = {};
-            const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate) + (double) v.turnT * (s1 - s0), (double) std::max (1, s1 - s0));
-            v.turn = v.turnT;
+            const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
             v.main.pos = v.rate >= 0 ? (double) s0 + ahead : (double) s1 - 1.0 - ahead;
             v.startAhead = 0;
             v.main.amp = v.fadeIn ? 0.0f : 1.0f;
@@ -628,7 +622,6 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.placed = false;
         }
         wrap (v, s0, s1);
-        turnLoop (v, s0, s1);
         float cL = 0, cR = 0;
         renderCopies (v, *b, s0, s1, cL, cR);
 

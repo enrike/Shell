@@ -34,23 +34,19 @@ public:
     }
 
     float scale() const { return area().getWidth() / EDIT_SIZE; }
-    /** The square of the shape, upright. All of it turns in the window as the shape does on the field (owner), and gets smaller so that its corners stay in. */
     juce::Rectangle<float> area() const
     {
-        const float r = juce::degreesToRadians (turned());
-        const float s = ((float) std::min (getWidth(), getHeight()) - 16.0f) / (std::abs (std::cos (r)) + std::abs (std::sin (r)));
+        const float s = (float) std::min (getWidth(), getHeight()) - 16.0f;
         return juce::Rectangle<float> (s, s).withCentre (getLocalBounds().toFloat().getCentre());
     }
-    float turned() const { return model.rotationOf (model.shown); }
-    juce::AffineTransform turn() const { const auto c = getLocalBounds().toFloat().getCentre(); return juce::AffineTransform::rotation (juce::degreesToRadians (turned()), c.x, c.y); }
-    juce::Point<float> toPx (float x, float y) const { const auto a = area(); return juce::Point<float> (a.getX() + x * scale(), a.getY() + y * scale()).transformedBy (turn()); }
-    juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); p = p.transformedBy (turn().inverted()); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
+    juce::Point<float> toPx (float x, float y) const { const auto a = area(); return { a.getX() + x * scale(), a.getY() + y * scale() }; }
+    juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
 
     static constexpr int START = 4;   // the starting point, for pointAt
     /** The point (0..3) under the pointer, START, or -1. */
     int pointAt (juce::Point<float> px) const
     {
-        const auto q = model.quadOf (model.shown);
+        const auto q = model.pointsOf (model.shown);
         const auto& on = model.shapes[(size_t) model.shown].on;
         int best = -1;
         float bestD = 20.0f * scale();   // the original: < 20 px
@@ -75,12 +71,10 @@ public:
         g.setColour (dark ? juce::Colour (0xff6b7280) : slate300);
         g.drawRect (getLocalBounds(), 1);
         const int i = model.shown;
-        const auto q = model.quadOf (i);
+        const auto q = model.pointsOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
         {
             // what the places mean: the line of the shape's own pitch, and the beats
-            const juce::Graphics::ScopedSaveState saved (g);
-            g.addTransform (turn());
             g.setColour ((dark ? juce::Colour (0xff6b7280) : slate400).withAlpha (0.7f));
             g.fillRect (a.getX(), a.getCentreY() - 0.5f, a.getWidth(), 1.0f);
             for (int k = 0; k <= 8; ++k)
@@ -88,11 +82,10 @@ public:
                 const float h = k % 4 == 0 ? 10.0f : k % 2 == 0 ? 6.0f : 3.0f;
                 g.fillRect (a.getX() + a.getWidth() * (float) k / 8.0f - 0.5f, a.getCentreY() - h, 1.0f, 2.0f * h);
             }
-            if (turned() > 0.05f && turned() < 359.95f) g.drawRect (a, 1.0f);   // how far a point can go
         }
         const auto& s = model.shapes[(size_t) i];
         const auto colour = shapeColourOn (i, dark).withAlpha (alpha);
-        drawShape (g, a, q, s.on, colour, 1.5f, s.fill.withMultipliedAlpha (alpha), turned(), false);
+        drawShape (g, a, q, s.on, colour, 1.5f, s.fill.withMultipliedAlpha (alpha), false);
         // the starting point; a plus while another point can come out of it
         const auto from = toPx (START_X, START_Y);
         g.setColour (colour);
@@ -174,7 +167,7 @@ public:
                 moves = moves || (! adding && (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid());
         recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
         clickOrDrag.press (e, moves && ! recording);
-        pressed = model.quadOf (i);
+        pressed = model.pointsOf (i);
         grab (recording);
         if (recording)
         {
@@ -197,7 +190,7 @@ public:
             for (int n = 0; n < 4; ++n)
                 moved[(size_t) n] = stop && ! adding && (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid();
             for (int n = 0; n < 4; ++n) if (moved[(size_t) n]) model.stopVertexPath (k, n);
-            targets.push_back ({ k, point, model.shapes[(size_t) k].quad, were, {}, moved });
+            targets.push_back ({ k, point, model.shapes[(size_t) k].quad, model.pointsOf (k), were, {}, moved });
         }
     }
 
@@ -210,13 +203,13 @@ public:
             grab (true);
             for (auto& t : targets)
                 if (vertex >= 0 && ! adding && t.shape == model.shown)
-                    for (int n = 2 * vertex; n < 2 * vertex + 2; ++n) t.from[(size_t) n] = pressed[(size_t) n];
+                    for (int n = 2 * vertex; n < 2 * vertex + 2; ++n) t.seen[(size_t) n] = pressed[(size_t) n];
         }
         dragged = true;
-        const auto d = toEdit (e.position) - toEdit (start);
+        const auto d = (e.position - start) / scale();
         for (const auto& t : targets)
         {
-            const auto& from = t.from;
+            const auto& from = t.seen;
             if (vertex >= 0)
             {
                 if (t.point < 0) continue;
@@ -234,7 +227,7 @@ public:
                 dy = juce::jlimit (-from[(size_t) (2 * k + 1)], EDIT_SIZE - from[(size_t) (2 * k + 1)], dy);
             }
             for (int k = 0; k < 4; ++k) if (t.on[(size_t) k]) { q[(size_t) (2 * k)] += dx; q[(size_t) (2 * k + 1)] += dy; }
-            model.setPoints (t.shape, q, t.on);
+            model.setPoints (t.shape, Model::turned (q, -model.rotationOf (t.shape)), t.on);
         }
         record();
     }
@@ -263,7 +256,7 @@ public:
             for (auto& t : targets)   // let go on the starting point: it goes back into it
             {
                 if (t.point < 0) continue;
-                const auto& q = model.shapes[(size_t) t.shape].quad;
+                const auto q = model.pointsOf (t.shape);
                 if (atStart (q[(size_t) (2 * t.point)], q[(size_t) (2 * t.point + 1)])) model.removePoint (t.shape, t.point);
             }
         vertex = -1;
@@ -344,8 +337,8 @@ private:
     int vertex = -1;
     bool down = false;      // pressed on something that can be dragged
     bool adding = false;    // `vertex` is a new point, pulled out of the starting point
-    // point: the one that the drag moves in this shape (-1: all of them, or it has none like it); from, on: its points before; moved: the ones that were moving
-    struct Target { int shape, point; std::array<float, 8> from; std::array<bool, 4> on; std::array<PathData, 4> paths; std::array<bool, 4> moved; };
+    // point: the one that the drag moves in this shape (-1: all of them, or it has none like it); from, on: its points before; seen: where they were in the window; moved: the ones that were moving
+    struct Target { int shape, point; std::array<float, 8> from, seen; std::array<bool, 4> on; std::array<PathData, 4> paths; std::array<bool, 4> moved; };
     std::vector<Target> targets;   // the shapes a drag moves: the shown one, or every selected one if it is selected
     juce::Point<float> start;
     ClickOrDrag clickOrDrag;
