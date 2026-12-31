@@ -14,6 +14,32 @@ static const char* SESSION_APP_ID = "Shell";
 static constexpr int SESSION_VERSION = 1;
 static const String DOT = String::fromUTF8 (" \xc2\xb7 ");
 
+/** The WAV files of a state that are still being written, in every instance: another one can be given that state at once (a track duplicated in a DAW), and waits for them. */
+class FilesOnTheWay
+{
+public:
+    static bool has (const File& f) { const ScopedLock sl (lock()); return files().contains (f.getFullPathName()); }
+    static void waitFor (const File& f)   // on a loader's thread
+    {
+        for (int k = 0; k < 2000 && has (f); ++k)
+        {
+            if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit()) return;
+            Thread::sleep (5);
+        }
+    }
+    /** From when the state is made until the file is there, or its job is gone. */
+    struct Mark
+    {
+        explicit Mark (const File& f) : path (f.getFullPathName()) { const ScopedLock sl (lock()); files().add (path); }
+        ~Mark() { const ScopedLock sl (lock()); files().remove (files().indexOf (path)); }
+        const String path;
+        JUCE_DECLARE_NON_COPYABLE (Mark)
+    };
+private:
+    static CriticalSection& lock() { static CriticalSection l; return l; }
+    static StringArray& files() { static StringArray f; return f; }   // twice if it is written twice
+};
+
 // ================================================================ parameters
 AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
@@ -307,6 +333,8 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
 Model::~Model()
 {
     stopTimer();
+    for (int k = 0; k < 2000 && writer.getNumJobs() > 0; ++k) Thread::sleep (5);   // a state that has been handed over names these files
+    writer.removeAllJobs (true, 10000);
     loader.removeAllJobs (true, 10000);
 }
 
@@ -1329,7 +1357,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
                     auto copy = std::make_shared<BufferData> (len, b->sr);
                     std::copy (b->L.begin(), b->L.begin() + len, copy->L.begin());
                     std::copy (b->R.begin(), b->R.begin() + len, copy->R.begin());
-                    loader.addJob ([this, copy, len, f] { writeWav (*copy, len, f); });
+                    writer.addJob ([this, copy, len, f, mark = std::make_shared<FilesOnTheWay::Mark> (f)] { writeWav (*copy, len, f); });
                 }
                 else if (! writeWav (*b, len, f)) f = File();
                 if (f != File()) { nameIfRecorded (i, b); in.file = f; in.bufferId = b->id; in.version = b->version.load(); }
@@ -1420,8 +1448,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                 const var& pt = points->getReference ((int) k);
                 if (! pt.isObject()) continue;
                 s.on[k] = true;
-                s.quad[2 * k] = (float) num (pt["x"], 0, EDIT_SIZE, START_X);
-                s.quad[2 * k + 1] = (float) num (pt["y"], 0, EDIT_SIZE, START_Y);
+                s.quad[2 * k] = (float) num (pt["x"], POINT_MIN, POINT_MAX, START_X);
+                s.quad[2 * k + 1] = (float) num (pt["y"], POINT_MIN, POINT_MAX, START_Y);
                 s.pointVolume[k] = (float) num (pt["volume"], 0, 1, 1);
             }
         else if (const auto* q = v["quad"].getArray(); q != nullptr && q->size() == 8)   // from before the points
@@ -1468,7 +1496,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
             continue;
         }
-        const File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
+        File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
+        if (f == File() && File::isAbsolutePath (path) && FilesOnTheWay::has (File (path))) f = File (path);
         if (f != File()) toLoad.push_back ({ i, f, {} });
         else
         {
@@ -1510,6 +1539,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             {
                 if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit()) return;   // the model is going away
                 String error;
+                if (l.builtIn.isEmpty()) FilesOnTheWay::waitFor (l.file);
                 std::shared_ptr<BufferData> d ((l.builtIn.isNotEmpty() ? readBuiltIn (l.builtIn, error) : readFile (l.file, error)).release());
                 got->push_back ({ l.shape, l.file, l.builtIn, d, error });
             }

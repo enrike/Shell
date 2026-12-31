@@ -82,6 +82,7 @@ constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay
 /** What a shape's points do (owner, 2026-12-31): a shape has 0 to 4, pulled out of its starting point, at the middle of the left edge of its square, which
     is the loop itself. Each one is a copy of the loop: across = how late, up / down = its pitch. */
 constexpr float START_X = 0.0f, START_Y = EDIT_SIZE * 0.5f;
+constexpr float POINT_MIN = -0.2072f * EDIT_SIZE, POINT_MAX = 1.2072f * EDIT_SIZE;   // a point before its shape is turned: the circle through the square's corners
 constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
 constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
@@ -266,9 +267,10 @@ public:
         the magentas come back down to red, so that there is no jump round the circle. */
     static void fillPeak (float hue, float saturation, float alpha, float& amount, float& at) noexcept;
     static float peakHz (float at) noexcept;
-    /** Where a point is once its shape is turned (clockwise), round the middle of the edit square. It keeps to a square round the middle, not to a circle, so that it
-        never leaves the edit area: a quarter of a turn, or two, are exact. By -degrees, back. */
+    /** A point turned with its shape (clockwise), on a circle round the middle of the edit square; by -degrees, back. One from near a corner can go out of the square: where it is
+        seen and heard is then its edge (keepInside), and the place before the rotation can be outside (POINT_MIN..POINT_MAX). */
     static void turnPoint (float& x, float& y, float degrees) noexcept;
+    static void keepInside (float& x, float& y) noexcept;
     /** Copies, from where a point is in the edit area: its gain (from its volume; it fades out close to the starting point), how late in beats, and its pitch against the shape's, which
         is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
     static float copyLevel (float x, float y, float volume) noexcept;

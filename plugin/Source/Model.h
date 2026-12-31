@@ -182,7 +182,12 @@ public:
     juce::Point<float> positionOf (int i) const;   // where it is now (on its path: where the engine moved it)
     std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
     /** And where they are, as the shape is turned: what is seen and heard. */
-    std::array<float, 8> pointsOf (int i) const { return turned (quadOf (i), shapes[(size_t) i].rotation); }
+    std::array<float, 8> pointsOf (int i) const 
+    {
+        auto q = turned (quadOf (i), shapes[(size_t) i].rotation);
+        for (size_t k = 0; k < 4; ++k) ShellEngine::keepInside (q[2 * k], q[2 * k + 1]);
+        return q;
+    }
     static std::array<float, 8> turned (std::array<float, 8> quad, float degrees);
     void setSolo (bool on);
     /** Not muted, and not left out by Solo. */
@@ -343,13 +348,15 @@ public:
     juce::AudioFormatManager formats;
     BufferPool pool;
 
+    /** Another sound for shape i's buffer (message thread). */
+    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file, const juce::String& builtIn = {});
+
 private:
     bool copyBuffer (int from, const std::set<int>& to);   // the buffer, region and reverse; false: no memory
     void timerCallback() override;
     void pushSequence();
     void ensureCapacities();
     void resetShapes (bool randomPlaces);
-    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file, const juce::String& builtIn = {});
     std::unique_ptr<BufferData> readAudio (juce::AudioFormatReader& reader, const juce::String& name, juce::String& error) const;
     std::unique_ptr<BufferData> readBuiltIn (const juce::String& name, juce::String& error) const;   // nullptr: no such sound
     void loadBuiltInSounds();                      // the first time: the eight of the original
@@ -372,6 +379,7 @@ private:
     std::array<uint64_t, NUM_SHAPES> shownIds {};   // BufferData::id with the version: a new buffer can have the same version
 
     juce::ThreadPool loader { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell loader") };
+    juce::ThreadPool writer { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell writer") };   // the recordings of a state (FilesOnTheWay)
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (Model)
     JUCE_DECLARE_NON_COPYABLE (Model)

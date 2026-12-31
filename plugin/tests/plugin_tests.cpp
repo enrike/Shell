@@ -617,6 +617,20 @@ struct Runner : private Timer
                         check (std::abs (new2[2] - 120) < 1.0f && std::abs (new2[3] - 170) < 1.0f, "rotation: and a new one too");
                         m.setRotation (1, 0);
                         check (std::abs (m.pointsOf (1)[0] - m.shapes[1].quad[0]) < 1e-6f, "rotation: 0 = where they were put");
+                        // one from a corner stays at the edge while it would be out, and comes back to its place
+                        {
+                            const auto put = m.shapes[1].quad;
+                            m.movePoint (1, 1, EDIT_SIZE, EDIT_SIZE);
+                            m.setRotation (1, 45.0f);
+                            const auto at = m.pointsOf (1);
+                            check (std::abs (at[2] - EDIT_SIZE * 0.5f) < 1.0f && std::abs (at[3] - EDIT_SIZE) < 0.01f, "rotation: a corner at 45 degrees is at the edge, in the middle");
+                            pullFrom (q, q.toPx (at[2], at[3]), q.toPx (EDIT_SIZE, EDIT_SIZE));   // to a corner that is outside before the rotation
+                            const auto saved = m.shapes[1].quad;
+                            const auto json = m.shapes[1].quad[2];
+                            m.setRotation (1, 0);
+                            check (std::abs (m.pointsOf (1)[2] - EDIT_SIZE) < 1.0f && json > EDIT_SIZE + 5 && json <= POINT_MAX && saved[3] < EDIT_SIZE, "rotation: dragged to a corner while turned");
+                            m.setPoints (1, put, m.shapes[1].on);
+                        }
                         m.setRotation (1, 35.0f);
                         snapshot ("points_turned@2x.png", 2.0f);
                         m.removePoints (1);
@@ -1967,6 +1981,27 @@ struct Runner : private Timer
                     for (int k = 0; k < 300 && f.placed (1) == 0; ++k) render (1, fresh);
                     check (! f.bufferIsBuiltIn (1) && f.bufferIsBuiltIn (0) && f.bufferIsBuiltIn (5), "sampling records over the sounds inside");
                     fresh.getStateInformation (st0);
+                    {
+                        // a state given to another instance at once, and its own gone: what was recorded is not lost (it was, now and then)
+                        String wrong;
+                        for (int n = 0; n < 12; ++n)
+                        {
+                            MemoryBlock st;
+                            auto from = std::make_unique<ShellProcessor>();
+                            from->prepareToPlay (48000, 512);
+                            from->model.stateDir = dir.getChildFile ("state-race" + String (n));
+                            from->setStateInformation (st0.getData(), (int) st0.getSize());
+                            for (int k = 0; k < NUM_SHAPES; ++k) { auto b = std::make_unique<BufferData> (48000 * 4, 48000.0); b->len = 48000 * 4; from->model.publishBuffer (k, std::move (b), "recorded", {}, {}); }
+                            from->getStateInformation (st);
+                            ShellProcessor to;
+                            to.setStateInformation (st.getData(), (int) st.getSize());
+                            if (to.model.lastSessionNote.contains ("missing")) wrong << " " << to.model.lastSessionNote;
+                            from.reset();
+                            if (const int files = dir.getChildFile ("state-race" + String (n)).findChildFiles (File::findFiles, true, "*.wav").size(); files != NUM_SHAPES) wrong << " " << files << " files";
+                            dir.getChildFile ("state-race" + String (n)).deleteRecursively();
+                        }
+                        check (wrong.isEmpty(), "a state opened at once in another instance has every recording, and closing Shell writes them all" + wrong);
+                    }
                     firstBack = std::make_unique<ShellProcessor>();
                     firstBack->prepareToPlay (48000, 512);
                     firstBack->setStateInformation (st0.getData(), (int) st0.getSize());

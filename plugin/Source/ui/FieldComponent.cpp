@@ -66,9 +66,6 @@ Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<fl
     }
     g.setColour (c);
     if (n > 0) g.strokePath (p, PathStrokeType (thickness, PathStrokeType::curved, PathStrokeType::rounded));
-    const float dot = jlimit (1.5f, 3.0f, r.getWidth() * 0.06f);
-    const auto start = pt (START_X, START_Y);
-    if (box) g.fillEllipse (Rectangle<float> (2 * dot, 2 * dot).withCentre (start));
     return (box ? square.getBounds() : p.getBounds()).expanded (thickness * 0.5f);
 }
 

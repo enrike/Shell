@@ -21,7 +21,8 @@ docs/DESIGN.md.
   The owner's laptop (ThinkPad T480) with d3ecb83: still 77 %, low notes, four points and fills, and the sound breaks up. The engine alone does not click there (looked for in 20 s loops at six pitches): it does not
   arrive in time. So: the fill does both channels at once with a quicker tanh (`dsp/Stereo.h`), the copies' places are looked at every 8 samples, and the panel no longer lays itself out 15 times a
   second. Their case: engine 19-24 -> 8 % of a core, its worst block of 64 samples 77 -> 45 %; drawing 8 -> 5 %, stopped 5 -> 1 %. **Not confirmed on the laptop.**
-- The test "first time: the state brings back the sounds inside by name" failed once in 16 runs (2026-12-31), cause unknown: look at it if it comes back.
+- **Recordings that were lost, fixed** (2026-12-31): a state's recordings are written in the background, so another instance given that state at once (a track duplicated in a DAW) found no file, and
+  closing Shell right after dropped the ones not written yet. Now it waits for them (`FilesOnTheWay`, `Model::writer`). It was what failed now and then in "first time: the state brings back the sounds inside by name".
 - In `points` after the build of f5f1921 : Rotation from 0 to 360 degrees, that turns the points and with them what they sound like (DECISIONS).
 - `points` pushed up to 4747512 (Linux build 52961165370), **the owner has it to try**: CPU and breaks in the sound on their laptop, the rotation, the figures.
 - **The fill's hue as a resonance** (2026-12-31, heard by the owner in the build of ea13085: its strength is right): red = low, violet = high. They heard no difference between pure red and pure green when the hue only spread the copies.

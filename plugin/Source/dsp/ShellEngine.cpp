@@ -65,12 +65,14 @@ float ShellEngine::yForPitch (double st, const Params& p) noexcept
 void ShellEngine::turnPoint (float& x, float& y, float degrees) noexcept
 {
     constexpr double half = EDIT_SIZE * 0.5;
-    const double dx = x - half, dy = y - half, far = std::max (std::abs (dx), std::abs (dy)), turns = degrees / 360.0;
-    if (far < 1.0e-6 || turns == std::floor (turns)) return;
-    const double a = std::atan2 (dy, dx) + turns * 2.0 * 3.14159265358979323846, c = std::cos (a), s = std::sin (a), k = far / std::max (std::abs (c), std::abs (s));
-    x = clampf ((float) (half + c * k), 0.0f, EDIT_SIZE);
-    y = clampf ((float) (half + s * k), 0.0f, EDIT_SIZE);
+    const double turns = degrees / 360.0;
+    if (turns == std::floor (turns)) return;
+    const double a = turns * 2.0 * 3.14159265358979323846, c = std::cos (a), s = std::sin (a), dx = x - half, dy = y - half;
+    x = (float) (half + dx * c - dy * s);
+    y = (float) (half + dx * s + dy * c);
 }
+
+void ShellEngine::keepInside (float& x, float& y) noexcept { x = clampf (x, 0.0f, EDIT_SIZE); y = clampf (y, 0.0f, EDIT_SIZE); }
 
 float ShellEngine::copyLevel (float x, float y, float volume) noexcept
 {
@@ -383,6 +385,7 @@ void ShellEngine::control (const Params& p) noexcept
         {
             float x = v.quad[2 * k], y = v.quad[2 * k + 1];
             if (std::isfinite (turned)) turnPoint (x, y, turned);
+            keepInside (x, y);
             v.copyBeats[k] = copyBeats (x);
             v.copySt[k] = copyInterval (y, st, p);
             v.levelT[k] = p.effectsOn ? copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed)) : 0.0f;

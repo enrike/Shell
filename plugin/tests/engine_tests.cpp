@@ -639,17 +639,18 @@ void testRotation()
     ShellEngine::turnPoint (x, y, 90);
     const bool quarter = near2 (x, y, EDIT_SIZE - 60, 150);
     ShellEngine::turnPoint (x, y, -90);
-    bool back = near2 (x, y, 150, 60), inside = true;
+    bool back = near2 (x, y, 150, 60), circle = true;
+    const float half = EDIT_SIZE * 0.5f;
     for (int d = 0; d <= 360; d += 7)
         for (const auto& p : { std::pair<float, float> { 0, 0 }, { EDIT_SIZE, 30 }, { 120, 90 } })
         {
             float a = p.first, b = p.second;
             ShellEngine::turnPoint (a, b, (float) d);
-            inside = inside && a >= 0 && b >= 0 && a <= EDIT_SIZE && b <= EDIT_SIZE;
+            circle = circle && std::abs (std::hypot (a - half, b - half) - std::hypot (p.first - half, p.second - half)) < 0.05f && a > POINT_MIN - 0.1f && b < POINT_MAX + 0.1f;
             ShellEngine::turnPoint (a, b, (float) -d);
             back = back && std::abs (a - p.first) < 0.05f && std::abs (b - p.second) < 0.05f;
         }
-    check (quarter && back && inside, "a point turned: a quarter is exact, it never leaves the square, and it comes back");
+    check (quarter && back && circle, "a point turned: on a circle round the middle, and it comes back");
 
     // it sounds as the points moved there by hand
     auto tone = [] (int i) { return 0.3f * (float) std::sin (i * 0.031) * (float) std::sin (i * 0.0004); };
@@ -658,7 +659,7 @@ void testRotation()
         Rig r;
         r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.5), SR, tone));
         float q[4] = { 60, 30, 150, 140 };
-        if (byHand) for (int k = 0; k < 2; ++k) ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees);
+        if (byHand) for (int k = 0; k < 2; ++k) { ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees); ShellEngine::keepInside (q[2 * k], q[2 * k + 1]); }
         else r.e->shapes.rotation[0] = degrees;
         setPoints (r, 0, q, 2);
         r.run (r.frames (3.0));

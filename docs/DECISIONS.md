@@ -319,7 +319,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **No Hide Square button, and a small Fill** (2026-12-31, owner): a click on the background already puts the window away, so the button was one too many (`Q` stays, and says how to bring it
   back); Fill was far too wide for its height: now a small swatch after Speed.
 - **The rotation moves the points** (2026-12-31, owner): "either it is good for something or we take it out". Turning the points changes where they are, so each sounds as where it gets to, as if
-  dragged there by hand; the starting point, the line of reference and the box stay. 0 to 360 degrees, 0 at the left as the other sliders. Not kept: the rotation as the place where the loop starts
+  dragged there by hand; the starting point, the line of reference and the box stay. 0 to 360 degrees, 0 at the left as the other sliders. They turn on a circle round the
+  middle (owner; at first on a square, so that none left the area): one that would go out stays at the edge meanwhile. Not kept: the rotation as the place where the loop starts
   (Claude's; the owner doubted that it could be heard), and a window that turned whole, with nothing changing in the sound.
 - **The fill's hue is a resonance** (2026-12-31, owner; its strength, right): from pure red to pure green nothing was heard, as the hue only spread the copies and a shape without points has none. Now it
   chooses the frequencies that stand out, low at red to high at violet. The spread stays with it.

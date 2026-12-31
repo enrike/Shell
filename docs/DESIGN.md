@@ -102,8 +102,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`ShellEngine::renderCopies`), at its own volume (`pointVolume`, 0 = no such point; `copyLevel`: it fades in over the first 6 % of the way from the starting point). Without points the sound is exactly dry. A point
   keeps its number and colour when others go. Where it is: across how late it is, 0 to 2 beats in
   quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** turns the points round
-  the middle of the edit square (`ShellEngine::turnPoint`), and they are heard as where they get to; the starting point stays. They keep to a square, not to a circle, so that none leaves the area (45° bends the figure a
-  little; 90°, 180° and 270° are exact). `Shape::quad` and the recorded movements are the places before the rotation (`Model::quadOf`); `Model::pointsOf`, the ones seen and heard. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
+  the middle of the edit square (`ShellEngine::turnPoint`), and they are heard as where they get to; the starting point stays. They go on a circle (owner); one that would leave the area, from near a corner, stays at its
+  edge (`keepInside`) and comes back when turned on. `Shape::quad` and the recorded movements are the places before the rotation (`Model::quadOf`); `Model::pointsOf`, the ones seen and heard. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
   5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ gain². Read by
   `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
 - **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at
