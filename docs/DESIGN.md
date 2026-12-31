@@ -200,7 +200,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`setMouseClickGrabsKeyboardFocus (false)` on the panel, its viewport and its content, guide §10): the arrows go on
   moving the shapes, and a menu in use keeps them.
 - **Mouse** (decisions 11–13): click a shape = select and show it in SHAPE (Shift adds); drag = move (the
-  group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **M, then drag** (held or not: `Model::movementNext`, as Linux stops a trackpad while a letter is held; one movement each time, M again or Esc: off) = record the
+  group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **Ctrl / Cmd + drag, or M, then drag** (M held or not: `Model::movementNext`, as Linux stops a trackpad while a letter is held; one movement each time, M again or Esc: off) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
   mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch

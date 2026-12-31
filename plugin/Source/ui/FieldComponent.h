@@ -139,6 +139,7 @@ private:
     bool boxAdds = false, moved = false, clickedInGroup = false, modClick = false, addedOnDown = false;
     bool axisLock = false;                                  // Shift + drag: keep to the main direction
     int axis = -1;                                          // 0 horizontal, 1 vertical, -1 not decided yet
+    bool ctrlRecords = false;                               // Ctrl / Cmd was held when a shape was pressed: a drag records, as with M (a held letter stops a trackpad on Linux)
     bool recordingPath = false;                             // M + drag
     double pathStart = 0;
     std::vector<PathData> paths;                            // one per dragged shape (same order as dragFrom)

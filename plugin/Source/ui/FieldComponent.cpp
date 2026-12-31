@@ -981,6 +981,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         recordingPath = model.movementNext || (recordKeyDown != nullptr && recordKeyDown());   // M + drag (not Alt: the Linux window managers take it)
         bool moving = false;
         for (int i : model.selected) moving = moving || model.shapes[(size_t) i].moving();
+        ctrlRecords = mods.isCommandDown() || mods.isCtrlDown();
         clickOrDrag.press (e, moving && ! recordingPath);
         grabShapes (recordingPath);
         if (recordingPath)
@@ -1047,11 +1048,24 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         if (! moved && ! clickOrDrag.isDrag (e)) return;
         if (! moved && ! recordingPath)
         {
+            if (ctrlRecords)
+            {
+                // Ctrl held: as M, but known now: a click with it adds the shape to the selection or takes it out
+                if (addedOnDown) model.selectOnly (grabbedIndex);
+                recordingPath = true;
+            }
             // from where they are now; the one under the pointer from where it was pressed, so that it comes to the pointer
             const auto pressed = dragFrom;
             grabShapes (true);
-            for (size_t k = 0; k < dragFrom.size() && k < pressed.size(); ++k)
-                if (dragFrom[k].first == grabbedIndex && pressed[k].first == grabbedIndex) dragFrom[k].second = pressed[k].second;
+            for (auto& now : dragFrom)
+                for (const auto& was : pressed)
+                    if (now.first == grabbedIndex && was.first == grabbedIndex) now.second = was.second;
+            if (recordingPath)
+            {
+                pathStart = Time::getMillisecondCounterHiRes();
+                paths.assign (dragFrom.size(), PathData());
+                recordPoint();
+            }
         }
         moved = true;
         if (axisLock)

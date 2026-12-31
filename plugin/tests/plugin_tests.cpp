@@ -385,6 +385,31 @@ struct Runner : private Timer
                     check (anyMoving(), "M + drag records the movement");
                     m.stopAllPaths();
                     {
+                        // Ctrl held: a drag records, a click adds or takes out as always
+                        field.recordKeyDown = [] { return false; };
+                        const auto selWas = m.selected;
+                        m.selectOnly (2);
+                        recordDrag (4, ModifierKeys::ctrlModifier);
+                        check (m.shapes[4].moving() && ! m.shapes[2].moving() && m.selected == std::set<int> { 4 }, "Ctrl + drag records the movement, of that shape alone");
+                        m.stopAllPaths();
+                        m.setSelection ({ 2, 4 });
+                        recordDrag (4, ModifierKeys::ctrlModifier);
+                        check (m.shapes[4].moving() && m.shapes[2].moving(), "Ctrl + drag of a selected shape: every selected one");
+                        const auto ctrlClick = [&field, &m] (int i)
+                        {
+                            const auto a = field.toPx (m.positionOf (i));
+                            field.mouseDown (mouseAt (field, a, ModifierKeys::ctrlModifier));
+                            field.mouseUp (mouseAt (field, a, ModifierKeys::ctrlModifier));
+                        };
+                        ctrlClick (4);
+                        const bool out = m.selected == std::set<int> { 2 } && m.shapes[4].moving();
+                        ctrlClick (4);
+                        check (out && m.selected == std::set<int> { 2, 4 } && m.shapes[4].moving() && m.shapes[2].moving(), "Ctrl + click: out of the selection and in again, still moving");
+                        m.stopAllPaths();
+                        m.setSelection (selWas);
+                        field.recordKeyDown = recordMovementKeyDown;
+                    }
+                    {
                         // M pressed and let go, then the drag (a trackpad stops while a key is held): one movement, and off
                         field.recordKeyDown = [] { return false; };
                         const KeyPress mKey ('m', ModifierKeys(), 'm');

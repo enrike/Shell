@@ -29,6 +29,7 @@ docs/DESIGN.md.
   Its strength: `PEAK_*` in ShellEngine.cpp. The spread stays with it.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
+- Ctrl + drag records a movement (DECISIONS), for the owner to try with the trackpad. To propose to the guide once it is confirmed: no held letters for drags (Linux stops the trackpad).
 - **For later** (owner, 2026-12-31): muted shapes are hard to see. `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note
