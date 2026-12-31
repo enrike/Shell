@@ -1,7 +1,7 @@
 // Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
-// its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) up to four
+// its pan, its y its pitch, its size its volume and its points (0 to 4, pulled out of a starting point) as many
 // copies of the loop, later and at other pitches. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
 // it is long, records them into memory and gives each recording, once complete, to the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
 // everything works with the editor closed and when a host renders offline.
@@ -29,6 +29,7 @@
 #include "../ixi/source/CleanReader.h"
 #include "../ixi/source/LoopEnds.h"
 #include "Oversampler.h"
+#include "Stereo.h"
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/Limiter.h"
 
@@ -74,12 +75,14 @@ constexpr double FX_GLIDE_S = 0.100;   // effect parameters glide (the original'
 constexpr double STOP_S = 0.030;       // stop: 30 ms fade-out (ixi-juce-guide §6)
 constexpr double START_S = 0.005;      // play: fade-in
 constexpr double TAU_MASTER = 0.015;   // master volume smoothing
-constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
+constexpr float MIN_ROTATION = 0.0f, MAX_ROTATION = 360.0f;   // degrees, clockwise
 constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents (as Lauki)
 constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay: 0 (still) .. 2, 1 as recorded
 
-/** What a shape's square does (owner, 2026-12-31; before, three effect modes): each vertex is a copy of the loop, louder the farther from its
-    corner; across = how late, up / down = its pitch. The rotation turns those places round the middle of the square. */
+/** What a shape's points do (owner, 2026-12-31): a shape has 0 to 4, pulled out of its starting point, at the middle of the left edge of its square, which
+    is the loop itself. Each one is a copy of the loop: across = how late, up / down = its pitch. */
+constexpr float START_X = 0.0f, START_Y = EDIT_SIZE * 0.5f;
+constexpr float POINT_MIN = -0.2072f * EDIT_SIZE, POINT_MAX = 1.2072f * EDIT_SIZE;   // a point before its shape is turned: the circle through the square's corners
 constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
 constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
@@ -138,10 +141,12 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> volume {};                   // 0..1 (drawn as the shape's size), gain = volume³
     std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
+    std::array<std::atomic<float>, NUM_SHAPES> peak {}, peakAt {};          // from the fill's hue (fillPeak): how much of its resonance, and where (0..1)
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
+    std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees: its points, turned round the middle of the square (turnPoint)
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
-    std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees, MIN_ROTATION..MAX_ROTATION
-    std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
+    std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4: the points (edit square)
+    std::array<std::array<std::atomic<float>, 4>, NUM_SHAPES> pointVolume {};   // 0..1 as a shape's; 0 = there is no such point
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
     std::array<std::atomic<int32_t>, NUM_SHAPES> beats {};                  // slot length, MIN_BEATS..MAX_BEATS
@@ -251,20 +256,24 @@ public:
     static float gainFor (float volume) noexcept { return ! (volume > 0) ? 0.0f : (volume >= 1 ? 1.0f : volume * volume * volume); }
     /** Balance of a shape at x (0..1) that keeps the stereo image: both 1 in the middle, the far side fades out. */
     static void panFor (float x, float& left, float& right) noexcept;
-    /** The eight values of a quad (1H 1V 2H 2V 3H 3V 4H 4V): each vertex's distance inward from its own corner. */
-    static std::array<float, 8> quadValues (const float* quad) noexcept;
     /** The sound of a fill colour (HSL lightness and saturation, 0..1, and its opacity): tone -1 (dark: low-pass)
         .. 0 (none or mid grey) .. +1 (light: high-pass), drive 0..1 (saturated: soft clipping). */
     static void fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept;
-    /** How far a fill colour (hue 0..1, HSL saturation, opacity) spreads the copies left and right, -1..1: red = 0 (all in the middle), cyan = +-1 (the
-        two of the left corners to one side, the other two to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
+    /** How far a fill colour (hue 0..1, HSL saturation, opacity) spreads the copies left and right, -1..1: red = 0 (all in the middle), cyan = +-1 (points
+        1 and 3 to one side, 2 and 4 to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
         scales it: grey or no fill = 0 (owner, 2026-12-21, then the phase of the effects). */
     static float stereoFor (float hue, float saturation, float alpha) noexcept;
-    /** Where a vertex's copy is in the edit area: the vertex, turned with the shape round the middle and kept inside. */
-    static void copyPlace (const float* quad, int vertex, float rotation, float& x, float& y) noexcept;
-    /** A copy, from its place: its level 0..1 (from the vertex alone: 0 in its corner, however the shape is turned), how late in beats, and its pitch against the shape's, which
+    /** The fill's resonance: how much (0..1, saturation x opacity) and where, 0..1 on a logarithmic scale: red = 0 (low), up through yellow, green and blue to violet = 1 (high);
+        the magentas come back down to red, so that there is no jump round the circle. */
+    static void fillPeak (float hue, float saturation, float alpha, float& amount, float& at) noexcept;
+    static float peakHz (float at) noexcept;
+    /** A point turned with its shape (clockwise), on a circle round the middle of the edit square; by -degrees, back. One from near a corner can go out of the square: where it is
+        seen and heard is then its edge (keepInside), and the place before the rotation can be outside (POINT_MIN..POINT_MAX). */
+    static void turnPoint (float& x, float& y, float degrees) noexcept;
+    static void keepInside (float& x, float& y) noexcept;
+    /** Copies, from where a point is in the edit area: its gain (from its volume; it fades out close to the starting point), how late in beats, and its pitch against the shape's, which
         is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
-    static float copyLevel (const float* quad, int vertex) noexcept;
+    static float copyLevel (float x, float y, float volume) noexcept;
     static double copyBeats (float x) noexcept;
     static double copyInterval (float y, double shapeSt, const Params& p) noexcept;
     /** Samples of one slot recording at this tempo. */
@@ -274,20 +283,21 @@ public:
 
 private:
     struct Head { double pos = 0, rate = 0; float amp = 0, step = 0; bool on = false; };
-    /** State-variable filter (TPT): low-pass and high-pass outputs. */
+    /** State-variable filter (TPT): low-pass, high-pass and band-pass outputs. */
     struct Svf
     {
-        float ic1 = 0, ic2 = 0;
-        void run (float x, float g, float k, float& lp, float& hp) noexcept
+        Stereo ic1, ic2;
+        void run (Stereo x, float g, float k, Stereo& lp, Stereo& hp, Stereo* bp = nullptr) noexcept
         {
             const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
-            const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-            ic1 = 2.0f * v1 - ic1;
-            ic2 = 2.0f * v2 - ic2;
+            const Stereo v3 = x - ic2, v1 = Stereo (a1) * ic1 + Stereo (a2) * v3, v2 = ic2 + Stereo (a2) * ic1 + Stereo (a3) * v3;
+            ic1 = v1 + v1 - ic1;
+            ic2 = v2 + v2 - ic2;
             lp = v2;
-            hp = x - k * v1 - v2;
+            hp = x - Stereo (k) * v1 - v2;
+            if (bp != nullptr) *bp = Stereo (k) * v1;   // 1 at its middle
         }
-        void clear() noexcept { ic1 = ic2 = 0; }
+        void clear() noexcept { ic1 = ic2 = Stereo(); }
     };
     /** One more play head on the loop, tied to the main one: it starts again with every pass, `shift` of a pass later. */
     struct Copy
@@ -296,12 +306,16 @@ private:
         bool waiting = false;           // the loop has just started: its first pass has not come yet
         double shift = 0, last = 0;     // both 0..1 of a pass
         double beats = 0;
+        double st = 0;                  // the interval of `ratio`
+        double ratio = 1;
     };
     struct Voice
     {
         std::array<Copy, 4> copies {};
         std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
         double copyBeats[4] {}, copySt[4] {};
+        bool placed = false;            // the copies, since the loop started
+
         float level[4] {}, levelT[4] {};    // glides to levelT
         float copyNorm = 1;
         BufferData* buf = nullptr;
@@ -323,10 +337,13 @@ private:
         double baseRate = 1;            // the pitch on the grid; negative: reversed
         float detune = 0, detuneDraw = 0;   // semitones, and what this pass got of them (-1..1)
         float tone = 0, toneT = 0, drive = 0, driveT = 0, stereo = 0, stereoT = 0;
+        float peak = 0, peakT = 0, peakAt = 0, peakAtT = 0, peakG = 0.01f;   // the fill's resonance
+        Svf fillPeak;
         // the fill's tone filter and drive
-        ixi::Oversampler overL, overR;
+        ixi::OversamplerOf<Stereo> over;
         bool driving = false;
-        Svf toneL, toneR;
+        float bentAt = -1, bentK = 1, bentNorm = 1;   // the curve of a drive of `bentAt`
+        Svf fillTone;
         float toneG = 1, toneK = 1.414f, toneMix = 0;
         bool toneLow = true;
         uint32_t rng = 1;
@@ -342,6 +359,7 @@ private:
     void drawDetune (Voice& v) noexcept;               // a new pass: another detune, at once (no glide)
     void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
     void clearCopies (Voice& v) noexcept;
+    void placeCopies (Voice&, int s0, int s1) noexcept;
     void renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& l, float& r) noexcept;   // on the main head's sample, before it goes on
     float nextRandom (Voice& v) noexcept;           // 0..1
     void takeBuffers() noexcept;

@@ -9,10 +9,28 @@ docs/DESIGN.md.
   came after the build they tried.
 - `edit-path` (Edit Paths, DECISIONS) is merged into `main` (PR 10, 9c65ade, 2026-12-31): the owner tried the build of 4f3549a, all OK, Smooth loops too; all the tests clean. No
   second part.
-- **Branch `copies`** (from `main`, 2026-12-31): each vertex of the square is a copy of the loop, and the three effect modes are out (owner: DECISIONS "Only Copies", DESIGN §3). The
-  owner liked the copies in the build of ec452bb. To hear: the rotation, which turns their places, and the four new presets. Before a merge: the full tests (both compilers, asan).
+- `copies` is merged into `main` (PR 12, 97a1524, 2026-12-31): each vertex of the square is a copy of the loop, and the three effect modes are out (DECISIONS "Only Copies", DESIGN §3).
+  The owner tried the build of b250210, all OK (the rotation and the four new presets too); all the tests clean.
 - `guide-rows` is in `main` (PR 11, 9fde674, 2026-12-31), with `field-edge` in it: the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
   the field a quarter at most, and its line is over it when there is no room under it (DECISIONS); the guide's rows 39, 40, 42 and 43 (SAMPLING moves but does not fold).
+- `after-copies` (SAMPLING first, the rotation only turns the drawing; not merged) and, on top of it, `points` (shapes of 0 to 4 points, DECISIONS): **a trial**; the owner compares and decides.
+  Quick tests only so far (g++ 13). Once merged, tell the guide's session that Shell has SAMPLING first.
+- **CPU** (owner, 2026-12-31: 100 % on their laptop, all still; their build, window size and pitch range not known yet): the whole field was drawn 30 times a second. Standalone under Xvfb + JACK
+  dummy, eight shapes playing, still: drawing 13 -> 8 % of a core at 1280x960 and 27 -> 9 % at 2560x1600 (5 % when stopped); the audio 4 % without points, 7-10 % with random ones. The engine alone:
+  a fill adds some 8 %, eight shapes at +36 st 18 %, with four points each some 50 %. In `points`.
+  The owner's laptop (ThinkPad T480) with d3ecb83: still 77 %, low notes, four points and fills, and the sound breaks up. The engine alone does not click there (looked for in 20 s loops at six pitches): it does not
+  arrive in time. So: the fill does both channels at once with a quicker tanh (`dsp/Stereo.h`), the copies' places are looked at every 8 samples, and the panel no longer lays itself out 15 times a
+  second. Their case: engine 19-24 -> 8 % of a core, its worst block of 64 samples 77 -> 45 %; drawing 8 -> 5 %, stopped 5 -> 1 %. **Not confirmed on the laptop.**
+- **Recordings that were lost, fixed** (2026-12-31): a state's recordings are written in the background, so another instance given that state at once (a track duplicated in a DAW) found no file, and
+  closing Shell right after dropped the ones not written yet. Now it waits for them (`FilesOnTheWay`, `Model::writer`). It was what failed now and then in "first time: the state brings back the sounds inside by name".
+- In `points` after the build of f5f1921 : Rotation from 0 to 360 degrees, that turns the points and with them what they sound like (DECISIONS).
+- `points` pushed up to 4747512 (Linux build 52961165370), **the owner has it to try**: CPU and breaks in the sound on their laptop, the rotation, the figures.
+- **The fill's hue as a resonance** (2026-12-31, heard by the owner in the build of ea13085: its strength is right): red = low, violet = high. They heard no difference between pure red and pure green when the hue only spread the copies.
+  Its strength: `PEAK_*` in ShellEngine.cpp. The spread stays with it.
+- Proposed, not answered: joining the points in an order that avoids crossings.
+- A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
+- Ctrl + drag records a movement (DECISIONS), for the owner to try with the trackpad. To propose to the guide once it is confirmed: no held letters for drags (Linux stops the trackpad).
+- **For later** (owner, 2026-12-31): muted shapes are hard to see. `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note
   with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some

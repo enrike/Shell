@@ -57,9 +57,4 @@ inline bool escapeReallyDown() { return isKeyReallyDown (kEscapeKeysym); }
 inline bool escapeReallyDown() { return isKeyReallyDown (juce::KeyPress::escapeKey); }
 #endif
 
-/** The key held while dragging to record a movement (a shape on the field, a vertex in the SHAPE card): M.
-    Not Alt: on Linux most window managers take Alt + drag to move the window (owner, 2026-12-21). */
-constexpr int kRecordMovementKey = 'm';
-inline bool recordMovementKeyDown() { return isKeyReallyDown (kRecordMovementKey); }
-
 } // namespace shell

@@ -12,6 +12,7 @@ namespace
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.141592653589793;
 
+constexpr float PEAK_WIDTH = 0.5f, PEAK_REST = 0.78f, PEAK_GAIN = 1.5f;   // the fill's resonance: 1 / Q, what the rest loses, what the band gets
 float clampf (float v, float lo, float hi) noexcept { return ! (v >= lo) ? lo   /* also NaN */ : (v > hi ? hi : v); }
 
 float hermite (float xm1, float x0, float x1, float x2, float t) noexcept
@@ -61,19 +62,21 @@ float ShellEngine::yForPitch (double st, const Params& p) noexcept
     return clampf ((float) ((st - lo) / (hi - lo)), 0.0f, 1.0f);
 }
 
-std::array<float, 8> ShellEngine::quadValues (const float* q) noexcept
+void ShellEngine::turnPoint (float& x, float& y, float degrees) noexcept
 {
-    const float E = EDIT_SIZE;
-    return { std::abs (q[0]),     std::abs (q[1]),       // 1H 1V: vertex 1 from the top left corner
-             std::abs (E - q[2]), std::abs (q[3]),       // 2H 2V: vertex 2 from the top right corner
-             std::abs (E - q[4]), std::abs (E - q[5]),   // 3H 3V: vertex 3 from the bottom right corner
-             std::abs (q[6]),     std::abs (E - q[7]) }; // 4H 4V: vertex 4 from the bottom left corner (4V unused)
+    constexpr double half = EDIT_SIZE * 0.5;
+    const double turns = degrees / 360.0;
+    if (turns == std::floor (turns)) return;
+    const double a = turns * 2.0 * 3.14159265358979323846, c = std::cos (a), s = std::sin (a), dx = x - half, dy = y - half;
+    x = (float) (half + dx * c - dy * s);
+    y = (float) (half + dx * s + dy * c);
 }
 
-float ShellEngine::copyLevel (const float* quad, int k) noexcept
+void ShellEngine::keepInside (float& x, float& y) noexcept { x = clampf (x, 0.0f, EDIT_SIZE); y = clampf (y, 0.0f, EDIT_SIZE); }
+
+float ShellEngine::copyLevel (float x, float y, float volume) noexcept
 {
-    const auto v = quadValues (quad);
-    return clampf (std::hypot (v[(size_t) (2 * k)], v[(size_t) (2 * k + 1)]) / EDIT_SIZE, 0.0f, 1.0f);
+    return gainFor (volume) * clampf (std::hypot (x - START_X, y - START_Y) / (EDIT_SIZE * 0.06f), 0.0f, 1.0f);
 }
 
 double ShellEngine::copyBeats (float x) noexcept { return std::round (clampf (x / EDIT_SIZE, 0.0f, 1.0f) * COPY_MAX_BEATS * 4.0) / 4.0; }
@@ -85,16 +88,6 @@ double ShellEngine::copyInterval (float y, double shapeSt, const Params& p) noex
     if (p.pitchGrid != PitchGrid::Scale) return st;
     const double lo = p.pitchMin - COPY_MAX_ST - 1.0, hi = p.pitchMax + COPY_MAX_ST + 1.0;   // out of the range too: always a note of the scale
     return quantisePitch (p.pitchGrid, p.scale, shapeSt + st, lo, hi) - shapeSt;
-}
-
-void ShellEngine::copyPlace (const float* quad, int k, float rotation, float& x, float& y) noexcept
-{
-    x = quad[2 * k];
-    y = quad[2 * k + 1];
-    if (! (std::abs (rotation) > 1.0e-3f)) return;
-    const float mid = EDIT_SIZE * 0.5f, dx = x - mid, dy = y - mid, a = rotation * 3.14159265f / 180.0f, c = std::cos (a), s = std::sin (a);   // y goes down, as drawn
-    x = clampf (mid + dx * c - dy * s, 0.0f, EDIT_SIZE);
-    y = clampf (mid + dx * s + dy * c, 0.0f, EDIT_SIZE);
 }
 
 void ShellEngine::fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept
@@ -110,6 +103,16 @@ float ShellEngine::stereoFor (float hue, float saturation, float alpha) noexcept
     if (h > 0.5f) h -= 1.0f;            // -0.5..0.5: the circle round red
     return clampf (2.0f * h, -1.0f, 1.0f) * clampf (saturation, 0.0f, 1.0f) * clampf (alpha, 0.0f, 1.0f);
 }
+
+void ShellEngine::fillPeak (float hue, float saturation, float alpha, float& amount, float& at) noexcept
+{
+    constexpr float violet = 0.75f;
+    const float h = hue - std::floor (hue);
+    amount = clampf (saturation, 0.0f, 1.0f) * clampf (alpha, 0.0f, 1.0f);
+    at = clampf (h <= violet ? h / violet : (1.0f - h) / (1.0f - violet), 0.0f, 1.0f);
+}
+
+float ShellEngine::peakHz (float at) noexcept { return 180.0f * std::pow (4500.0f / 180.0f, clampf (at, 0.0f, 1.0f)); }
 
 int ShellEngine::slotSamples (int beats, double bpm, double sampleRate, int unit) noexcept
 {
@@ -147,8 +150,7 @@ ShellEngine::ShellEngine()
         shapes.y[(size_t) n] = 0.5f;
         shapes.volume[(size_t) n] = DEFAULT_VOLUME;
         shapes.moveSpeed[(size_t) n] = 1.0f;
-        const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-        for (int k = 0; k < 8; ++k) { shapes.quad[(size_t) n][(size_t) k] = sq[k]; status.quad[(size_t) n][(size_t) k] = sq[k]; }
+        for (int k = 0; k < 8; ++k) shapes.quad[(size_t) n][(size_t) k] = status.quad[(size_t) n][(size_t) k] = k % 2 == 0 ? START_X : START_Y;
         shapes.regionStart[(size_t) n] = 0.0f;
         shapes.regionEnd[(size_t) n] = 1.0f;
         shapes.beats[(size_t) n] = DEFAULT_BEATS;
@@ -198,8 +200,9 @@ void ShellEngine::reset() noexcept
         std::fill (std::begin (v.level), std::end (v.level), 0.0f);
         std::fill (std::begin (v.levelT), std::end (v.levelT), 0.0f);
         v.tone = v.toneT = v.drive = v.driveT = v.stereo = v.stereoT = 0;
-        v.toneL.clear();
-        v.toneR.clear();
+        v.peak = v.peakT = v.peakAt = v.peakAtT = 0;
+        v.fillTone.clear();
+        v.fillPeak.clear();
         clearCopies (v);
         v.rng = 0x9e3779b9u * (uint32_t) (&v - voice.data() + 1);
     }
@@ -377,14 +380,15 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
-        const float turn = clampf (shapes.rotation[i].load (std::memory_order_relaxed), MIN_ROTATION, MAX_ROTATION);
+        const float turned = shapes.rotation[i].load (std::memory_order_relaxed);
         for (int k = 0; k < 4; ++k)
         {
-            float cx = 0, cy = 0;
-            copyPlace (v.quad, k, turn, cx, cy);
-            v.copyBeats[k] = copyBeats (cx);
-            v.copySt[k] = copyInterval (cy, st, p);
-            v.levelT[k] = p.effectsOn ? copyLevel (v.quad, k) : 0.0f;
+            float x = v.quad[2 * k], y = v.quad[2 * k + 1];
+            if (std::isfinite (turned)) turnPoint (x, y, turned);
+            keepInside (x, y);
+            v.copyBeats[k] = copyBeats (x);
+            v.copySt[k] = copyInterval (y, st, p);
+            v.levelT[k] = p.effectsOn ? copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed)) : 0.0f;
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
@@ -406,6 +410,10 @@ void ShellEngine::control (const Params& p) noexcept
         v.toneLow = v.tone < 0;
         v.toneG = gOf (v.toneLow ? 20000.0f * std::pow (300.0f / 20000.0f, -v.tone) : 20.0f * std::pow (3000.0f / 20.0f, v.tone));
         v.toneK = 1.414f;
+        v.peakT = p.effectsOn ? clampf (shapes.peak[i].load (std::memory_order_relaxed), 0.0f, 1.0f) : 0.0f;
+        if (v.peakT > 0) v.peakAtT = clampf (shapes.peakAt[i].load (std::memory_order_relaxed), 0.0f, 1.0f);   // while it goes away it stays where it is
+        if (v.peak <= 1.0e-4f) v.peakAt = v.peakAtT;
+        v.peakG = gOf (peakHz (v.peakAt));
         v.toneMix = clampf (std::abs (v.tone) * 50.0f, 0.0f, 1.0f);
     }
 }
@@ -438,6 +446,14 @@ void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l
 
     const int i = (int) std::floor (pos);
     const float t = (float) (pos - i);
+    if (i >= 1 && i + 2 < len)   // nearly always
+    {
+        const float *x = b.L.data() + i, *y = b.R.data() + i;
+        l = hermite (x[-1], x[0], x[1], x[2], t);
+        r = hermite (y[-1], y[0], y[1], y[2], t);
+        if (clean > 0) { l += (cl - l) * clean; r += (cr - r) * clean; }
+        return;
+    }
     float x[4], y[4];
     for (int n = 0; n < 4; ++n)
     {
@@ -511,19 +527,17 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     drawDetune (v);
 }
 
-void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
+void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
+    v.placed = true;
     const double span = (double) (s1 - s0), reach = span + v.stretch, speed = std::max (1.0e-6, std::abs (v.rate));
     const double pass = span / speed;   // samples of output
     const bool back = v.rate < 0;
     const double now = std::clamp ((back ? s1 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
-    float power = 1;
     for (int k = 0; k < 4; ++k)
     {
         auto& c = v.copies[(size_t) k];
-        const float level = v.level[k];
-        power += level * level;
-        if (level < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
+        if (v.level[k] < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
 
         // How late it is counts from the start of its own pass, so that it holds while the pitch of the shape glides
         auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };
@@ -543,7 +557,8 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
         }
 
         // Higher than the loop it gets to the end before, and begins again; lower, it is cut: either way it starts with the loop's next pass
-        const double ratio = std::exp2 (v.copySt[k] / 12.0), at = std::fmod (u * ratio, 1.0) * reach;
+        if (c.st != v.copySt[k]) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
+        const double ratio = c.ratio, turns = u * ratio, at = (turns - std::floor (turns)) * reach;
         const double target = back ? s1 - at : s0 + at, step = v.rate * reach / span * ratio;
         const double fade = std::max (1.0, std::min (xfadeN, 0.25 * pass / std::max (1.0, ratio)));
         auto& h = c.head;
@@ -560,9 +575,23 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
             h.on = true;
         }
         h.rate = step;
-        // the fill's stereo phase opens them: the copies of the left corners to one side, the others to the other
-        const float pan = v.stereo * (k == 0 || k == 3 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
-        for (Head* p : { &h, &c.tail })
+    }
+}
+
+void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
+{
+    // where each one has to be is looked at every 8 samples: in between it goes on by itself
+    if (frameCounter % 8 == 0 || ! v.placed) placeCopies (v, s0, s1);
+    float power = 1;
+    for (int k = 0; k < 4; ++k)
+    {
+        auto& c = v.copies[(size_t) k];
+        const float level = v.level[k];
+        power += level * level;
+        if (! c.head.on && ! c.tail.on) continue;
+        // the fill's stereo phase opens them: 1 and 3 to one side, 2 and 4 to the other
+        const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
+        for (Head* p : { &c.head, &c.tail })
         {
             if (! p->on) continue;
             float l = 0, r = 0;
@@ -574,7 +603,7 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
             if (p->amp <= 0) p->on = false;
         }
     }
-    v.copyNorm = 1.0f / std::sqrt (power);   // as loud with four copies as with none
+    v.copyNorm = power > 1.0f ? 1.0f / std::sqrt (power) : 1.0f;   // as loud with four copies as with none
 }
 
 void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
@@ -610,6 +639,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.tail.on = false;
             v.started = true;
             for (auto& c : v.copies) { c = {}; c.waiting = true; }
+            v.placed = false;
         }
         wrap (v, s0, s1);
         float cL = 0, cR = 0;
@@ -660,27 +690,45 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     v.tone += (v.toneT - v.tone) * kFx;
     v.drive += (v.driveT - v.drive) * kFx;
     v.stereo += (v.stereoT - v.stereo) * kFx;
+    v.peak += (v.peakT - v.peak) * kFx;
+    v.peakAt += (v.peakAtT - v.peakAt) * kFx;
     float yL = xL, yR = xR;
 
-    // the fill colour: tone (dark = low-pass, light = high-pass) and drive (saturated = soft clipping)
-    if (v.toneMix > 0)
+    // the fill colour: tone (dark = low-pass, light = high-pass) drive (saturated = soft clipping) and a resonance (hue: red = low, violet = high)
+    if (v.toneMix > 0 || v.drive > 1.0e-4f || v.peak > 1.0e-4f)
     {
-        float lo, hi;
-        v.toneL.run (yL, v.toneG, v.toneK, lo, hi);
-        yL += v.toneMix * ((v.toneLow ? lo : hi) - yL);
-        v.toneR.run (yR, v.toneG, v.toneK, lo, hi);
-        yR += v.toneMix * ((v.toneLow ? lo : hi) - yR);
+        Stereo y (yL, yR);   // both channels at once
+        if (v.toneMix > 0)
+        {
+            Stereo lo, hi;
+            v.fillTone.run (y, v.toneG, v.toneK, lo, hi);
+            y = y + Stereo (v.toneMix) * ((v.toneLow ? lo : hi) - y);
+        }
+        if (v.drive > 1.0e-4f)
+        {
+            // at four times the rate, or its harmonics fold back; it comes in over the first 2 % of the drive (it is a few samples late)
+            if (! v.driving) { v.over.clear(); v.driving = true; }
+            if (v.drive != v.bentAt)
+            {
+                v.bentAt = v.drive;
+                v.bentK = 1.0f + 5.0f * v.drive;
+                v.bentNorm = v.drive / std::tanh (v.bentK);
+            }
+            const Stereo dry (1.0f - v.drive), k (v.bentK), wet (v.bentNorm);
+            y = y + Stereo (std::min (1.0f, v.drive * 50.0f)) * (v.over.process (y, [&] (Stereo x) { return dry * x + wet * quickTanh (k * x); }) - y);
+        }
+        if (v.peak > 1.0e-4f)
+        {
+            // after the drive, whose harmonics it chooses from: the band comes forward and the rest goes back, so that the whole stays about as loud
+            Stereo lo, hi, band;
+            v.fillPeak.run (y, v.peakG, PEAK_WIDTH, lo, hi, &band);
+            y = Stereo (1.0f - PEAK_REST * v.peak) * y + Stereo (PEAK_GAIN * v.peak) * band;
+        }
+        else v.fillPeak.clear();
+        yL = y.left();
+        yR = y.right();
     }
-    if (v.drive > 1.0e-4f)
-    {
-        // at four times the rate, or its harmonics fold back; it comes in over the first 2 % of the drive (it is a few samples late)
-        if (! v.driving) { v.overL.clear(); v.overR.clear(); v.driving = true; }
-        const float k = 1.0f + 5.0f * v.drive, norm = 1.0f / std::tanh (k), in = std::min (1.0f, v.drive * 50.0f);
-        auto bend = [&v, k, norm] (float x) { return (1.0f - v.drive) * x + v.drive * std::tanh (k * x) * norm; };
-        yL += in * (v.overL.process (yL, bend) - yL);
-        yR += in * (v.overR.process (yR, bend) - yR);
-    }
-    else v.driving = false;
+    if (! (v.drive > 1.0e-4f)) v.driving = false;
 
     outL = yL * v.pl;
     outR = yR * v.pr;
@@ -699,11 +747,11 @@ void ShellEngine::recover (Voice& v) noexcept
 {
     clearCopies (v);
     v.driving = false;   // its filters are cleared when it comes back
-    v.toneL.clear();
-    v.toneR.clear();
+    v.fillTone.clear();
+    v.fillPeak.clear();
     std::copy (std::begin (v.levelT), std::end (v.levelT), std::begin (v.level));
     v.g = v.gT; v.pl = v.plT; v.pr = v.prT;
-    v.tone = v.toneT; v.drive = v.driveT; v.stereo = v.stereoT;
+    v.tone = v.toneT; v.drive = v.driveT; v.stereo = v.stereoT; v.peak = v.peakT; v.peakAt = v.peakAtT;
     v.started = false;   // it starts again at its pitch
 }
 

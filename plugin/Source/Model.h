@@ -69,10 +69,14 @@ struct Shape
     float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pan), bottom -> top (pitch)
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
-    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: turns the copies' places too
+    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: its points, turned (pointsOf)
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
-    std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+    // its points (0 to 4), copies of the loop: x1 y1 .. x4 y4 in the edit square, before the rotation; which there are (their numbers and colours stay when others go); their volumes
+    std::array<float, 8> quad { START_X, START_Y, START_X, START_Y, START_X, START_Y, START_X, START_Y };
+    std::array<bool, 4> on {};
+    std::array<float, 4> pointVolume { 1, 1, 1, 1 };
+    int freePoint() const { for (int k = 0; k < 4; ++k) if (! on[(size_t) k]) return k; return -1; }
     bool mute = false, reverse = false, lock = false;
     float regionStart = 0.0f, regionEnd = 1.0f;
     PathData movePath;                  // empty = still
@@ -177,6 +181,14 @@ public:
     // ---- shapes ----
     juce::Point<float> positionOf (int i) const;   // where it is now (on its path: where the engine moved it)
     std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
+    /** And where they are, as the shape is turned: what is seen and heard. */
+    std::array<float, 8> pointsOf (int i) const 
+    {
+        auto q = turned (quadOf (i), shapes[(size_t) i].rotation);
+        for (size_t k = 0; k < 4; ++k) ShellEngine::keepInside (q[2 * k], q[2 * k + 1]);
+        return q;
+    }
+    static std::array<float, 8> turned (std::array<float, 8> quad, float degrees);
     void setSolo (bool on);
     /** Not muted, and not left out by Solo. */
     bool heard (int i) const { return ! shapes[(size_t) i].mute && (! solo || soloed.empty() || soloed.count (i) > 0); }
@@ -188,10 +200,15 @@ public:
     void show (int i);
     void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions);
     void nudgeSelected (float dx, float dy);       // normalised, clamped to the field
-    void setQuad (int i, const std::array<float, 8>& q);
-    void resetQuad (int i);                        // the square; stops its vertex paths
-    void resetVertex (int i, int vertex);
-    void randomQuad (int i);
+    void setPoints (int i, const std::array<float, 8>& q, const std::array<bool, 4>& on);
+    void movePoint (int i, int k, float x, float y);   // to a place of the window, its shape turned or not; makes it if there is none
+    void removePoint (int i, int k);                   // with its movement
+    void removePoints (int i);                         // the loop alone
+    void randomPoints (int i);
+    void randomFill (int i);                           // a colour and an opacity that are heard
+    void setPointVolume (int i, int k, float volume);  // 0..1
+    /** The points of a square with its vertices pulled in from their corners (sessions from before the points): the ones that were in theirs, none. */
+    static std::array<bool, 4> pulledIn (const std::array<float, 8>& square);
     void setMute (int i, bool on);
     void setReverse (int i, bool on);
     void setLock (int i, bool on) { setLocks ({ i }, on); }
@@ -199,10 +216,11 @@ public:
     bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
-    /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" in its corner. */
+    /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" if there is no such point. */
     juce::String copyText (int i, int k) const;
     void setFill (int i, juce::Colour c);              // transparent = no fill
-    void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION
+    void setRotation (int i, float degrees);           // past an end it goes on round: -60 is 300
+    static float wholeTurn (float degrees) { return degrees < MIN_ROTATION || degrees > MAX_ROTATION ? degrees - 360.0f * std::floor (degrees / 360.0f) : degrees; }
     void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
     void setMoveSpeed (int i, float speed);            // clamped to 0..MAX_MOVE_SPEED
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
@@ -330,13 +348,15 @@ public:
     juce::AudioFormatManager formats;
     BufferPool pool;
 
+    /** Another sound for shape i's buffer (message thread). */
+    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file, const juce::String& builtIn = {});
+
 private:
     bool copyBuffer (int from, const std::set<int>& to);   // the buffer, region and reverse; false: no memory
     void timerCallback() override;
     void pushSequence();
     void ensureCapacities();
     void resetShapes (bool randomPlaces);
-    void publishBuffer (int i, std::unique_ptr<BufferData> b, const juce::String& name, const juce::File& file, const juce::String& builtIn = {});
     std::unique_ptr<BufferData> readAudio (juce::AudioFormatReader& reader, const juce::String& name, juce::String& error) const;
     std::unique_ptr<BufferData> readBuiltIn (const juce::String& name, juce::String& error) const;   // nullptr: no such sound
     void loadBuiltInSounds();                      // the first time: the eight of the original
@@ -359,6 +379,7 @@ private:
     std::array<uint64_t, NUM_SHAPES> shownIds {};   // BufferData::id with the version: a new buffer can have the same version
 
     juce::ThreadPool loader { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell loader") };
+    juce::ThreadPool writer { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell writer") };   // the recordings of a state (FilesOnTheWay)
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (Model)
     JUCE_DECLARE_NON_COPYABLE (Model)

@@ -14,6 +14,32 @@ static const char* SESSION_APP_ID = "Shell";
 static constexpr int SESSION_VERSION = 1;
 static const String DOT = String::fromUTF8 (" \xc2\xb7 ");
 
+/** The WAV files of a state that are still being written, in every instance: another one can be given that state at once (a track duplicated in a DAW), and waits for them. */
+class FilesOnTheWay
+{
+public:
+    static bool has (const File& f) { const ScopedLock sl (lock()); return files().contains (f.getFullPathName()); }
+    static void waitFor (const File& f)   // on a loader's thread
+    {
+        for (int k = 0; k < 2000 && has (f); ++k)
+        {
+            if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit()) return;
+            Thread::sleep (5);
+        }
+    }
+    /** From when the state is made until the file is there, or its job is gone. */
+    struct Mark
+    {
+        explicit Mark (const File& f) : path (f.getFullPathName()) { const ScopedLock sl (lock()); files().add (path); }
+        ~Mark() { const ScopedLock sl (lock()); files().remove (files().indexOf (path)); }
+        const String path;
+        JUCE_DECLARE_NON_COPYABLE (Mark)
+    };
+private:
+    static CriticalSection& lock() { static CriticalSection l; return l; }
+    static StringArray& files() { static StringArray f; return f; }   // twice if it is written twice
+};
+
 // ================================================================ parameters
 AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
@@ -307,6 +333,8 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
 Model::~Model()
 {
     stopTimer();
+    for (int k = 0; k < 2000 && writer.getNumJobs() > 0; ++k) Thread::sleep (5);   // a state that has been handed over names these files
+    writer.removeAllJobs (true, 10000);
     loader.removeAllJobs (true, 10000);
 }
 
@@ -315,7 +343,7 @@ void Model::resetShapes (bool random)
     for (auto& s : shapes)
     {
         const int i = s.index;
-        // the original's start: random places (kept below the sequence bar), square quads
+        // the original's start: random places (kept below the sequence bar), no points
         s.x = random ? 0.06f + 0.88f * rng.nextFloat() : 0.1f + 0.8f * (float) i / (NUM_SHAPES - 1);
         s.y = random ? 0.08f + 0.6f * rng.nextFloat() : 0.4f;
         s.volume = DEFAULT_VOLUME;
@@ -323,7 +351,9 @@ void Model::resetShapes (bool random)
         s.rotation = 0;
         s.moveSpeed = 1.0f;
         s.detune = 0;
-        s.quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        s.quad = Shape().quad;
+        s.on = {};
+        s.pointVolume = Shape().pointVolume;
         s.mute = s.reverse = s.lock = false;
         s.regionStart = 0;
         s.regionEnd = 1;
@@ -396,6 +426,12 @@ Point<float> Model::positionOf (int i) const
     return { engine.status.x[(size_t) i].load (relaxed), engine.status.y[(size_t) i].load (relaxed) };
 }
 
+std::array<float, 8> Model::turned (std::array<float, 8> q, float degrees)
+{
+    for (size_t k = 0; k < 4; ++k) ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees);
+    return q;
+}
+
 std::array<float, 8> Model::quadOf (int i) const
 {
     const auto& s = shapes[(size_t) i];
@@ -423,10 +459,15 @@ void Model::pushShape (int i)
     t.tone[n].store (tone, relaxed);
     t.drive[n].store (drive, relaxed);
     t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
-    t.rotation[n].store (jlimit (MIN_ROTATION, MAX_ROTATION, s.rotation), relaxed);
+    float peak = 0, peakAt = 0;
+    ShellEngine::fillPeak (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), peak, peakAt);
+    t.peak[n].store (peak, relaxed);
+    t.peakAt[n].store (peakAt, relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
+    t.rotation[n].store (s.rotation, relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
+    for (size_t k = 0; k < 4; ++k) t.pointVolume[n][k].store (s.on[k] ? s.pointVolume[k] : 0.0f, relaxed);
     t.mute[n].store (heard (i) ? 0 : 1, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
     t.locked[n].store (s.lock ? 1 : 0, relaxed);
@@ -532,52 +573,69 @@ void Model::nudgeSelected (float dx, float dy)
     moveShapes (pos);
 }
 
-void Model::setQuad (int i, const std::array<float, 8>& q)
+void Model::setPoints (int i, const std::array<float, 8>& q, const std::array<bool, 4>& on)
 {
-    if (auto* s = getShape (i)) { s->quad = q; pushShape (i); notifyShapes(); }
+    if (auto* s = getShape (i)) { s->quad = q; s->on = on; pushShape (i); notifyShapes(); }
 }
 
-void Model::resetQuad (int i)
-{
-    if (auto* s = getShape (i))
-    {
-        stopVertexPaths (i);
-        s->stoppedVertexPaths = {};
-        s->quad = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-        pushShape (i);
-        notifyShapes();
-    }
-}
-
-void Model::resetVertex (int i, int k)
+void Model::movePoint (int i, int k, float x, float y)
 {
     auto* s = getShape (i);
     if (s == nullptr || k < 0 || k >= 4) return;
-    stopVertexPath (i, k);
-    s->stoppedVertexPaths[(size_t) k] = {};
-    static const float corner[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-    s->quad[(size_t) (2 * k)] = corner[2 * k];
-    s->quad[(size_t) (2 * k + 1)] = corner[2 * k + 1];
+    if (! s->on[(size_t) k]) s->pointVolume[(size_t) k] = 1.0f;   // a new one
+    s->on[(size_t) k] = true;
+    x = jlimit (0.0f, EDIT_SIZE, x);
+    y = jlimit (0.0f, EDIT_SIZE, y);
+    ShellEngine::turnPoint (x, y, -s->rotation);
+    s->quad[(size_t) (2 * k)] = x;
+    s->quad[(size_t) (2 * k + 1)] = y;
     pushShape (i);
     notifyShapes();
 }
 
-void Model::randomQuad (int i)
+void Model::removePoint (int i, int k)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || k < 0 || k >= 4) return;
+    stopVertexPath (i, k);   // it stays where it was: it fades out there
+    s->stoppedVertexPaths[(size_t) k] = {};
+    s->on[(size_t) k] = false;
+    pushShape (i);
+    notifyShapes();
+}
+
+void Model::removePoints (int i) { for (int k = 0; k < 4; ++k) removePoint (i, k); }
+
+void Model::randomPoints (int i)
 {
     auto* s = getShape (i);
     if (s == nullptr) return;
-    stopVertexPaths (i);
-    // four random vertices, each inside its own quarter of the square (the original: 1..200 anywhere, which
-    // crosses the quad; in its quarter each vertex keeps a clear place)
-    static const float cx[4] = { 0, 1, 1, 0 }, cy[4] = { 0, 0, 1, 1 };
-    for (int k = 0; k < 4; ++k)
-    {
-        const float h = EDIT_SIZE * 0.5f;
-        s->quad[(size_t) (2 * k)] = cx[k] * h + rng.nextFloat() * h;
-        s->quad[(size_t) (2 * k + 1)] = cy[k] * h + rng.nextFloat() * h;
-    }
+    removePoints (i);
+    const int n = 1 + rng.nextInt (4);
+    for (int k = 0; k < n; ++k) movePoint (i, k, EDIT_SIZE * (0.05f + 0.95f * rng.nextFloat()), EDIT_SIZE * rng.nextFloat());
+}
+
+void Model::randomFill (int i)
+{
+    const float hue = rng.nextFloat(), saturation = rng.nextFloat(), lightness = 0.15f + 0.7f * rng.nextFloat(), alpha = 0.4f + 0.6f * rng.nextFloat();
+    setFill (i, Colour::fromHSL (hue, saturation, lightness, alpha));
+}
+
+void Model::setPointVolume (int i, int k, float v)
+{
+    auto* s = getShape (i);
+    if (s == nullptr || k < 0 || k >= 4) return;
+    s->pointVolume[(size_t) k] = jlimit (0.0f, 1.0f, v);
     pushShape (i);
     notifyShapes();
+}
+
+std::array<bool, 4> Model::pulledIn (const std::array<float, 8>& q)
+{
+    static const float corner[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+    std::array<bool, 4> on {};
+    for (int k = 0; k < 8; ++k) if (std::abs (q[(size_t) k] - corner[k]) > 1.0f) on[(size_t) (k / 2)] = true;
+    return on;
 }
 
 void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute = on; pushShape (i); notifyShapes(); } }
@@ -598,13 +656,11 @@ void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volum
 
 String Model::copyText (int i, int k) const
 {
-    const auto q = quadOf (i);
-    if (ShellEngine::copyLevel (q.data(), k) < 0.005f) return "off";
+    const auto q = pointsOf (i);
+    if (! shapes[(size_t) i].on[(size_t) k]) return "off";
     const auto p = engineParams();
-    float x = 0, y = 0;
-    ShellEngine::copyPlace (q.data(), k, rotationOf (i), x, y);
-    const double st = ShellEngine::copyInterval (y, ShellEngine::pitchFor (positionOf (i).y, p), p);
-    const int quarters = roundToInt (ShellEngine::copyBeats (x) * 4.0);
+    const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], ShellEngine::pitchFor (positionOf (i).y, p), p);
+    const int quarters = roundToInt (ShellEngine::copyBeats (q[(size_t) (2 * k)]) * 4.0);
     static const char* const parts[4] = { "", "1/4", "1/2", "3/4" };
     String late = quarters >= 4 ? String (quarters / 4) : String();
     if (quarters % 4 != 0) late << (late.isEmpty() ? "" : " ") << parts[quarters % 4];
@@ -613,7 +669,7 @@ String Model::copyText (int i, int k) const
 }
 
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
-void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = jlimit (MIN_ROTATION, MAX_ROTATION, d); pushShape (i); notifyShapes(); } }
+void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = wholeTurn (d); pushShape (i); notifyShapes(); } }
 
 void Model::setDetune (int i, float st) { if (auto* s = getShape (i)) { s->detune = jlimit (0.0f, DETUNE_MAX_ST, st); pushShape (i); notifyShapes(); } }
 void Model::setMoveSpeed (int i, float v) { if (auto* s = getShape (i)) { s->moveSpeed = jlimit (0.0f, MAX_MOVE_SPEED, v); pushShape (i); notifyShapes(); } }
@@ -712,6 +768,7 @@ void Model::setVertexPath (int i, int k, PathData p)
     auto* s = getShape (i);
     if (s == nullptr || k < 0 || k >= 4) return;
     if (! p.valid()) { stopVertexPath (i, k); return; }
+    s->on[(size_t) k] = true;
     s->quad[(size_t) (2 * k)] = p.x.front();
     s->quad[(size_t) (2 * k + 1)] = p.y.front();
     pushShape (i);
@@ -1170,6 +1227,8 @@ void Model::copyAll (int from, std::set<int> to)
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
         t.quad = s.quad;
+        t.on = s.on;
+        t.pointVolume = s.pointVolume;
         pushShape (k);
         for (int v = 0; v < 4; ++v)
             if (s.vertexPaths[(size_t) v].valid()) setVertexPath (k, v, s.vertexPaths[(size_t) v]);
@@ -1247,9 +1306,17 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         const auto pos = positionOf (i);
         o->setProperty ("x", r4 (s.moving() ? s.x : pos.x));
         o->setProperty ("y", r4 (s.moving() ? s.y : pos.y));
-        Array<var> q;
-        for (float v : s.quad) q.add (std::round (v * 100.0) / 100.0);
-        o->setProperty ("quad", q);
+        Array<var> points;   // one entry for each of the four: null = no such point
+        for (size_t k = 0; k < 4; ++k)
+        {
+            if (! s.on[k]) { points.add (var()); continue; }
+            auto pt = std::make_unique<DynamicObject>();
+            pt->setProperty ("x", std::round (s.quad[2 * k] * 100.0) / 100.0);
+            pt->setProperty ("y", std::round (s.quad[2 * k + 1] * 100.0) / 100.0);
+            pt->setProperty ("volume", r4 (s.pointVolume[k]));
+            points.add (var (pt.release()));
+        }
+        o->setProperty ("points", points);
         o->setProperty ("volume", r4 (s.volume));
         o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
         o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
@@ -1290,7 +1357,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
                     auto copy = std::make_shared<BufferData> (len, b->sr);
                     std::copy (b->L.begin(), b->L.begin() + len, copy->L.begin());
                     std::copy (b->R.begin(), b->R.begin() + len, copy->R.begin());
-                    loader.addJob ([this, copy, len, f] { writeWav (*copy, len, f); });
+                    writer.addJob ([this, copy, len, f, mark = std::make_shared<FilesOnTheWay::Mark> (f)] { writeWav (*copy, len, f); });
                 }
                 else if (! writeWav (*b, len, f)) f = File();
                 if (f != File()) { nameIfRecorded (i, b); in.file = f; in.bufferId = b->id; in.version = b->version.load(); }
@@ -1372,13 +1439,28 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         const var v = i < arr->size() ? (*arr)[i] : var();
         s.x = (float) num (v["x"], 0, 1, s.x);
         s.y = (float) num (v["y"], 0, 1, s.y);
-        static const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-        const auto* q = v["quad"].getArray();
-        for (int k = 0; k < 8; ++k)
-            s.quad[(size_t) k] = q != nullptr && q->size() == 8 ? (float) num ((*q)[k], -400, 600, sq[k]) : sq[k];
+        s.quad = Shape().quad;
+        s.on = {};
+        s.pointVolume = Shape().pointVolume;
+        if (const auto* points = v["points"].getArray())
+            for (size_t k = 0; k < 4 && (int) k < points->size(); ++k)
+            {
+                const var& pt = points->getReference ((int) k);
+                if (! pt.isObject()) continue;
+                s.on[k] = true;
+                s.quad[2 * k] = (float) num (pt["x"], POINT_MIN, POINT_MAX, START_X);
+                s.quad[2 * k + 1] = (float) num (pt["y"], POINT_MIN, POINT_MAX, START_Y);
+                s.pointVolume[k] = (float) num (pt["volume"], 0, 1, 1);
+            }
+        else if (const auto* q = v["quad"].getArray(); q != nullptr && q->size() == 8)   // from before the points
+        {
+            static const float corner[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+            for (int k = 0; k < 8; ++k) s.quad[(size_t) k] = (float) num ((*q)[k], 0, EDIT_SIZE, corner[k]);
+            s.on = pulledIn (s.quad);
+        }
         s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
         s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
-        s.rotation = (float) num (v["rotation"], MIN_ROTATION, MAX_ROTATION, 0);
+        s.rotation = wholeTurn ((float) num (v["rotation"], -360, 360, 0));   // -180..180 in older ones
         s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
         s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
         s.mute = (bool) v["mute"];
@@ -1394,6 +1476,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         for (int k = 0; k < 4; ++k)
         {
             s.vertexPaths[(size_t) k] = vp != nullptr && k < vp->size() ? varToPath ((*vp)[k], -400, 600) : PathData();
+            if (s.vertexPaths[(size_t) k].valid()) s.on[(size_t) k] = true;
             pool.setVertexPath (i, k, s.vertexPaths[(size_t) k].valid() ? std::make_unique<PathData> (s.vertexPaths[(size_t) k]) : nullptr);
         }
         pushShape (i);
@@ -1413,7 +1496,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
             continue;
         }
-        const File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
+        File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
+        if (f == File() && File::isAbsolutePath (path) && FilesOnTheWay::has (File (path))) f = File (path);
         if (f != File()) toLoad.push_back ({ i, f, {} });
         else
         {
@@ -1455,6 +1539,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             {
                 if (auto* job = ThreadPoolJob::getCurrentThreadPoolJob(); job != nullptr && job->shouldExit()) return;   // the model is going away
                 String error;
+                if (l.builtIn.isEmpty()) FilesOnTheWay::waitFor (l.file);
                 std::shared_ptr<BufferData> d ((l.builtIn.isNotEmpty() ? readBuiltIn (l.builtIn, error) : readFile (l.file, error)).release());
                 got->push_back ({ l.shape, l.file, l.builtIn, d, error });
             }
@@ -1551,7 +1636,7 @@ String Model::selectSession (int index)
 
 void Model::newSession()
 {
-    // empty buffers, shapes at random places with square quads, default settings (as the original's start)
+    // empty buffers, shapes at random places without points, default settings (as the original's start)
     const bool wasPlaying = flag ("play");
     for (const auto& d : PARAMS)
         if (auto* p = apvts.getParameter (d.id); p != nullptr && String (d.id) != "play")

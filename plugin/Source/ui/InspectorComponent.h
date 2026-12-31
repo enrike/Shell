@@ -92,7 +92,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override;   // a click on the title line of a card folds it
     void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS, 2 SHAPE (guide §3, "Cards that fold")
     juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : card == 1 ? settingsFold : shapeFold; }
-    ixi::ui::CardStack cards { *this };                // "shape", "sampling", "sessions", "settings", in the user's order
+    ixi::ui::CardStack cards { *this };                // "sampling", "shape", "sessions", "settings", in the user's order
     // for the tests
     const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
     const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }
@@ -103,9 +103,8 @@ public:
     std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
     ixi::SessionRow sessionRow { "Shell" };
     QuadEditor quad;   // the shape's square: ShellEditor puts it over the field, not in the panel
-    std::function<void()> onToggleSquare, onToggleEditPaths;
+    std::function<void()> onToggleEditPaths;
     ixi::ui::StyledButton editPathsBtn { "Edit Paths (E)", ixi::ui::StyledButton::normal(), 11.0f };
-    ixi::ui::StyledButton squareBtn { "Hide Square (Q)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::RegionSection region;
     /** A slider whose double-click runs onDoubleClick (Volume: every shape of the card back to the default). */
     struct ResetSlider : juce::Slider
@@ -121,13 +120,14 @@ public:
     void toggleOnCard (int which);
     std::array<bool, 3> togglesLit {};   // Mute, Reverse, Lock lit (all of the card's shapes on)   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
     std::map<int, float> volBase, volSet;
-    juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
+    juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation: its points turned
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
     ixi::ui::ConfirmButton clearSoundBtn { "Clear sound", ixi::ui::StyledButton::danger(), 11.0f };   // enabled while a shape of the card has sound
     juce::ComboBox recSourceBox;   // SAMPLING
     juce::ComboBox scaleBox;   // SETTINGS: on only with the Scale grid
     FillSwatch fillSwatch;
+    ixi::ui::StyledButton randomFillBtn { "Random Colour", ixi::ui::StyledButton::normal(), 11.0f };
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
@@ -202,6 +202,8 @@ private:
     ixi::ui::ConfirmButton resetDefaultsBtn { "reset to default", Btn::danger(), 10.0f };   // the last row of SETTINGS
     juce::Rectangle<int> sessionsFold, settingsFold, shapeFold;   // the title lines
     std::array<bool, 3> laidOutOpen { { false, false, true } };   // as setCardOpen's numbers
+    juce::String laidOutFor;   // the badges' widths and the cards' order of the last layout
+    int peaksShown = -1;
     void foldHead (ixi::ui::Heading&, ixi::ui::Badge&, bool open, juce::Rectangle<int>& line, juce::Rectangle<int> card);
     int layShape (juce::Rectangle<int>), laySampling (juce::Rectangle<int>), laySessions (juce::Rectangle<int>), laySettings (juce::Rectangle<int>);   // each card's bottom
     void syncFoldBadges();

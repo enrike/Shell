@@ -27,7 +27,6 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onToggleSequence = [this] { toggleSequence(); };
-    c.onToggleSquare = [this] { toggleSquare(); };
     c.onToggleEditPaths = [this] { toggleEditPaths(); };
     c.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
@@ -153,6 +152,7 @@ void ShellEditor::toggleSquare()
 {
     inspector.content.quad.cancelDrag();
     proc.model.squareVisible = ! proc.model.squareVisible;
+    if (! proc.model.squareVisible) proc.model.notifyToast ("The points' window is hidden (Q shows it).");
     proc.model.notifySettings();
 }
 
@@ -268,7 +268,6 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         case 's': toggleSequence(); return true;
         case 'q': toggleSquare(); return true;
         case 'e': toggleEditPaths(); return true;
-        case 'm': return true;   // held while dragging to record a movement: kept from the host (M mutes a track in many DAWs)
         case 'r':
             if (! rDown) { rDown = true; model.toggleSampling(); }   // held: it does not start and stop again and again
             return true;

@@ -23,42 +23,50 @@ static const Colour REC_GREEN { 0xff00c000 };
 static constexpr float SCOPE_GAIN = 115.0f;   // the oscilloscope: pixels for a sound of 1, before it is held at the line's height
 static constexpr double FINISHED_MS = 400.0;   // a slot that has just recorded is green this long
 
-/** " (stereo phase n°)" for a fill whose hue moves the right channel's effect, else empty. */
-static String stereoText (Colour fill)
+/** What a fill's hue does, for the tooltip: " (resonance at n Hz, spreads the copies n %)", else empty. */
+static String hueText (Colour fill)
 {
+    float amount = 0, at = 0;
+    ShellEngine::fillPeak (fill.getHue(), fill.getSaturationHSL(), fill.getFloatAlpha(), amount, at);
+    if (amount < 0.005f) return {};
     const float st = ShellEngine::stereoFor (fill.getHue(), fill.getSaturationHSL(), fill.getFloatAlpha());
-    if (std::abs (st) < 0.005f) return {};
-    return " (spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %)";
+    return " (resonance at " + String (roundToInt (ShellEngine::peakHz (at) / 10.0f) * 10) + " Hz"
+           + (std::abs (st) < 0.005f ? String() : ", spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %") + ")";
 }   // the original's record frame / line / just-recorded slot
 
-Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, Colour c, float thickness, Colour fill, float rotation)
+Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, const std::array<bool, 4>& on, Colour c, float thickness, Colour fill, bool box)
 {
     const float sx = r.getWidth() / EDIT_SIZE, sy = r.getHeight() / EDIT_SIZE;
     auto pt = [&] (float x, float y) { return Point<float> (r.getX() + x * sx, r.getY() + y * sy); };
-    Path quad, tail;
-    quad.startNewSubPath (pt (q[0], q[1]));
-    quad.lineTo (pt (q[2], q[3]));
-    quad.lineTo (pt (q[4], q[5]));
-    quad.lineTo (pt (q[6], q[7]));
-    quad.closeSubPath();
-    tail.startNewSubPath (pt (0, EDIT_SIZE * 0.5f));   // the tail: from the middle of the left edge to vertex 1
-    tail.lineTo (pt (q[0], q[1]));
-    if (std::abs (rotation) > 1.0e-3f)
+    // a line from the starting point to the first one, and on through the others (owner); from three on they close, between themselves: a figure with a tail, as the original's
+    Path p, inside, square;
+    int n = 0;
+    Point<float> first;
+    p.startNewSubPath (pt (START_X, START_Y));
+    for (size_t k = 0; k < 4; ++k)
     {
-        const auto t = AffineTransform::rotation (degreesToRadians (rotation), r.getCentreX(), r.getCentreY());
-        quad.applyTransform (t);
-        tail.applyTransform (t);
+        if (! on[k]) continue;
+        const auto at = pt (q[2 * k], q[2 * k + 1]);
+        p.lineTo (at);
+        if (n++ == 0) { first = at; inside.startNewSubPath (at); }
+        else inside.lineTo (at);
     }
+    const bool closed = n > 2;
+    if (closed) { p.lineTo (first); inside.closeSubPath(); }
+    square.addRectangle (r);
     if (fill.getAlpha() > 0)
     {
         g.setColour (fill);
-        g.fillPath (quad);
+        g.fillPath (closed ? inside : square);   // it is heard without a figure too, so it is seen
     }
-    Path p (quad);
-    p.addPath (tail);
+    if (box)
+    {
+        g.setColour (c.withMultipliedAlpha (0.45f));
+        g.strokePath (square, PathStrokeType (1.0f));
+    }
     g.setColour (c);
-    g.strokePath (p, PathStrokeType (thickness, PathStrokeType::mitered, PathStrokeType::rounded));
-    return p.getBounds().expanded (thickness * 0.5f);
+    if (n > 0) g.strokePath (p, PathStrokeType (thickness, PathStrokeType::curved, PathStrokeType::rounded));
+    return (box ? square.getBounds() : p.getBounds()).expanded (thickness * 0.5f);
 }
 
 FieldComponent::FieldComponent (Model& m) : model (m)
@@ -88,9 +96,7 @@ int FieldComponent::shapeAt (Point<float> px) const
         for (int i = NUM_SHAPES - 1; i >= 0; --i)
         {
             if ((model.selected.count (i) > 0) != (pass == 0)) continue;
-            // a turned shape reaches further: the bounds of its square turned
-            const float a = degreesToRadians (model.rotationOf (i));
-            const float half = std::max (8.0f, shapePx (i) * 0.5f * (std::abs (std::cos (a)) + std::abs (std::sin (a)))) + 3.0f;
+            const float half = std::max (8.0f, shapePx (i) * 0.5f) + 3.0f;
             const auto c = toPx (model.positionOf (i));
             if (std::abs (px.x - c.x) <= half && std::abs (px.y - c.y) <= half) return i;
         }
@@ -193,7 +199,12 @@ void FieldComponent::timerCallback()
     }
     if (const int rec = model.recSlot(); rec != seenRec) { if (seenRec >= 0) finishedAt = now; seenRec = rec; }
     updateFrameRate();
-    if (needsFrame()) repaint();
+    switch (nextFrame())
+    {
+        case Frame::Whole: repaint(); paintedAt = {}; break;
+        case Frame::Parts: for (const auto& r : movingParts()) repaint (r); paintedAt = {}; break;
+        case Frame::None:  break;
+    }
 }
 
 const std::vector<int>& FieldComponent::pathHandles (int shape) const
@@ -261,28 +272,51 @@ void FieldComponent::updateFrameRate()
     if (getTimerInterval() != ms) startTimer (ms);
 }
 
-bool FieldComponent::needsFrame()
+FieldComponent::Frame FieldComponent::nextFrame()
 {
-    // idle (stopped, nothing moving or animating) the field is not repainted 15 times a second
-    if (drag != Drag::None || recordingPath || model.isPlaying() || model.isSampling() || model.isLoading())
-    {
-        idleKey = {};   // the first idle tick after this draws the last frame (the playheads back to the start)
-        return true;
-    }
+    // Drawing the whole field, 30 or 60 times a second, is most of what the app costs: with everything still only the lines under the shapes and the metronome's dot
+    // change, and of what moves, its shape. Idle, nothing is drawn.
     const double now = Time::getMillisecondCounterHiRes();
+    bool whole = drag != Drag::None || recordingPath || ! dropTo.empty() || model.isLoading() || now - finishedAt < FINISHED_MS + 100.0;
+    bool parts = model.isPlaying() || model.isSampling();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        whole = whole || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0);   // rings, and lines across the field
+        parts = parts || model.shapes[(size_t) i].moving() || model.shapes[(size_t) i].vertexMoving();
+    }
+    // host automation and the host's tempo change these without a notification
+    const auto p = model.engineParams();
+    const std::array<float, 12> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
+                                     model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded(), model.isPlaying() ? 1.0f : 0.0f, model.isSampling() ? 1.0f : 0.0f };
+    if (key != idleKey) whole = true;
+    idleKey = key;
+    if (whole || std::exchange (wasWhole, whole)) { wasWhole = whole; return Frame::Whole; }   // and once more when it is over
+    if (std::exchange (hadParts, parts)) return Frame::Parts;                                  // the last one: the playheads back to the start
+    return parts ? Frame::Parts : Frame::None;
+}
+
+Rectangle<int> FieldComponent::shapeArea (int i) const
+{
+    // with its frame, umbrella and line
+    const float half = shapePx (i) * 0.5f + 26.0f;
+    return Rectangle<float> (2 * half, 2 * half).withCentre (toPx (model.positionOf (i))).getSmallestIntegerContainer();
+}
+
+RectangleList<int> FieldComponent::movingParts() const
+{
+    RectangleList<int> parts;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         const auto& s = model.shapes[(size_t) i];
-        if (s.moving() || s.vertexMoving() || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0)) return true;
+        if (s.moving() || s.vertexMoving()) { parts.add (paintedAt[(size_t) i]); parts.add (shapeArea (i)); }
+        else parts.add (lineAt[(size_t) i]);
     }
-    if (now - finishedAt < FINISHED_MS + 100.0) return true;
-    // host automation and the host's tempo change these without a notification
-    const auto p = model.engineParams();
-    const std::array<float, 10> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
-                                     model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded() };
-    if (key == idleKey) return false;
-    idleKey = key;
-    return true;
+    if (barVisible())
+    {
+        parts.add (pulseArea().getSmallestIntegerContainer().expanded (1));
+        if (model.recSlot() >= 0) parts.add (slotArea (0).getUnion (slotArea (NUM_SHAPES - 1)).withTop (0).withBottom (SLOT_BOTTOM * unitPx()).getSmallestIntegerContainer().expanded (12, 2));
+    }
+    return parts;
 }
 
 void FieldComponent::updateCursor()
@@ -468,6 +502,8 @@ void FieldComponent::paintBar (Graphics& g)
     {
         // the metronome (owner): lit on each beat; red while sampling, as "sample ->"
         const auto dot = pulseArea();
+        const Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (dot.getSmallestIntegerContainer().expanded (1));
         const Colour dc = sampling ? Colour (0xffff0000) : c;
         g.setColour (dc.withMultipliedAlpha (0.35f));
         g.drawEllipse (dot.reduced (0.5f), 1.0f);
@@ -510,13 +546,19 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const auto c = toPx (model.positionOf (i));
     const float sz = shapePx (i);
     const auto r = Rectangle<float> (sz, sz).withCentre (c);
+    const auto area = shapeArea (i);
+    paintedAt[(size_t) i] = paintedAt[(size_t) i].getUnion (area);   // all of it since the last frame
+    const double now = Time::getMillisecondCounterHiRes(), since = now - startedAt[(size_t) i];
+    // each one inside its own part: one rectangle is far cheaper to draw in than a list of them
+    const Graphics::ScopedSaveState saved (g);
+    if (! (startedAt[(size_t) i] > 0 && since < 500.0) && ! g.reduceClipRegion (area)) return;   // (its ring and the line from the slot go out of it)
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (a);
-    const auto drawn = drawShape (g, r, model.quadOf (i), col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation).getUnion (r);
-
-    const double now = Time::getMillisecondCounterHiRes();
-    const double since = now - startedAt[(size_t) i];
+    const auto drawn = r.expanded (0.75f);
     paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
+    const bool selected = model.selected.count (i) > 0;
+    if (! g.clipRegionIntersects (drawn.expanded (selected ? 4.0f : 1.0f).withTrimmedTop (s.lock ? -12.0f : 0.0f).withTrimmedRight (s.lock ? -11.0f : 0.0f).getSmallestIntegerContainer())) return;   // only its line
+    drawShape (g, r, model.pointsOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a));
     if (startedAt[(size_t) i] > 0 && since < FINISHED_MS)
     {
         // the original's green frame, when a recording reaches it
@@ -559,7 +601,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
         g.fillPath (dome);
         g.strokePath (stem, PathStrokeType (1.3f));
     }
-    if (model.selected.count (i) > 0)
+    if (selected)
     {
         // the guide's selection mark: blue 1 px frame 3 px out, white 1 px line inside it
         const auto rr = drawn.toNearestInt().toFloat();
@@ -588,6 +630,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 {
     // a line under the shape, two things in one (owner): red up to the play position in its region, and it vibrates with what the
     // shape sounds like now, as an oscilloscope. Straight when stopped or silent
+    lineAt[(size_t) i] = {};
     if (model.bufferSeconds (i) <= 0) return;
     const auto& s = model.shapes[(size_t) i];
     const bool playing = model.isPlaying();
@@ -596,6 +639,9 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
     t = jlimit (0.0f, 1.0f, t);
     const float height = std::min (9.0f, 0.2f * shapePx (i));   // how far it swings, each way
     const float x0 = r.getX(), w = r.getWidth(), y0 = playheadY (r, height);   // r: the turned shape's bounds
+    lineAt[(size_t) i] = Rectangle<float> (x0, y0 - height, w, 2 * height).expanded (3.0f, 1.0f).getSmallestIntegerContainer();
+    const Graphics::ScopedSaveState saved (g);
+    if (! g.reduceClipRegion (lineAt[(size_t) i])) return;
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour rest = (ink() == Colours::black ? Colour (0xff94a3b8) : Colour (0xff6b7280)).withAlpha (a), played = Colour (0xffe11d48).withAlpha (a);
 
@@ -636,7 +682,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 
 void FieldComponent::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
-    // the mouse wheel over a shape: its volume (and its size); with Ctrl / Cmd its rotation (the effect's speed);
+    // the mouse wheel over a shape: its volume (and its size); with Ctrl / Cmd its rotation;
     // over a selected one, every selected shape's. Shift: finer
     const int i = shapeAt (e.position);
     if (i < 0) return;
@@ -711,7 +757,7 @@ void FieldComponent::paint (Graphics& g)
     if (recordingPath)
     {
         g.setColour (Colour (0xffff0000));
-        g.setFont (sans (11.0f));
+        g.setFont (sans (13.0f));
         g.drawText (String::fromUTF8 ("\xe2\x97\x8f recording the movement (let go to replay it)"), getLocalBounds().reduced (10).removeFromBottom (18),
                     Justification::centredRight);
     }
@@ -731,12 +777,6 @@ void FieldComponent::paint (Graphics& g)
 // ---------------------------------------------------------------- mouse
 void FieldComponent::endDrag()
 {
-    if (recordingPath && ! moved)   // M + click: nothing to record, what moved goes on
-    {
-        recordingPath = false;
-        paths.clear();
-        model.setMovePaths (stoppedPaths);
-    }
     if (recordingPath)
     {
         recordingPath = false;
@@ -879,8 +919,8 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         return;
     }
 
-    // a point of a path, over the shapes: one that moves passes over them. M held: a drag records, as always
-    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! (recordKeyDown != nullptr && recordKeyDown()))
+    // a point of a path, over the shapes: one that moves passes over them. Ctrl held: a drag records, as always
+    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! (mods.isCommandDown() || mods.isCtrlDown()))
     {
         drag = Drag::PathPoint;
         pathPoint = point;
@@ -931,17 +971,12 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         axis = -1;
         dragFrom.clear();
         stoppedPaths.clear();
-        recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
+        recordingPath = false;
         bool moving = false;
         for (int i : model.selected) moving = moving || model.shapes[(size_t) i].moving();
-        clickOrDrag.press (e, moving && ! recordingPath);
-        grabShapes (recordingPath);
-        if (recordingPath)
-        {
-            pathStart = Time::getMillisecondCounterHiRes();
-            paths.assign (dragFrom.size(), PathData());
-            recordPoint();
-        }
+        ctrlRecords = mods.isCommandDown() || mods.isCtrlDown();   // not a letter: Linux stops a trackpad while one is held; not Alt: the window managers take it
+        clickOrDrag.press (e, moving);
+        grabShapes (false);
         updateCursor();
         updateFrameRate();
         return;
@@ -1000,11 +1035,24 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         if (! moved && ! clickOrDrag.isDrag (e)) return;
         if (! moved && ! recordingPath)
         {
+            if (ctrlRecords)
+            {
+                // known only now: a click with it adds the shape to the selection or takes it out
+                if (addedOnDown) model.selectOnly (grabbedIndex);
+                recordingPath = true;
+            }
             // from where they are now; the one under the pointer from where it was pressed, so that it comes to the pointer
             const auto pressed = dragFrom;
             grabShapes (true);
-            for (size_t k = 0; k < dragFrom.size() && k < pressed.size(); ++k)
-                if (dragFrom[k].first == grabbedIndex && pressed[k].first == grabbedIndex) dragFrom[k].second = pressed[k].second;
+            for (auto& now : dragFrom)
+                for (const auto& was : pressed)
+                    if (now.first == grabbedIndex && was.first == grabbedIndex) now.second = was.second;
+            if (recordingPath)
+            {
+                pathStart = Time::getMillisecondCounterHiRes();
+                paths.assign (dragFrom.size(), PathData());
+                recordPoint();
+            }
         }
         moved = true;
         if (axisLock)
@@ -1081,9 +1129,9 @@ void FieldComponent::mouseDoubleClick (const MouseEvent& e)
     const int index = shapeAt (e.position);
     if (index < 0 || slotAt (e.position) >= 0 || pathPointAt (e.position).shape >= 0) return;
     const auto targets = model.targetsFor (index);
-    for (int k : targets) model.resetQuad (k);   // as the original: back to the square, vertex paths stopped
-    model.notifyToast (targets.size() > 1 ? String ("The selected shapes: back to the square (no effects).")
-                                          : String ("Shape ") + SHAPE_COLOUR_NAMES[index] + ": back to the square (no effects).");
+    for (int k : targets) model.removePoints (k);
+    model.notifyToast (targets.size() > 1 ? String ("The selected shapes: no points, the loop alone.")
+                                          : String ("Shape ") + SHAPE_COLOUR_NAMES[index] + ": no points, the loop alone.");
 }
 
 void FieldComponent::mouseMove (const MouseEvent& e)
@@ -1118,9 +1166,9 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     m.addSeparator();
     m.addItem (5, "snap to pitch 0");
     m.addItem (6, "stop movement", s.moving());
-    m.addItem (7, "stop vertex paths", s.vertexMoving());
-    m.addItem (8, "reset shape");
-    m.addItem (9, "random shape");
+    m.addItem (7, "stop the points' movement", s.vertexMoving());
+    m.addItem (8, "remove all points");
+    m.addItem (9, "random points");
     m.addSeparator();
     bool anyMoves = false;
     for (const auto& sh : model.shapes) anyMoves = anyMoves || sh.moving() || sh.vertexMoving();
@@ -1153,8 +1201,8 @@ void FieldComponent::showShapeMenu (int index)
             case 5: for (int k : targets) md.snapToPitch0 (k); break;
             case 6: for (int k : targets) md.stopMovement (k); break;
             case 7: for (int k : targets) md.stopVertexPaths (k); break;
-            case 8: for (int k : targets) md.resetQuad (k); break;
-            case 9: for (int k : targets) md.randomQuad (k); break;
+            case 8: for (int k : targets) md.removePoints (k); break;
+            case 9: for (int k : targets) md.randomPoints (k); break;
             case 10: md.stopAllPaths(); md.notifyToast ("Every movement stopped."); break;
             case 11: md.randomPlaces(); break;
             case 12: if (md.isPlaying() == wasPlaying) md.pressPlay(); break;   // only what the menu said
@@ -1197,7 +1245,7 @@ String FieldComponent::getTooltip()
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
       << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase())
-      << stereoText (s.fill) << "\n"
+      << hueText (s.fill) << "\n"
       << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (Ctrl / Cmd + wheel)\n"
       << (s.moving() || s.vertexMoving() ? "movement: x" + String (s.moveSpeed, 2) + "\n" : String())
       << "copies: ";

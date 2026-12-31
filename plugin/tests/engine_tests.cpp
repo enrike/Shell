@@ -120,18 +120,17 @@ struct Rig
     }
 };
 
-const float SQUARE[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+/** Shape n with these points, or only the first of them. */
+void setPoints (Rig& r, int n, const float* xy, int count = 4)
+{
+    for (int k = 0; k < 2 * count; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = xy[k];
+    for (int k = 0; k < 4; ++k) r.e->shapes.pointVolume[(size_t) n][(size_t) k] = k < count ? 1.0f : 0.0f;
+}
 
 void testHelpers()
 {
-    const auto v = ShellEngine::quadValues (SQUARE);
-    bool zero = true;
-    for (float x : v) zero = zero && x == 0;
-    check (zero, "the untouched square gives eight zeros");
-    const float q[8] = { 10, 20, 199 - 30, 40, 199 - 50, 199 - 60, 70, 199 - 80 };
-    const auto w = ShellEngine::quadValues (q);
-    check (w[0] == 10 && w[1] == 20 && w[2] == 30 && w[3] == 40 && w[4] == 50 && w[5] == 60 && w[6] == 70 && w[7] == 80,
-           "quad values: each vertex inward from its own corner");
+    check (ShellEngine::copyLevel (START_X, START_Y, 1) == 0 && near (ShellEngine::copyLevel (START_X, 0, 1), 1, 1e-6) && near (ShellEngine::copyLevel (EDIT_SIZE, START_Y, 0.5f), 0.125, 1e-6)
+               && ShellEngine::copyLevel (EDIT_SIZE, 0, 0) == 0, "a point: silent on the starting point, else as loud as its volume says, wherever it is");
 
     check (ShellEngine::slotSamples (2, 120, SR) == (int) std::lround (SR), "2 beats at 120 bpm = 1 s");
     check (ShellEngine::slotSamples (1, 60, SR) == (int) std::lround (SR), "1 beat at 60 bpm = 1 s");
@@ -612,7 +611,7 @@ void testEffectsOff()
     Rig t;
     t.shape (0, 0.5f, 1.0f, makeBuffer (t.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
     const float q[8] = { 50, 100, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-    for (int k = 0; k < 8; ++k) t.e->shapes.quad[0][(size_t) k] = q[k];
+    setPoints (t, 0, q);
     t.e->shapes.tone[0] = -0.8f;
     t.e->shapes.drive[0] = 0.8f;
     t.run (t.frames (1.0));
@@ -624,13 +623,6 @@ void testEffectsOff()
     check (std::abs (with - 0.25f) > 0.02f && near (without, 0.25, 0.002), "Effects off: dry, without copies nor fill (" + std::to_string (with) + ", " + std::to_string (without) + ")");
 }
 
-/** A quad from its eight values (1H 1V 2H 2V 3H 3V 4H 4V). */
-void setValues (Rig& r, int n, const float (&v)[8])
-{
-    const float E = EDIT_SIZE;
-    const float q[8] = { v[0], v[1], E - v[2], v[3], E - v[4], E - v[5], v[6], E - v[7] };
-    for (int k = 0; k < 8; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = q[k];
-}
 
 float rmsOf (const std::vector<float>& x, size_t from, size_t to)
 {
@@ -638,6 +630,45 @@ float rmsOf (const std::vector<float>& x, size_t from, size_t to)
     size_t n = 0;
     for (size_t i = from; i < std::min (to, x.size()); ++i) { s += x[i] * x[i]; ++n; }
     return (float) std::sqrt (s / std::max<size_t> (1, n));
+}
+
+void testRotation()
+{
+    auto near2 = [] (float x, float y, float a, float b) { return std::abs (x - a) < 0.01f && std::abs (y - b) < 0.01f; };
+    float x = 150, y = 60;
+    ShellEngine::turnPoint (x, y, 90);
+    const bool quarter = near2 (x, y, EDIT_SIZE - 60, 150);
+    ShellEngine::turnPoint (x, y, -90);
+    bool back = near2 (x, y, 150, 60), circle = true;
+    const float half = EDIT_SIZE * 0.5f;
+    for (int d = 0; d <= 360; d += 7)
+        for (const auto& p : { std::pair<float, float> { 0, 0 }, { EDIT_SIZE, 30 }, { 120, 90 } })
+        {
+            float a = p.first, b = p.second;
+            ShellEngine::turnPoint (a, b, (float) d);
+            circle = circle && std::abs (std::hypot (a - half, b - half) - std::hypot (p.first - half, p.second - half)) < 0.05f && a > POINT_MIN - 0.1f && b < POINT_MAX + 0.1f;
+            ShellEngine::turnPoint (a, b, (float) -d);
+            back = back && std::abs (a - p.first) < 0.05f && std::abs (b - p.second) < 0.05f;
+        }
+    check (quarter && back && circle, "a point turned: on a circle round the middle, and it comes back");
+
+    // it sounds as the points moved there by hand
+    auto tone = [] (int i) { return 0.3f * (float) std::sin (i * 0.031) * (float) std::sin (i * 0.0004); };
+    auto play = [&] (float degrees, bool byHand)
+    {
+        Rig r;
+        r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.5), SR, tone));
+        float q[4] = { 60, 30, 150, 140 };
+        if (byHand) for (int k = 0; k < 2; ++k) { ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees); ShellEngine::keepInside (q[2 * k], q[2 * k + 1]); }
+        else r.e->shapes.rotation[0] = degrees;
+        setPoints (r, 0, q, 2);
+        r.run (r.frames (3.0));
+        return r.L;
+    };
+    const auto turned = play (130, false), hand = play (130, true), still = play (0, false);
+    float same = 0, other = 0;
+    for (size_t i = 0; i < turned.size(); ++i) { same = std::max (same, std::abs (turned[i] - hand[i])); other = std::max (other, std::abs (turned[i] - still[i])); }
+    check (same < 1e-6f && other > 0.005f, "the rotation: as the points moved by hand, and another sound (" + std::to_string (same) + ", " + std::to_string (other) + ")");
 }
 
 void testCopies()
@@ -656,16 +687,6 @@ void testCopies()
         }
     check (notes, "copies: with a scale, always one of its notes");
 
-    {
-        // turned with the shape, about the middle, and never out of the area; how loud it is does not change
-        const float q[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 20, EDIT_SIZE * 0.5f };
-        float x = 0, y = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0;
-        ShellEngine::copyPlace (q, 3, 0, x, y);
-        ShellEngine::copyPlace (q, 3, 90, x2, y2);
-        ShellEngine::copyPlace (q, 0, 45, x3, y3);
-        check (x == 20 && y == EDIT_SIZE * 0.5f && near (x2, EDIT_SIZE * 0.5f, 1e-3) && near (y2, 20, 1e-3) && near (x3, EDIT_SIZE * 0.5f, 1e-3) && y3 == 0, "copies: the rotation turns their places");
-    }
-
     // a click at the start of a loop of a beat and a half; vertex 1 to (x, y) in the area
     const int beat = (int) std::lround (0.5 * SR), len = 3 * beat / 2;
     auto run = [&] (float x, float y, bool reverse, double seconds, std::function<float (int)> sound, const std::function<void (Rig&)>& set = {})
@@ -676,6 +697,7 @@ void testCopies()
         r->e->shapes.reverse[0] = reverse ? 1 : 0;
         r->e->shapes.quad[0][0] = x;
         r->e->shapes.quad[0][1] = y;
+        r->e->shapes.pointVolume[0][0] = x > 0 || y > 0 ? 1.0f : 0.0f;
         if (set) set (*r);
         r->run (r->frames (seconds));
         return r;
@@ -746,7 +768,9 @@ void testCopies()
         {
             g.e->shapes.regionStart[0] = 0.3f;
             g.e->shapes.regionEnd[0] = 0.7f;
-            g.e->shapes.quad[0][4] = 0.3f * EDIT_SIZE;   // vertex 3, at the bottom
+            g.e->shapes.quad[0][4] = 0.3f * EDIT_SIZE;   // point 3, at the bottom
+            g.e->shapes.quad[0][5] = EDIT_SIZE;
+            g.e->shapes.pointVolume[0][2] = 1.0f;
         });
         const size_t from = (size_t) r->frames (2.0), n = (size_t) r->frames (1.5);
         const double in1 = power (r->L, from, n, 300.0), up = power (r->L, from, n, 600.0), down = power (r->L, from, n, 150.0);
@@ -773,6 +797,7 @@ void testCopies()
         r->run (r->frames (4.0), 256, [&] (long f)
         {
             r->e->shapes.y[0] = 0.5f + 0.4f * (float) std::sin ((double) f / SR * 3.0);
+            r->e->shapes.pointVolume[0][1] = 1.0f;
             r->e->shapes.quad[0][2] = EDIT_SIZE * (0.5f + 0.5f * (float) std::sin ((double) f / SR * 2.0));
             r->e->shapes.quad[0][3] = EDIT_SIZE * (0.5f + 0.5f * (float) std::cos ((double) f / SR * 5.0));
         });
@@ -801,7 +826,7 @@ void testCopies()
         {
             r.shape (n, 1.0f, 0.5f, makeBuffer (r.frames (2.0), SR, tone));
             const float q[8] = { 60, 0, 120, 0, 30, 0, 90, 0 };
-            for (int k = 0; k < 8; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = q[k];
+            setPoints (r, n, q);
         }
         r.run (r.frames (0.3));
         auto load = [&r] { const auto a = std::chrono::steady_clock::now(); r.run (r.frames (1.0), 64); return 100.0 * std::chrono::duration<double> (std::chrono::steady_clock::now() - a).count(); };
@@ -814,15 +839,14 @@ void testCopies()
 
 void testFill()
 {
-    // the untouched square is the dry sound at unity, also turned and with a spread
+    // a shape without points is the dry sound at unity, also with a spread
     {
         Rig r;
         r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
-        r.e->shapes.rotation[0] = 70.0f;
         r.e->shapes.stereo[0] = 1.0f;
         r.run (r.frames (0.4));
         const size_t from = (size_t) r.frames (0.2);
-        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3) && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3), "untouched square: dry at unity, turned too");
+        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3) && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3), "no points: dry at unity");
     }
     // the fill: none or mid grey = nothing, dark = low-pass, light = high-pass, saturated = drive
     {
@@ -851,6 +875,31 @@ void testFill()
     const float quiet = sineRms (200, 0, 0, 0.1f), driven = sineRms (200, 0, 1, 0.1f), loud = sineRms (200, 0, 1, 1.0f);
     check (driven > quiet * 2 && loud < 0.5f, "drive: louder when quiet, never above full scale when loud (" + std::to_string (quiet) + " -> "
                                                    + std::to_string (driven) + ", " + std::to_string (loud) + ")");
+}
+
+/** The fill's hue: a resonance, low at red and high at violet. */
+void testHue()
+{
+    auto of = [] (float hue, float s, float a) { float amount = 0, at = 0; ShellEngine::fillPeak (hue, s, a, amount, at); return std::pair<float, float> { amount, at }; };
+    check (near (of (0, 1, 1).second, 0, 1e-6) && near (of (0.75f, 1, 1).second, 1, 1e-6) && of (1 / 3.0f, 1, 1).second > 0.4f && of (0.999f, 1, 1).second < 0.01f
+               && near (of (0.3f, 0, 1).first, 0, 1e-6) && near (of (0.3f, 0.5f, 0.5f).first, 0.25, 1e-6),
+           "hue: red low, violet high, no jump round the circle; saturation x opacity scale it");
+    auto level = [] (double hz, float amount, float at)
+    {
+        Rig r;
+        const double w = 2 * 3.141592653589793 * hz / SR;
+        const int len = (int) std::lround (std::round (0.5 * hz) / hz * SR);
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [w] (int i) { return 0.2f * (float) std::sin (w * i); }));
+        r.e->shapes.peak[0] = amount;
+        r.e->shapes.peakAt[0] = at;
+        r.run (r.frames (0.6));
+        return rmsOf (r.L, (size_t) r.frames (0.3), r.L.size());
+    };
+    const float at = of (1 / 3.0f, 1, 1).second;   // green
+    const float mid = ShellEngine::peakHz (at), low = 180, dryLow = level (low, 0, 0), dryMid = level (mid, 0, 0);
+    const float redLow = level (low, 1, 0) / dryLow, redMid = level (mid, 1, 0) / dryMid, greenLow = level (low, 1, at) / dryLow, greenMid = level (mid, 1, at) / dryMid;
+    check (redLow > 1.6f && redMid < 0.5f && greenMid > 1.6f && greenLow < 0.5f,
+           "hue: red brings the lows forward, green the middle (red " + std::to_string (redLow) + ", " + std::to_string (redMid) + "; green " + std::to_string (greenLow) + ", " + std::to_string (greenMid) + ")");
 }
 
 /** The numbered pitch references: at least three in view in any range (guide §3, 2026-12-22). */
@@ -887,8 +936,8 @@ void testSpread()
     {
         auto r = std::make_unique<Rig>();
         r->shape (0, 0.5f, 1.0f, makeBuffer (r->frames (1.0), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.02); }));
-        const float v[8] = { 60, 40, 0, 0, 70, 30, 0, 0 };   // vertices 1 (left) and 3 (right)
-        setValues (*r, 0, v);
+        const float q[4] = { 60, 40, 130, 170 };
+        setPoints (*r, 0, q, 2);
         r->e->shapes.stereo[0] = stereo;
         r->run (r->frames (1.5));
         float d = 0;
@@ -907,18 +956,19 @@ void testBlockSizeIndependence()
         r.shape (0, 0.3f, 0.8f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.01); }));
         r.shape (1, 0.8f, 0.6f, makeBuffer (r.frames (0.2), SR, [] (int i) { return (float) (i % 100) / 200.0f; }));
         const float q[8] = { 30, 60, EDIT_SIZE - 20, 40, EDIT_SIZE - 30, EDIT_SIZE - 50, 60, EDIT_SIZE };
-        for (int k = 0; k < 8; ++k) r.e->shapes.quad[1][(size_t) k] = q[k];
+        setPoints (r, 1, q);
         r.e->shapes.reverse[0] = 1;
-        // more copies, a fill and a rotation
+        // more copies and a fill
         r.shape (2, 0.5f, 0.8f, makeBuffer (r.frames (0.4), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.003); }));
         const float qg[8] = { 120, 199, 100, 199, 100, 100, 199, 120 };
-        for (int k = 0; k < 8; ++k) r.e->shapes.quad[2][(size_t) k] = qg[k];
+        setPoints (r, 2, qg);
         r.shape (3, 0.4f, 0.8f, makeBuffer (r.frames (0.25), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.05); }));
         const float qf[8] = { 90, 60, 150, 80, 100, 120, 199, 50 };
-        for (int k = 0; k < 8; ++k) r.e->shapes.quad[3][(size_t) k] = qf[k];
+        setPoints (r, 3, qf);
         r.e->shapes.tone[3] = -0.4f;
         r.e->shapes.drive[3] = 0.5f;
-        r.e->shapes.rotation[3] = 90.0f;
+        r.e->shapes.peak[3] = 0.5f;
+        r.e->shapes.peakAt[3] = 0.6f;
         r.p.sampling = true;
         r.input = [] (long f) { return 0.3f * (float) std::sin ((double) f * 0.02); };
         r.pool.ensureBlanks (ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
@@ -1374,6 +1424,7 @@ void testNoAllocation()
     r.prepareBuffers();
     r.shape (0, 0.2f, 0.7f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.03); }));
     for (int k = 0; k < 8; ++k) r.e->shapes.quad[0][(size_t) k] = (k % 2 == 0 ? 120.0f : 199.0f) - (float) k * 9.0f;
+    for (auto& v : r.e->shapes.pointVolume[0]) v = 1.0f;
     r.e->shapes.tone[0] = 0.5f;
     r.e->shapes.drive[0] = 0.5f;
     auto path = std::make_unique<PathData>();
@@ -1390,7 +1441,7 @@ void testNoAllocation()
     for (int k = 0; k < (int) (SR * 3 / 512); ++k)
     {
         for (int n = 0; n < 8; ++n) r.e->shapes.quad[0][(size_t) n] = (float) ((k * 7 + n * 50) % 200);   // copies that come, go and jump
-        r.e->shapes.rotation[0] = (float) (k % 180);
+        for (int n = 0; n < 4; ++n) r.e->shapes.pointVolume[0][(size_t) n] = (float) ((k / 20 + n) % 3) * 0.5f;
         r.e->process (in.data(), in.data(), l.data(), rr.data(), 512, r.p);
     }
     gTrap = false;
@@ -1469,22 +1520,24 @@ void testNotANumber()
     Rig r;
     r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
     r.e->shapes.quad[0][0] = 90.0f;
+    r.e->shapes.pointVolume[0][0] = 1.0f;
     const Params good = r.p;
     r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = nan;
     r.p.syncToHost = r.p.hostValid = r.p.hostPlaying = true;
     r.p.hostBpm = r.p.hostPpq = (double) nan;
     r.e->shapes.volume[0] = nan;
     r.e->shapes.y[0] = nan;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.rotation[0] = r.e->shapes.stereo[0] = nan;
-    r.e->shapes.quad[0][0] = r.e->shapes.quad[0][3] = nan;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = r.e->shapes.peak[0] = r.e->shapes.peakAt[0] = nan;
+    r.e->shapes.quad[0][0] = r.e->shapes.quad[0][3] = r.e->shapes.pointVolume[0][1] = nan;
     r.input = [nan] (long) { return nan; };
     r.run (r.frames (0.3));
     r.p = good;
     r.e->shapes.volume[0] = 1.0f;
     r.e->shapes.y[0] = 0.5f;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.rotation[0] = r.e->shapes.stereo[0] = 0.0f;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = r.e->shapes.peak[0] = r.e->shapes.peakAt[0] = 0.0f;
     r.e->shapes.quad[0][0] = 90.0f;
     r.e->shapes.quad[0][3] = 0.0f;
+    r.e->shapes.pointVolume[0][1] = 0.0f;
     r.run (r.frames (0.6));
     bool finite = true;
     for (float v : r.L) finite = finite && std::isfinite (v);
@@ -1492,6 +1545,7 @@ void testNotANumber()
 
     Rig h;   // a float WAV with values like 1e30, then a normal one
     h.shape (0, 0.5f, 1.0f, makeBuffer (h.frames (0.2), SR, [] (int i) { return i % 2 ? 1e30f : -3e38f; }));
+    for (auto& v : h.e->shapes.pointVolume[0]) v = 1.0f;
     h.e->shapes.quad[0][0] = 150;
     h.e->shapes.quad[0][3] = 150;
     h.e->shapes.quad[0][6] = 150;
@@ -1536,7 +1590,7 @@ void testStress()
         r.shape (n, (float) n / 7.0f, 1.0f, makeBuffer (r.frames (0.1 + 0.05 * n), SR * (n % 2 ? 0.5 : 1.0),
                                                        [n] (int i) { return 0.9f * (float) std::sin (i * 0.01 * (n + 1)); }));
         const float q[8] = { 199, 199, 0, 199, 0, 0, 199, 0 };   // every vertex at the opposite corner: the strongest effects
-        for (int k = 0; k < 8; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = q[k];
+        setPoints (r, n, q);
     }
     r.run (r.frames (3.0));
     bool finite = true;
@@ -1562,6 +1616,8 @@ int main (int argc, char** argv)
     testDetune();
     testEffectsOff();
     testFill();
+    testHue();
+    testRotation();
     testCopies();
     testSpread();
     testPitchLabels();

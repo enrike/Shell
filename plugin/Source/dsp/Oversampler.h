@@ -4,33 +4,35 @@
 // room for them, and the filters take them out on the way back. The filters are half-band pairs of all-pass chains (elliptic, about -99 dB
 // for the first and -58 dB for the second, which has far less to do): cheap, and only some 4.5 samples late.
 //
-// No JUCE and no other file of the app. One per channel; nothing is allocated.
+// No JUCE and no other file of the app. One per channel, or one for both with a type of two (dsp/Stereo.h); nothing is allocated.
 #pragma once
 
 namespace ixi
 {
-class Oversampler
+/** Sample: a float, or a type with its arithmetic (two channels at once). */
+template <class Sample>
+class OversamplerOf
 {
 public:
     void clear() noexcept { *this = {}; }
 
     template <class Function>
-    float process (float x, Function&& bend) noexcept
+    Sample process (Sample x, Function&& bend) noexcept
     {
-        float a[2], b[2], c[2];
+        Sample a[2], b[2], c[2];
         up1.run (x, x, a[0], a[1]);
         for (int i = 0; i < 2; ++i)
         {
             up2.run (a[i], a[i], c[0], c[1]);
             c[0] = bend (c[0]);
             c[1] = bend (c[1]);
-            float even, odd;
+            Sample even, odd;
             down2.run (c[1], c[0], even, odd);
-            b[i] = 0.5f * (even + odd);
+            b[i] = Sample (0.5f) * (even + odd);
         }
-        float even, odd;
+        Sample even, odd;
         down1.run (b[1], b[0], even, odd);
-        return 0.5f * (even + odd);
+        return Sample (0.5f) * (even + odd);
     }
 
 private:
@@ -38,13 +40,13 @@ private:
     template <int N, const float (&C)[N]>
     struct HalfBand
     {
-        float x[N] {}, y[N] {};
-        void run (float inEven, float inOdd, float& even, float& odd) noexcept
+        Sample x[N] {}, y[N] {};
+        void run (Sample inEven, Sample inOdd, Sample& even, Sample& odd) noexcept
         {
             for (int k = 0; k < N; ++k)
             {
-                float& in = k % 2 == 0 ? inEven : inOdd;
-                const float out = (in - y[k]) * C[k] + x[k];
+                Sample& in = k % 2 == 0 ? inEven : inOdd;
+                const Sample out = (in - y[k]) * Sample (C[k]) + x[k];
                 x[k] = in;
                 y[k] = out;
                 in = out;
@@ -59,4 +61,5 @@ private:
     HalfBand<8, SHARP> up1, down1;
     HalfBand<3, LOOSE> up2, down2;
 };
+using Oversampler = OversamplerOf<float>;
 }

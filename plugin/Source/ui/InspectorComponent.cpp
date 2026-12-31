@@ -69,7 +69,7 @@ void ShapeButton::paint (Graphics& g)
     g.drawRoundedRectangle (r, 3.0f, isShown ? 1.5f : 1.0f);
     const float s = std::min (r.getWidth(), r.getHeight()) - 10.0f;
     const float alpha = model.heard (index) ? 1.0f : 0.25f;
-    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.quadOf (index), SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
+    drawShape (g, Rectangle<float> (s, s).withCentre (r.getCentre()), model.pointsOf (index), model.shapes[(size_t) index].on, SHAPE_COLOURS[index].withAlpha (alpha), 1.2f,
                model.shapes[(size_t) index].fill.withMultipliedAlpha (alpha));
     if (model.selected.count (index) > 0)
     {
@@ -160,11 +160,13 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &squareBtn, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
-           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch });
+    add ({ &shapeHead, &shapeBadge, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch, &randomFillBtn });
     fillLbl.setText ("Fill");
+    randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
+    randomFillBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomFill (k); };
     fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
-                           "(high-pass), saturated = drive; the hue spreads the copies left and right (red: all in the middle, cyan: the most); "
+                           "(high-pass), saturated = drive; the hue chooses what stands out, from red = low to violet = high, and spreads the copies left and right (cyan: the most); "
                            "the more saturated and opaque, the stronger. Click to change it, right-click: no fill. Acts on the selected shapes, or on all of them when none is selected.");
     fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
     fillSwatch.onClick = [this] { openFillPicker(); };
@@ -172,7 +174,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     rotLbl.setText ("Rotation");
     rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
     rotSlider.setDoubleClickReturnValue (true, 0.0);
-    rotSlider.setTooltip ("Turns the shape, and with it the places of its copies: their pitch and how late they are, not how loud (an untouched square stays dry). "
+    rotSlider.setTooltip ("Turns the points of the shape round the middle of its window: each one sounds as where it gets to, as if it had been dragged there. The starting point stays. Without points it changes nothing. "
                           "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
     rotSlider.onValueChange = [this]
     {
@@ -195,7 +197,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     speedLbl.setText ("Speed");
     speedSlider.setRange (0.0, MAX_MOVE_SPEED, 0.0);
     speedSlider.setDoubleClickReturnValue (true, 1.0);
-    speedSlider.setTooltip ("How fast the shape's recorded movements replay, on the field and of its vertices: x0 (still) to x2, x1 as recorded. "
+    speedSlider.setTooltip ("How fast the shape's recorded movements replay, on the field and of its points: x0 (still) to x2, x1 as recorded. "
                             "The loop's sound keeps its speed. Acts on the selected shapes, or on all of them when none is selected. Double-click: x1");
     speedSlider.onValueChange = [this]
     {
@@ -234,15 +236,13 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     clearSoundBtn.asks = [this] { return model.cardActsOnAll(); };
     clearSoundBtn.minGapMs = 600;
     clearSoundBtn.onConfirm = [this] { model.clearSound (model.cardTargets()); };
-    resetBtn.setTooltip ("Back to the square: no effects (also: double-click the shape or the square). Acts on the selected shapes, or on all of them when none is selected.");
-    resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.resetQuad (k); };
-    randomBtn.setTooltip ("Four random vertices: random effects (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
-    randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomQuad (k); };
-    squareBtn.setTooltip ("Hide or show the window with the shape's square, at the top left of the field while a shape is selected (Q)");
-    squareBtn.onClick = [this] { if (onToggleSquare) onToggleSquare(); };
+    resetBtn.setTooltip ("Removes the points: the loop alone (also: double-click the shape). Acts on the selected shapes, or on all of them when none is selected.");
+    resetBtn.onClick = [this] { for (int k : model.cardTargets()) model.removePoints (k); };
+    randomBtn.setTooltip ("One to four points at random (each shape its own). Acts on the selected shapes, or on all of them when none is selected.");
+    randomBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomPoints (k); };
     editPathsBtn.setTooltip ("Draw the movement of the selected shapes on the field, with points to drag: the line follows and keeps its timing (E)");
     editPathsBtn.onClick = [this] { if (onToggleEditPaths) onToggleEditPaths(); };
-    clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its vertices: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
+    clearMoveBtn.setTooltip ("Clear the recorded movement, of the shape on the field and of its points: everything stays where it is now. Acts on the selected shapes, or on all of them when none is selected.");
     clearMoveBtn.onClick = [this]
     {
         int n = 0;
@@ -395,12 +395,12 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- the cards (guide §3): they move, and all but SAMPLING fold (owner)
     std::vector<Component*> shapeBody;
     for (auto& b : shapeButtons) shapeBody.push_back (b.get());
-    for (Component* c : std::initializer_list<Component*> { &squareBtn, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn,
+    for (Component* c : std::initializer_list<Component*> { &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn,
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
-                          &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch })
+                          &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch, &randomFillBtn })
         shapeBody.push_back (c);
+    cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
-    cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });
     cards.add ("sessions", {}, [this] (Rectangle<int> r) { return laySessions (r); });
     cards.add ("settings", {}, [this] (Rectangle<int> r) { return laySettings (r); });
     cards.onHeight = [this] { model.cardOrder = cards.getOrder(); setCardOpen (-1, true); };   // the order first, or the next sync puts the old one back
@@ -451,7 +451,13 @@ void InspectorContent::syncFoldBadges()
     // the fold state may come from the plugin state: lay out again when it differs from the layout
     cards.setOrder (model.cardOrder);
     if (laidOutOpen != std::array<bool, 3> { { model.sessionsOpen, model.settingsOpen, model.shapeOpen } }) setCardOpen (-1, true);
-    else if (getWidth() > 0) resized();   // the badges' widths
+    else if (getWidth() > 0)
+    {
+        // the badges' widths, or the order of the cards: only when they change, as it is asked 15 times a second and laying out draws the whole panel again
+        String key = model.cardOrder.joinIntoString (",") + "|" + String ((int) model.bgImage.valid()) + String ((int) model.bgImage.has()) + String (imgFit.getIdealWidth());
+        for (auto* b : { &shapeBadge, &sessionsBadge, &settingsBadge }) key << "|" << b->getIdealWidth();
+        if (key != laidOutFor) { laidOutFor = key; resized(); }
+    }
 }
 
 void InspectorContent::setCardOpen (int card, bool open)
@@ -509,7 +515,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     else
     {
         shapeBadge.set (String ((int) targets.size()) + " SHAPES", Badge::Tone::info);
-        shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the square and the region show shape "
+        shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the points and the region show shape "
                                + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + ")");
     }
     bool allMute = true, allReverse = true, allLock = true, anyMoves = false;
@@ -545,9 +551,9 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     detuneSlider.setValue (s.detune * 100.0f, dontSendNotification);
     detuneVal.setText (s.detune <= 0 ? String ("off") : String::fromUTF8 ("\xc2\xb1") + String (roundToInt (s.detune * 100.0f)) + " ct");
     speedVal.setText ("x" + String (s.moveSpeed, 2));
-    rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
+    rotVal.setText (String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
     fillSwatch.setColour (s.fill);
-    values.setTooltip ("The copy of the loop that each vertex of the square is: its pitch against the shape's, and how late it comes. off: the vertex is in its corner");
+    values.setTooltip ("The copy of the loop that each point is: its pitch against the shape's, and how late it comes. off: there is no such point");
     for (auto* t : { &values2, &values3, &values4 }) t->setTooltip (values.getTooltip());
     {
         const float gain = ShellEngine::gainFor (loudest);
@@ -560,7 +566,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
 
     const double secs = model.bufferSeconds (i);
-    if (shownRegionShape != i) { shownRegionShape = i; region.editor.setPeaks (-1, {}); }
+    if (shownRegionShape != i) { shownRegionShape = i; peaksShown = -1; region.editor.setPeaks (-1, {}); }
     region.setValues (s.regionStart, s.regionEnd, secs);
     const auto& in = model.info[(size_t) i];
     // the shape's buffer (the badge names the shape): length and name, next to Import
@@ -591,8 +597,6 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
     guidesBtn.setButtonText (model.guidesVisible ? "Hide Guides (G)" : "Show Guides (G)");
     guidesBtn.setStyle (model.guidesVisible ? Btn::normal() : Btn::active());
-    squareBtn.setButtonText (model.squareVisible ? "Hide Square (Q)" : "Show Square (Q)");
-    squareBtn.setStyle (model.squareVisible ? Btn::normal() : Btn::active());
     editPathsBtn.setStyle (model.editPaths ? Btn::active() : Btn::normal());
     seqBtn.setButtonText (model.sequenceVisible ? "Hide Sequence (S)" : "Show Sequence (S)");
     seqBtn.setStyle (model.sequenceVisible ? Btn::normal() : Btn::active());
@@ -707,7 +711,7 @@ void InspectorContent::tick()
     const int i = model.shown;
     if (model.shapes[(size_t) i].vertexMoving()) for (auto& b : shapeButtons) b->repaint();   // the quad repaints itself
     const auto& peaks = model.peaksOf (i);
-    region.editor.setPeaks (model.info[(size_t) i].peaksKey, peaks);
+    if (const int key = model.info[(size_t) i].peaksKey; key != peaksShown) { peaksShown = key; region.editor.setPeaks (key, peaks); }   // it draws itself again each time, while it is off
     if (model.recSlot() >= 0 || model.isSampling()) for (auto& b : shapeButtons) b->repaint();
 
     if (now - lastRecTick >= 250)
@@ -853,22 +857,13 @@ int InspectorContent::layShape (Rectangle<int> area)
             shapeButtons[(size_t) i]->setBounds (ix + i * (bw + gap), y, i == NUM_SHAPES - 1 ? ix + iw - (ix + i * (bw + gap)) : bw, bw + 2);
         y += bw + 2 + 6;
     }
-    {
-        auto r = Rectangle<int> (ix, y, iw, 22);
-        fillLbl.setBounds (r.removeFromLeft (52));
-        r.removeFromLeft (6);
-        fillSwatch.setBounds (r.reduced (0, 1));
-        y += 22 + 6;
-    }
-    // the values of the square, which is a window over the field (ShellEditor::placeSquare)
+    // the values of the points, whose window is over the field (ShellEditor::placeSquare)
     values.setBounds (ix, y, iw / 2, 13);
     values2.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13;
     values3.setBounds (ix, y, iw / 2, 13);
     values4.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13 + 5;
-    at.rowOf ({ &squareBtn }, btnH);
-    y += 4;
     at.rowOf ({ &editPathsBtn, &clearMoveBtn }, btnH);
     y += 4;
     at.rowOf ({ &muteBtn, &soloBtn, &reverseBtn }, btnH);
@@ -882,6 +877,11 @@ int InspectorContent::layShape (Rectangle<int> area)
     at.labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
     y += 1;
     at.labelled (speedLbl, speedSlider, &speedVal, 52, 56, 20);
+    y += 3;
+    fillLbl.setBounds (ix, y + 2, 52, 20);
+    fillSwatch.setBounds (ix + 64, y + 2, 34, 20);
+    randomFillBtn.setBounds (ix + 64 + 34 + 8, y, iw - 64 - 34 - 8, btnH);
+    y += btnH;
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;
