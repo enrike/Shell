@@ -286,7 +286,7 @@ FieldComponent::Frame FieldComponent::nextFrame()
     }
     // host automation and the host's tempo change these without a notification
     const auto p = model.engineParams();
-    const std::array<float, 12> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
+    const std::array<float, 12> key { model.movementNext ? 2.0f : 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
                                      model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded(), model.isPlaying() ? 1.0f : 0.0f, model.isSampling() ? 1.0f : 0.0f };
     if (key != idleKey) whole = true;
     idleKey = key;
@@ -754,11 +754,11 @@ void FieldComponent::paint (Graphics& g)
         g.setColour (Colours::white);
         g.drawText (dropLabel, r, Justification::centred);
     }
-    if (recordingPath)
+    if (recordingPath || model.movementNext)
     {
         g.setColour (Colour (0xffff0000));
-        g.setFont (sans (11.0f));
-        g.drawText (String::fromUTF8 ("\xe2\x97\x8f recording the movement (let go to replay it)"), getLocalBounds().reduced (10).removeFromBottom (18),
+        g.setFont (sans (13.0f));
+        g.drawText (String::fromUTF8 (recordingPath ? "\xe2\x97\x8f recording the movement (let go to replay it)" : "\xe2\x97\x8f drag a shape or a point to record its movement (M again, or Esc: no)"), getLocalBounds().reduced (10).removeFromBottom (18),
                     Justification::centredRight);
     }
     bool empty = true;
@@ -786,6 +786,7 @@ void FieldComponent::endDrag()
     if (recordingPath)
     {
         recordingPath = false;
+        model.movementNext = false;   // one movement each time
         recordPoint();
         std::vector<std::pair<int, PathData>> group;
         for (size_t k = 0; k < dragFrom.size() && k < paths.size(); ++k)
@@ -926,7 +927,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
     }
 
     // a point of a path, over the shapes: one that moves passes over them. M held: a drag records, as always
-    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! (recordKeyDown != nullptr && recordKeyDown()))
+    if (const auto point = pathPointAt (pos); point.shape >= 0 && ! mods.isPopupMenu() && ! model.movementNext && ! (recordKeyDown != nullptr && recordKeyDown()))
     {
         drag = Drag::PathPoint;
         pathPoint = point;
@@ -977,7 +978,7 @@ void FieldComponent::mouseDown (const MouseEvent& e)
         axis = -1;
         dragFrom.clear();
         stoppedPaths.clear();
-        recordingPath = recordKeyDown != nullptr && recordKeyDown();   // M + drag (not Alt: the Linux window managers take it)
+        recordingPath = model.movementNext || (recordKeyDown != nullptr && recordKeyDown());   // M + drag (not Alt: the Linux window managers take it)
         bool moving = false;
         for (int i : model.selected) moving = moving || model.shapes[(size_t) i].moving();
         clickOrDrag.press (e, moving && ! recordingPath);

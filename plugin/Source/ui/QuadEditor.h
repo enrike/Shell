@@ -21,7 +21,7 @@ public:
     {
         setTooltip ("Drag from the starting point, at the left, to pull a point out: a copy of the shape's loop, four at most. Up / down: its pitch, the shape's own on the middle line, up to an octave over and under. "
                     "Across: how late, on time at the left to 2 beats at the right. Mouse wheel over a point: its volume. Drag a point back to the start, or double-click it, to remove it. Drag inside to move them all. "
-                    "Hold M and drag to record the movement. Right-click a point: its menu. "
+                    "Press M (or hold it) and drag to record the movement. Right-click a point: its menu. "
                     "With the shown shape selected, every selected shape changes the same way");
         startTimerHz (15);
     }
@@ -165,7 +165,7 @@ public:
         for (int k : model.cardTargets())
             for (int n = 0; n < 4; ++n)
                 moves = moves || (! adding && (vertex < 0 || n == vertex) && model.shapes[(size_t) k].vertexPaths[(size_t) n].valid());
-        recording = recordKeyDown != nullptr && recordKeyDown();   // M + drag
+        recording = model.movementNext || (recordKeyDown != nullptr && recordKeyDown());   // M + drag
         clickOrDrag.press (e, moves && ! recording);
         pressed = model.pointsOf (i);
         grab (recording);
@@ -240,6 +240,7 @@ public:
         {
             record();
             recording = false;
+            model.movementNext = false;
             for (auto& t : targets)
                 for (int k = 0; k < 4; ++k)
                 {

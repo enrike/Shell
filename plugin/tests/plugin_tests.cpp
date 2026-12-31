@@ -384,7 +384,32 @@ struct Runner : private Timer
                     field.recordKeyDown = recordMovementKeyDown;
                     check (anyMoving(), "M + drag records the movement");
                     m.stopAllPaths();
-                    check (editor->keyPressed (KeyPress ('m', ModifierKeys(), 'm')), "the editor keeps M from the host");
+                    {
+                        // M pressed and let go, then the drag (a trackpad stops while a key is held): one movement, and off
+                        field.recordKeyDown = [] { return false; };
+                        const KeyPress mKey ('m', ModifierKeys(), 'm');
+                        const bool kept = editor->keyPressed (mKey);
+                        editor->keyPressed (mKey);   // its auto-repeat
+                        check (kept && m.movementNext, "the editor keeps M from the host, and the next drag records");
+                        recordDrag (4, {});
+                        const bool one = anyMoving() && ! m.movementNext;
+                        m.stopAllPaths();
+                        recordDrag (4, {});
+                        check (one && ! anyMoving(), "M, then drag: one movement, and the next drag only moves");
+                        editor->keyStateChanged (false);
+                        editor->keyPressed (mKey);
+                        const bool on = m.movementNext;
+                        editor->keyStateChanged (false);
+                        editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                        const bool esc = ! m.movementNext;
+                        editor->keyStateChanged (false);
+                        editor->keyPressed (mKey);
+                        editor->keyStateChanged (false);
+                        editor->keyPressed (mKey);
+                        check (on && esc && ! m.movementNext, "M again, or Esc: the next drag does not record");
+                        editor->keyStateChanged (false);
+                        field.recordKeyDown = recordMovementKeyDown;
+                    }
                     {
                         // the eight selected, M + drag by each of them in turn: all of them move (owner: one stayed still)
                         const auto selWas = m.selected;
