@@ -111,6 +111,7 @@ void ShellEditor::setFullView (bool on)
     inspector.setVisible (! on && inspectorVisible);
     exitFullBtn.setVisible (false);
     field.cancelSoundDrag();
+    inspector.content.cards.cancelDrag();
     resized();
     // the real full screen for the standalone's window (on Linux also _NET_WM_STATE_FULLSCREEN, guide template);
     // a plugin's window belongs to the host
@@ -221,7 +222,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
         if (menuOpen) { menuOpen = false; return true; }   // the Esc that closed a menu, before the timer saw it
         const bool inTextBox = dynamic_cast<TextEditor*> (Component::getCurrentlyFocusedComponent()) != nullptr;
         grabKeyboardFocus();   // not unfocusAllComponents(): the keys would go to the window, not here (guide §10)
-        if (field.cancelDrag() || inspector.content.quad.cancelDrag()) return true;   // everything back as it was
+        if (field.cancelDrag() || inspector.content.quad.cancelDrag() || inspector.content.cards.cancelDrag()) return true;   // everything back as it was
         if (ModifierKeys::currentModifiers.isAnyMouseButtonDown()) return true;       // a slider being dragged: leave it
         if (help.isVisible()) { help.setVisible (false); return true; }
         if (inTextBox) return true;                                                   // left, keeping the selection
@@ -241,7 +242,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
 
     const float step = (mods.isShiftDown() ? 5.0f : 1.0f);
-    const float fw = (float) std::max (1, field.getWidth()), fh = (float) std::max (1, field.getHeight());
+    const float fw = field.stage().getWidth(), fh = field.stage().getHeight();
     if (k.isKeyCode (KeyPress::leftKey))  { model.nudgeSelected (-step / fw, 0); return true; }
     if (k.isKeyCode (KeyPress::rightKey)) { model.nudgeSelected (step / fw, 0); return true; }
     if (k.isKeyCode (KeyPress::upKey))    { model.nudgeSelected (0, step / fh); return true; }

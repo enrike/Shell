@@ -25,8 +25,8 @@
 #include <memory>
 #include <vector>
 
-#include "CleanReader.h"
-#include "LoopEnds.h"
+#include "../ixi/source/CleanReader.h"
+#include "../ixi/source/LoopEnds.h"
 #include "Oversampler.h"
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/Limiter.h"

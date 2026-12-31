@@ -274,7 +274,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   The last ones selected go on alone (`Model::soloed`). Clinamen still lets all be heard; told to the guide session.
 - **Solo is called Isolate** (2026-12-30, owner, in the guide): it is not the Solo of a mixer but one switch that follows the selection. In the code, `solo`.
 - **A click does not stop a movement** (2026-12-30, owner): a shape or a vertex that moves lost its movement with a click; now only a drag stops it.
-- **No aliasing when the pitch goes up** (2026-12-30, owner): `dsp/CleanReader.h`, a file on its own so that the other apps can copy it if the owner
+- **No aliasing when the pitch goes up** (2026-12-30, owner): `ixi/source/CleanReader.h`, a file on its own so that the other apps can copy it if the owner
   likes it. What does not fit goes from audible to about -68 dB at +12 st; what fits keeps its level; at the original pitch and below nothing
   changes. CPU of the engine with the eight shapes at +12 st: 1.8 % to 5.2 % of a core; at +36 st, 15 %. The drive (below) and the grains of
   Granular / Stutter are apart.
@@ -284,7 +284,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   shapes with full drive: from 3.2 % to 7.5 % of a core. The grains of Granular / Stutter still have aliasing.
 - **No knock where a loop ends** (2026-12-30, owner: "a plock when I get near +36, a little before as I go up", with two recordings): at the end of the
   sound the pass that ends was read back as in a mirror, which folds a low tone; a longer crossfade does not help. Now the sound goes on with its own last
-  period (`dsp/LoopEnds.h`, a file on its own too). The crossfade is
+  period (`ixi/source/LoopEnds.h`, a file on its own too). The crossfade is
   still 5 ms and a pass its exact length. It was only half of it: the owner still heard it (another recording).
 - **And the end of the loop in step with its beginning** (2026-12-30, the same knock): a tone that does not fit the loop a whole number of times was cut in the
   middle of a wave, and the two passes nearly cancelled each other in the crossfade. A pass now reads a little more or less of the sound, up to 15 ms and 1.5 % of
@@ -294,6 +294,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   a host parameter. Off, a tone is cut where the loop ends. Only the fit is optional: the sound is never read back as in a mirror.
 - **Open: the effects** (2026-12-31, owner): that part has to be thought over again, and perhaps they are all taken out. If they stay, they are checked well first, because strange
   sounds have been heard (STATUS).
+- **A shape does not go out of the field more than a quarter** (2026-12-31, owner, who had one half out at the bottom and did not see where a low sound came from): the centres move
+  inside a margin, with the whole range of pan and pitch in it; the ruler and the guides go with them. The line of a shape with no room under it is drawn over it.
 - **Edit Paths** (2026-12-30, owner's idea: "draw the path that each one goes along, with some points to drag"): `E` or a button in the SHAPE card; only the selected
   shapes, or eight paths would fill the field. A recording's hundreds of points show as 20 handles at most (`PathEdit.h`); one takes the line along up to the
   ones next to it: where it goes changes, not when. The shape goes on from where it was. Not saved. The owner tried

@@ -1593,6 +1593,9 @@ void Model::resetToDefault()
     guidesVisible = true;
     sequenceVisible = true;
     squareVisible = true;
+    cardOrder.clear();
+    shapeOpen = true;
+    sessionsOpen = settingsOpen = false;
     notifySettings();
     notifyShapes();
     setSolo (false);
@@ -1613,6 +1616,8 @@ ValueTree Model::toValueTree()
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
+    v.setProperty ("shapeOpen", shapeOpen ? 1 : 0, nullptr);
+    if (! cardOrder.isEmpty()) v.setProperty ("cardOrder", cardOrder.joinIntoString (","), nullptr);
     store.toState (v);
     return v;
 }
@@ -1627,6 +1632,8 @@ void Model::fromValueTree (const ValueTree& v)
                                                   kRecGainMinDb, kRecGainMaxDb, kRecGainDefaultDb[i]));
     sessionsOpen = stateNum (v.getProperty ("sessionsOpen", 0), 0, 1, 0) >= 0.5;
     settingsOpen = stateNum (v.getProperty ("settingsOpen", 0), 0, 1, 0) >= 0.5;
+    shapeOpen = stateNum (v.getProperty ("shapeOpen", 1), 0, 1, 1) >= 0.5;
+    cardOrder = StringArray::fromTokens (v.getProperty ("cardOrder").toString(), ",", {});
     store.fromState (v);
     notifySessions();
     const var data = JSON::parse (v.getProperty ("session").toString());

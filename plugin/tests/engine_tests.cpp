@@ -1426,6 +1426,11 @@ void testLimiter()
     check (loud->peak (0, loud->L.size()) <= 1.0001f && open->peak (0, open->L.size()) > 2.0f, "limiter: never over 0 dBFS, off it is");
     check (loud->e->takeReductionDb() < -6.0f && open->e->takeReductionDb() == 0.0f && a->e->takeReductionDb() == 0.0f, "limiter: says how much it takes off");
     check (loud->e->status.peakL.load() <= 1.0001f, "limiter: before the meters");
+    loud->p.play = false;
+    loud->run (loud->frames (1.0));
+    loud->e->takeReductionDb();
+    loud->run (loud->frames (0.2));
+    check (loud->e->takeReductionDb() == 0.0f, "limiter: in silence it says nothing, soon after many peaks");
 
     // the slots hold the same as without the delay (testSampler: from the beat's own frame), and what is recorded plays on the beat
     SamplerRig r;

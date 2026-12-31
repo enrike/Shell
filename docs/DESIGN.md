@@ -23,6 +23,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 - **The field is the whole usable space of the window** (guide §3). Positions normalised 0–1; sizes in units of the
   field's height (600 = the original stage height).
+  Not more than a quarter of a shape goes out of it (owner, 2026-12-31): 0 and 1 are at a margin inside the field (`FieldComponent::stage`), and the pitch ruler and guides with them.
 - **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
   down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
@@ -55,7 +56,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
 - **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
   last 25 ms of that shape (effects and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
-  stopped or silent. 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
+  stopped or silent. Over the shape when there is no room under it (`playheadY`). 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
 - **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
   (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
@@ -192,8 +193,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   older session with a copy inside (`data`, no `path`) still opens and keeps it. Read off the message thread
   (`Model::readImage`, `BackImage::load / unpack`). The ink of guides and texts goes light or dark by the colour and the
   image together (`Model::isFieldDark`). `reset to default` and `new session` remove it.
+  The cards move by a small bar at their top (guide's row 40, `ixi/ui/CardStack.h`; `cardOrder`, only when it is not the app's); a double-click on it folds the card.
   A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
-  (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
+  (`shapeOpen`, `sessionsOpen`, `settingsOpen`), not session data. `reset to default` puts order and folds back. SAMPLING never folds (guide: allowed for Shell, owner's OK).
   The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
   The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
   it; 911 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).

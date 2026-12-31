@@ -7,6 +7,7 @@
 #include "../ixi/look/IxiUiKit.h"
 #include "../ixi/session/SessionRow.h"
 #include "../ixi/ui/RegionEditor.h"
+#include "../ixi/ui/CardStack.h"
 #include "QuadEditor.h"
 
 namespace shell
@@ -85,11 +86,13 @@ public:
     std::function<void (int)> onShapeMenu;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics& g) override { cards.paintOver (g); }
     void resized() override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;   // a click on the title line of SESSIONS / SETTINGS folds it
-    void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS (guide §3, "Cards that fold")
-    juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : settingsFold; }
+    void mouseUp (const juce::MouseEvent&) override;   // a click on the title line of a card folds it
+    void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS, 2 SHAPE (guide §3, "Cards that fold")
+    juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : card == 1 ? settingsFold : shapeFold; }
+    ixi::ui::CardStack cards { *this };                // "shape", "sampling", "sessions", "settings", in the user's order
     // for the tests
     const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
     const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }
@@ -194,12 +197,14 @@ private:
     double lastRecTick = 0;
     bool recBlink = false;
 
-    // SESSIONS and SETTINGS: two cards that fold (SAMPLING stays open: sampling is Shell's centre)
+    // the cards that fold: all but SAMPLING (sampling is Shell's centre)
     ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
     ixi::ui::Badge sessionsBadge, settingsBadge;       // closed: the session's name; the scale or the grid
     ixi::ui::ConfirmButton resetDefaultsBtn { "reset to default", Btn::danger(), 10.0f };   // the last row of SETTINGS
-    juce::Rectangle<int> sessionsFold, settingsFold;   // the title lines
-    std::array<bool, 2> laidOutOpen { { false, false } };
+    juce::Rectangle<int> sessionsFold, settingsFold, shapeFold;   // the title lines
+    std::array<bool, 3> laidOutOpen { { false, false, true } };   // as setCardOpen's numbers
+    void foldHead (ixi::ui::Heading&, ixi::ui::Badge&, bool open, juce::Rectangle<int>& line, juce::Rectangle<int> card);
+    int layShape (juce::Rectangle<int>), laySampling (juce::Rectangle<int>), laySessions (juce::Rectangle<int>), laySettings (juce::Rectangle<int>);   // each card's bottom
     void syncFoldBadges();
     // SHAPE: the colours of the selected shapes before its title (one: 14 x 14; two or three: 9 wide each)
     juce::Rectangle<int> shapeHeadRow;
@@ -217,8 +222,6 @@ private:
     float limiterMost = 0;
     double limiterWhen = 0;
 
-    std::vector<juce::Rectangle<int>> cards;
-    std::vector<std::pair<int, int>> separators;   // card index, y
     int contentHeight = 900;
 };
 

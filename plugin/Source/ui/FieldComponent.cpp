@@ -77,8 +77,8 @@ void FieldComponent::resized() { invalidateGuides(); }
 
 Point<float> FieldComponent::toNorm (Point<float> px) const
 {
-    return { jlimit (0.0f, 1.0f, px.x / std::max (1.0f, (float) getWidth())),
-             jlimit (0.0f, 1.0f, 1.0f - px.y / std::max (1.0f, (float) getHeight())) };
+    const auto s = stage();
+    return { jlimit (0.0f, 1.0f, (px.x - s.getX()) / s.getWidth()), jlimit (0.0f, 1.0f, 1.0f - (px.y - s.getY()) / s.getHeight()) };
 }
 
 int FieldComponent::shapeAt (Point<float> px) const
@@ -100,7 +100,7 @@ int FieldComponent::shapeAt (Point<float> px) const
 int FieldComponent::pitchStepCents() const
 {
     const auto p = model.engineParams();
-    const float pxPerSt = (float) getHeight() / std::max (1.0f, (float) (p.pitchMax - p.pitchMin));
+    const float pxPerSt = stage().getHeight() / std::max (1.0f, (float) (p.pitchMax - p.pitchMin));
     return pxPerSt / 10.0f >= 2.0f ? 10 : 50;
 }
 
@@ -323,8 +323,9 @@ void FieldComponent::paintGuides (Graphics& g)
     // left, solid lines on the Scale / Harmonic grid, labels on the left, the pan centre and the axis labels
     const float w = (float) getWidth(), h = (float) getHeight();
     const float lo = p.pitchMin, hi = std::max (p.pitchMax, p.pitchMin + 1.0f), span = hi - lo;
-    const float pxPerSt = h / span;
-    auto yOfCents = [&] (float cents) { return h * (1.0f - (cents / 100.0f - lo) / span); };
+    const auto where = stage();   // the lines go where the centres of the shapes do
+    const float pxPerSt = where.getHeight() / span;
+    auto yOfCents = [&] (float cents) { return where.getY() + where.getHeight() * (1.0f - (cents / 100.0f - lo) / span); };
     const int minC = roundToInt (lo * 100), maxC = roundToInt (hi * 100);
 
     if (p.pitchOn)
@@ -576,6 +577,13 @@ int FieldComponent::scopeStart (const float* points, int n)
     return 0;
 }
 
+float FieldComponent::playheadY (Rectangle<float> shape, float height) const
+{
+    // over the shape when there is no room under it: a shape at the bottom, some 36 st down, may sound only now and then, and it has to be seen that it does
+    const float under = shape.getBottom() + 4.0f + height;
+    return under + height + 1.0f <= (float) getHeight() ? under : shape.getY() - 4.0f - height;
+}
+
 void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 {
     // a line under the shape, two things in one (owner): red up to the play position in its region, and it vibrates with what the
@@ -587,7 +595,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
     float t = playing ? (model.playPosOf (i) - s.regionStart) / span : 0.0f;
     t = jlimit (0.0f, 1.0f, t);
     const float height = std::min (9.0f, 0.2f * shapePx (i));   // how far it swings, each way
-    const float x0 = r.getX(), w = r.getWidth(), y0 = r.getBottom() + 4.0f + height;   // r: the turned shape's bounds
+    const float x0 = r.getX(), w = r.getWidth(), y0 = playheadY (r, height);   // r: the turned shape's bounds
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour rest = (ink() == Colours::black ? Colour (0xff94a3b8) : Colour (0xff6b7280)).withAlpha (a), played = Colour (0xffe11d48).withAlpha (a);
 
@@ -972,7 +980,7 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
         moved = true;
         const auto d = e.position - dragStart;
         model.changeMovePath (pathPoint.shape, pathedit::moved (pathWas, pathHandles (pathPoint.shape), pathPoint.handle,
-                                                                d.x / (float) std::max (1, getWidth()), -d.y / (float) std::max (1, getHeight()), aspect()));
+                                                                d.x / stage().getWidth(), -d.y / stage().getHeight(), aspect()));
         return;
     }
     if (drag == Drag::Slot)
@@ -1006,8 +1014,8 @@ void FieldComponent::mouseDrag (const MouseEvent& e)
             else if (axis == 1) delta.x = 0;
             else return;
         }
-        float dx = delta.x / std::max (1.0f, (float) getWidth());
-        float dy = -delta.y / std::max (1.0f, (float) getHeight());
+        float dx = delta.x / stage().getWidth();
+        float dy = -delta.y / stage().getHeight();
         // the group moves together and stops at the edges (fixes ORIGINAL.md §6.14)
         for (auto& [index, from] : dragFrom)
         {

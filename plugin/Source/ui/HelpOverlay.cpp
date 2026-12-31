@@ -58,7 +58,7 @@ SAMPLING
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 
 SESSIONS
-- SESSIONS and SETTINGS fold: click their title line (both start closed). Closed, SESSIONS shows the session's name and SETTINGS the grid or scale. They stay as you leave them. SAMPLING is always open.
+- The cards of the panel move: drag one by the small bar at its top. SHAPE, SESSIONS and SETTINGS fold: click their title line, or double-click the bar (the last two start closed). reset to default puts them back. Closed, SESSIONS shows the session's name and SETTINGS the grid or scale. They stay as you leave them. SAMPLING is always open.
 - Presets: 1 Calm, 2 Rhythm, 3 Melody and 4 Extreme are in the Session menu from the start. They set the shapes, the effects, the sequence and the settings, but keep your sounds and your background image; with nothing loaded, load or record a sound to hear them. x takes one off the list (to bring it back, import its file from the presets folder of github.com/enrike/Shell); Save after changing one writes a new file.
 - Session: Save writes a .json file with the settings, the shapes (place, square, effect, fill, detune, rotation, paths, speed, region), the sequence and the eight buffers: buffers that only exist in Shell are written as WAV next to it (<session>-buffer1.wav...), imported ones are found by their path. Import (or drop the .json files on the window) brings sessions in. Saved and imported sessions go to the menu; pick one to load it; x takes it off the list, its file stays. new session (click twice): empty buffers, shapes at random places and the default settings.
 - The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/Shell/state).

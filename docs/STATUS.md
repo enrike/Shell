@@ -7,16 +7,18 @@ docs/DESIGN.md.
 
 - `metronome` is merged into `main` (PR 9, 9aee275, 2026-12-30), tried by the owner; ctest with g++ 13 and g++ 11 and `scripts/asan-build.sh` clean. The Smooth loops switch
   came after the build they tried.
-- `edit-path` (Edit Paths, DECISIONS) goes into `main` after it: the owner tried the build of 4f3549a (run 52818433998), all OK, Smooth loops too. No second part.
+- `edit-path` (Edit Paths, DECISIONS) is merged into `main` (PR 10, 9c65ade, 2026-12-31): the owner tried the build of 4f3549a, all OK, Smooth loops too; all the tests clean. No
+  second part.
+- `guide-rows` goes into `main` after it, with `field-edge` in it (2026-12-31): the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
+  the field a quarter at most, and its line is over it when there is no room under it (DECISIONS); the guide's rows 39, 40, 42 and 43 (SAMPLING moves but does not fold).
+- Next, both for the owner to decide: the effects, and when v0.1.0 comes out.
 - **The effects are to be thought over again** (owner, 2026-12-31): perhaps they all go. Do not work on them before the owner decides. If they stay, go through them with care first:
-  strange sounds have been heard.
+  strange sounds have been heard. First thoughts in `docs/IDEAS.md`.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is not one of those: it sounds with Effects off too. It measures as a second voice: a recorded note
   with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some
   28 % from the left by its pan. A sound of 2 or 3 s lasts 20 s there, mostly under what is heard. The owner confirmed it:
-  there was a shape at the bottom edge. Not a bug. The line under a shape, which shows that it sounds, falls outside the field there: proposed to the owner to keep it in sight.
-- For the guide: `dsp/CleanReader.h`, `dsp/Oversampler.h` and `dsp/LoopEnds.h` stand on their own. Its §6 says "read back as in a mirror", which is what knocked; Lauki does the
-  same. Told to the guide session after the merge.
-- **Then v0.1.0**, only when the owner asks: the guide's row 39 (`Limiter.h`) first, and the pending points further down.
+  there was a shape at the bottom edge. Not a bug: hence `field-edge`.
+- **Then v0.1.0**, only when the owner asks: the pending points further down.
 - To think about with the owner: `docs/IDEAS.md`. A menu or card for the imported sounds was also left for later (owner: "to think about before going on").
 - How the owner works: ask before every push and merge; they only test on Linux; chat in Spanish, everything in the project in English.
 
@@ -215,7 +217,7 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
 (`xxxflanger.pd`, `tremolo.pd`).
 
 - 2026-12-30: `clear-sound` merged (PR 8, ee38c30). Branch `metronome` (from main): a dot that lights up on each beat and the countdown
-  over the slot that records (DECISIONS). Pending for v0.1.0: the guide's row 39 (`Limiter.h`, guide main d305884).
+  over the slot that records (DECISIONS).
   Same branch: the oscilloscope in the line under each shape, Isolate (Solo at first), and the square as a window over the field (DECISIONS). Later, the selector beat / bar (DECISIONS).
   Then, all from the owner's tests: the square's window is see-through and goes with the selection; a recording goes to its shape when it is
   complete (written into memory first), with the green line; the falling bar and the red numbers. A group recorded with M replays together (each
