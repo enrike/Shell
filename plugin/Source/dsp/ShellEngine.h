@@ -1,7 +1,7 @@
 // Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
-// its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) up to four
+// its pan, its y its pitch, its size its volume and its points (0 to 4, pulled out of a starting point) as many
 // copies of the loop, later and at other pitches. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
 // it is long, records them into memory and gives each recording, once complete, to the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
 // everything works with the editor closed and when a host renders offline.
@@ -78,8 +78,9 @@ constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
 constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents (as Lauki)
 constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay: 0 (still) .. 2, 1 as recorded
 
-/** What a shape's square does (owner, 2026-12-31; before, three effect modes): each vertex is a copy of the loop, louder the farther from its
-    corner; across = how late, up / down = its pitch. */
+/** What a shape's points do (owner, 2026-12-31): a shape has 0 to 4, pulled out of its starting point, at the middle of the left edge of its square, which
+    is the loop itself. Each one is a copy of the loop: across = how late, up / down = its pitch. */
+constexpr float START_X = 0.0f, START_Y = EDIT_SIZE * 0.5f;
 constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
 constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
@@ -140,7 +141,8 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
-    std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
+    std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4: the points (edit square)
+    std::array<std::array<std::atomic<float>, 4>, NUM_SHAPES> pointVolume {};   // 0..1 as a shape's; 0 = there is no such point
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
     std::array<std::atomic<int32_t>, NUM_SHAPES> beats {};                  // slot length, MIN_BEATS..MAX_BEATS
@@ -250,18 +252,16 @@ public:
     static float gainFor (float volume) noexcept { return ! (volume > 0) ? 0.0f : (volume >= 1 ? 1.0f : volume * volume * volume); }
     /** Balance of a shape at x (0..1) that keeps the stereo image: both 1 in the middle, the far side fades out. */
     static void panFor (float x, float& left, float& right) noexcept;
-    /** The eight values of a quad (1H 1V 2H 2V 3H 3V 4H 4V): each vertex's distance inward from its own corner. */
-    static std::array<float, 8> quadValues (const float* quad) noexcept;
     /** The sound of a fill colour (HSL lightness and saturation, 0..1, and its opacity): tone -1 (dark: low-pass)
         .. 0 (none or mid grey) .. +1 (light: high-pass), drive 0..1 (saturated: soft clipping). */
     static void fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept;
-    /** How far a fill colour (hue 0..1, HSL saturation, opacity) spreads the copies left and right, -1..1: red = 0 (all in the middle), cyan = +-1 (the
-        two of the left corners to one side, the other two to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
+    /** How far a fill colour (hue 0..1, HSL saturation, opacity) spreads the copies left and right, -1..1: red = 0 (all in the middle), cyan = +-1 (points
+        1 and 3 to one side, 2 and 4 to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
         scales it: grey or no fill = 0 (owner, 2026-12-21, then the phase of the effects). */
     static float stereoFor (float hue, float saturation, float alpha) noexcept;
-    /** Copies, from where a vertex is in the edit area: its level 0..1 (0 in its corner), how late in beats, and its pitch against the shape's, which
+    /** Copies, from where a point is in the edit area: its gain (from its volume; it fades out close to the starting point), how late in beats, and its pitch against the shape's, which
         is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
-    static float copyLevel (const float* quad, int vertex) noexcept;
+    static float copyLevel (float x, float y, float volume) noexcept;
     static double copyBeats (float x) noexcept;
     static double copyInterval (float y, double shapeSt, const Params& p) noexcept;
     /** Samples of one slot recording at this tempo. */

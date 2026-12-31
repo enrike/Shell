@@ -157,10 +157,10 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)
 };
 
-/** Draws a shape as the original's thumbnail: its quad scaled into `r` plus the tail from the middle of the left edge
-    to vertex 1, its inside filled with `fill` (transparent: none), turned by `rotation` degrees (clockwise) round
-    the centre of `r`. Returns the bounds of what was drawn. Shared with the SHAPE card's buttons and quad editor. */
-juce::Rectangle<float> drawShape (juce::Graphics& g, juce::Rectangle<float> r, const std::array<float, 8>& quad, juce::Colour c,
-                                  float thickness, juce::Colour fill = juce::Colour (0x00000000), float rotation = 0.0f);
+/** Draws a shape: its box, faint (the square that is clicked and dragged; `box` false: without it), the starting point at the middle of its left edge and
+    the line from there through its points and back, filled with `fill` (transparent: none; without points, the box), turned by `rotation` degrees
+    (clockwise) round the centre of `r`. Returns the bounds of what was drawn. Shared with the SHAPE card's buttons and the shape's window. */
+juce::Rectangle<float> drawShape (juce::Graphics& g, juce::Rectangle<float> r, const std::array<float, 8>& points, const std::array<bool, 4>& on, juce::Colour c,
+                                  float thickness, juce::Colour fill = juce::Colour (0x00000000), float rotation = 0.0f, bool box = true);
 
 } // namespace shell

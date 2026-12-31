@@ -27,7 +27,6 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     auto& c = inspector.content;
     c.onToggleGuides = [this] { toggleGuides(); };
     c.onToggleSequence = [this] { toggleSequence(); };
-    c.onToggleSquare = [this] { toggleSquare(); };
     c.onToggleEditPaths = [this] { toggleEditPaths(); };
     c.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onShapeMenu = [this] (int i) { field.showShapeMenu (i); };
@@ -153,6 +152,7 @@ void ShellEditor::toggleSquare()
 {
     inspector.content.quad.cancelDrag();
     proc.model.squareVisible = ! proc.model.squareVisible;
+    if (! proc.model.squareVisible) proc.model.notifyToast ("The points' window is hidden (Q shows it).");
     proc.model.notifySettings();
 }
 

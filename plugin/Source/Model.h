@@ -72,7 +72,11 @@ struct Shape
     float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: only the drawing
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
-    std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+    // its points (0 to 4), copies of the loop: x1 y1 .. x4 y4 in the edit square; which there are (their numbers and colours stay when others go); their volumes
+    std::array<float, 8> quad { START_X, START_Y, START_X, START_Y, START_X, START_Y, START_X, START_Y };
+    std::array<bool, 4> on {};
+    std::array<float, 4> pointVolume { 1, 1, 1, 1 };
+    int freePoint() const { for (int k = 0; k < 4; ++k) if (! on[(size_t) k]) return k; return -1; }
     bool mute = false, reverse = false, lock = false;
     float regionStart = 0.0f, regionEnd = 1.0f;
     PathData movePath;                  // empty = still
@@ -188,10 +192,14 @@ public:
     void show (int i);
     void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions);
     void nudgeSelected (float dx, float dy);       // normalised, clamped to the field
-    void setQuad (int i, const std::array<float, 8>& q);
-    void resetQuad (int i);                        // the square; stops its vertex paths
-    void resetVertex (int i, int vertex);
-    void randomQuad (int i);
+    void setPoints (int i, const std::array<float, 8>& q, const std::array<bool, 4>& on);
+    void movePoint (int i, int k, float x, float y);   // makes it if there is none
+    void removePoint (int i, int k);                   // with its movement
+    void removePoints (int i);                         // the loop alone
+    void randomPoints (int i);
+    void setPointVolume (int i, int k, float volume);  // 0..1
+    /** The points of a square with its vertices pulled in from their corners (sessions from before the points): the ones that were in theirs, none. */
+    static std::array<bool, 4> pulledIn (const std::array<float, 8>& square);
     void setMute (int i, bool on);
     void setReverse (int i, bool on);
     void setLock (int i, bool on) { setLocks ({ i }, on); }
@@ -199,7 +207,7 @@ public:
     bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
-    /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" in its corner. */
+    /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" if there is no such point. */
     juce::String copyText (int i, int k) const;
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION

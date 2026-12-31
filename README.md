@@ -3,8 +3,8 @@
 **Shell** is a live looping sampler by [ixi audio](https://www.ixi-audio.net). The sound coming in (an
 instrument, drums, a microphone) fills eight buffers in turn, each one a loop of a few beats at a common tempo,
 round and round while you play. Every buffer is a small shape on a field: where you put it sets its pitch
-(bottom–top) and its place in the stereo field (left–right), its size is its volume, and each of its four
-vertices, pulled in from its corner, adds a copy of the loop, later and at another pitch; its fill colour colours the sound. Shapes
+(bottom–top) and its place in the stereo field (left–right), its size is its volume, and each of the points
+(up to four) that you pull out of it adds a copy of the loop, later and at another pitch; its fill colour colours the sound. Shapes
 can be dragged, and their movements recorded and replayed, so the loops keep changing by themselves.
 
 ![Shell: the field with the sequence bar at the top and the eight shapes, the shape, sampling and session panel on the right](docs/screenshot.png)
@@ -25,10 +25,10 @@ inside a DAW, on Windows, macOS and Linux.
   right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, clear it, protect it…), and dragging
   a shape with the right button (Ctrl + drag on a Mac) onto another copies its sound there. An audio file dropped
   on a shape goes into it (a selected shape: into the whole selection).
-- **The square and the copies.** Each shape is a four-vertex polygon, and each vertex is a copy of the shape's loop: in its corner it is not
-  heard, and the farther from it, the louder. Up / down is its pitch, an octave each way from the shape's (on the notes of the scale, if there is one), and
-  across is how late it comes, up to two beats: chords, echoes and canons, that keep the loop's rhythm. The untouched square is the dry sound.
-  Edit it in the window at the top left of the field (**Q** hides it); double-click a shape for the square again. The SHAPE card acts on the selected
+- **The points and the copies.** A shape starts as its loop alone. Pull a point out of its starting point, at the left, up to four: each one is a copy of
+  the loop. Up / down is its pitch, an octave each way from the shape's (on the notes of the scale, if there is one), and across is how late it comes, up
+  to two beats: chords, echoes and canons, that keep the loop's rhythm. The mouse wheel over a point is its volume; back on the starting point, it goes.
+  All in the window at the top left of the field (**Q** hides it); double-click a shape to remove its points. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue spreads the copies left and right
@@ -38,7 +38,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
   round of sampling records over it; **Protect** keeps it.
 - **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, another one at every start and every repetition of its loop.
-- **Movement.** Hold M and drag a shape (or a vertex in the SHAPE card) to record the movement, which then replays in a
+- **Movement.** Hold M and drag a shape (or one of its points) to record the movement, which then replays in a
   loop, also with the window closed; **Speed** in the card replays it slower or faster, from ×0 (still) to ×2. **Clear movement** in the SHAPE card clears it for the selected shapes, or for all
   when none is selected. Esc never stops the sound or a movement: it cancels a drag, closes the help, leaves full
   screen or clears the selection, one thing per press.
@@ -162,12 +162,12 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 
 | File | Contents |
 |------|----------|
-| `plugin/Source/dsp/ShellEngine.*` | Audio engine (audio thread, no GUI): clock, the eight buffers and their players, the three effect modes driven by the quad, fill tone / drive, the sampler, movement paths |
+| `plugin/Source/dsp/ShellEngine.*` | Audio engine (audio thread, no GUI): clock, the eight buffers and their players, the copies of the loop that the points are, fill tone / drive, the sampler, movement paths |
 | `plugin/Source/Model.*` | State and logic on the message thread: shapes, selection, sequence, buffers, sessions, plugin state |
 | `plugin/Source/PluginProcessor.*` | Parameters, the host's tempo and transport, plugin state, Rec WAV |
 | `plugin/Source/PluginEditor.*` | Layout, keyboard, file dialogs, drag and drop |
 | `plugin/Source/ui/FieldComponent.*` | The field: shapes, sequence bar, pitch guides, selection, paths, menus, tooltips |
-| `plugin/Source/ui/QuadEditor.h` | The quad editor of the SHAPE card |
+| `plugin/Source/ui/QuadEditor.h` | The window of a shape's points, over the field |
 | `plugin/Source/ui/InspectorComponent.*` | Right panel: SAMPLING / SHAPE / SESSIONS / SETTINGS (with the background image rows) |
 | `plugin/Source/ui/TopBar.*`, `ui/HelpOverlay.*` | Top bar (Play / Stop, state, meters, Vol, Rec WAV) and the help |
 | `plugin/Source/StandaloneApp.cpp` | Custom standalone app: Options only has the audio settings; JACK on Linux when a server runs |
@@ -184,8 +184,8 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 * The **field** is the whole window, not a fixed 800 × 600 stage: positions are relative to it.
 * **Sound**: stereo buffers and a stereo output (the original was mono); everything runs on the audio thread with
   short fades and a crossfaded loop, so there are no clicks when a loop wraps, a shape is muted or a buffer
-  changes. The original's flanger and tremolo are gone: each vertex
-  of the square is a copy of the loop instead, and the fill colour (tone and drive) and the rotation are new. Pitch in semitones with an adjustable range and the
+  changes. The original's flanger and tremolo are gone: each point
+  of a shape is a copy of the loop instead, and the fill colour (tone and drive) and the rotation are new. Pitch in semitones with an adjustable range and the
   common pitch Grid, on the vertical as in the other ixi apps; left–right is now the pan, and the volume (a cubic
   curve) is the shape's size.
 * **Sampling**: the slots and the shapes go round independently, as in the original, and skip off slots and protected shapes without

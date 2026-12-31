@@ -312,6 +312,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **A quick press on what moves is a click** (2026-12-30, owner: one chases it, so "it nearly always ends up as a drag and it stops"): for the first
   0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
   What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).
+- **Shapes of 0 to 4 points, tried** (2026-12-31, owner's idea, branch `points`, to compare with the square before deciding): the copies only make sense if a shape says how many it has. A
+  shape starts with none, the loop alone; each point is pulled out of the starting point (the middle of the left edge), where a copy would be the loop itself: no delay, no pitch change. One is a
+  line, two a triangle, four a pentagon. Its box is always drawn, faint, so that one without points can be clicked and dragged. Where a point is no longer says how loud it is: all are as loud
+  as the loop, and the mouse wheel over one changes it. Sessions from before: the vertices that were pulled in are points in the same place, the ones in their corners none. The presets were made again.
+- **No Hide Square button, and a small Fill** (2026-12-31, owner): a click on the background already puts the window away, so the button was one too many (`Q` stays, and says how to bring it
+  back); Fill was far too wide for its height: now a small swatch after Speed.
 - **The rotation only turns the drawing** (2026-12-31, owner): turning the places of the copies too (Claude's), with rings in the square to show them, was hard to understand. One rule: the
   vertices place the copies, and nothing else does.
 - **SAMPLING is the first card** (2026-12-31, owner's idea): SAMPLING, SHAPE, SESSIONS, SETTINGS. In Shell one samples first, and at the top its button never moves, as SHAPE is the one

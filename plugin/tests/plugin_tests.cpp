@@ -34,6 +34,9 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
     return MouseEvent (src, p, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, Time::getCurrentTime() + RelativeTime::milliseconds (laterMs), down, Time::getCurrentTime(), 1, true);
 }
 
+/** The points of a square with its vertices pulled in from their corners, as the sessions from before the points have them. */
+static void setSquare (Model& m, int i, const std::array<float, 8>& q) { m.setPoints (i, q, Model::pulledIn (q)); }
+
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
@@ -170,11 +173,11 @@ struct Runner : private Timer
                 std::vector<std::pair<int, Point<float>>> pos;
                 for (int i = 0; i < 8; ++i) pos.push_back ({ i, { places[i][0], places[i][1] } });
                 m.moveShapes (pos);
-                m.setQuad (1, { 40, 30, 199, 0, 160, 150, 0, 199 });
-                m.setQuad (2, { 60, 90, 150, 20, 199, 199, 30, 170 });
-                m.setQuad (3, { 0, 0, 120, 70, 199, 199, 80, 120 });
-                m.setQuad (5, { 90, 20, 199, 60, 140, 199, 0, 150 });
-                m.setQuad (7, { 30, 60, 170, 40, 150, 160, 60, 199 });
+                setSquare (m, 1, { 40, 30, 199, 0, 160, 150, 0, 199 });
+                setSquare (m, 2, { 60, 90, 150, 20, 199, 199, 30, 170 });
+                setSquare (m, 3, { 0, 0, 120, 70, 199, 199, 80, 120 });
+                setSquare (m, 5, { 90, 20, 199, 60, 140, 199, 0, 150 });
+                setSquare (m, 7, { 30, 60, 170, 40, 150, 160, 60, 199 });
                 const int beats[8] = { 1, 1, 4, 6, 3, 3, 1, 1 };   // the original's saved sequence
                 for (int i = 0; i < 8; ++i) m.setBeats (i, beats[i]);
                 m.setSlotOn (6, false);
@@ -309,9 +312,9 @@ struct Runner : private Timer
                 field.mouseDown (mouseAt (field, field.sampleLabelArea().getCentre()));
                 check (! m.isSampling(), "and stops it");
                 // double-click a shape: the square
-                m.setQuad (0, { 50, 50, 150, 50, 150, 150, 50, 150 });
+                setSquare (m, 0, { 50, 50, 150, 50, 150, 150, 50, 150 });
                 field.mouseDoubleClick (mouseAt (field, field.toPx (m.positionOf (0)), {}, 2));
-                check (std::abs (m.shapes[0].quad[0]) < 0.01f && std::abs (m.shapes[0].quad[4] - (float) EDIT_SIZE) < 0.01f, "double-click: back to the square");
+                check (m.shapes[0].on == std::array<bool, 4> {}, "double-click: no points");
                 // the mouse wheel: volume and size; over a selected shape, every selected one
                 {
                     m.setSelection ({});
@@ -455,14 +458,16 @@ struct Runner : private Timer
                         {
                             // ---- Copies: the card says what each vertex is, and the session keeps the mode
                             const auto quadWas = m.shapes[1].quad;
+                            const auto onWas = m.shapes[1].on;
                             m.stopVertexPaths (1);
                             m.shapes[1].quad = { EDIT_SIZE * 0.25f, EDIT_SIZE * 0.5f, EDIT_SIZE, 0, EDIT_SIZE * 0.625f, EDIT_SIZE * (0.5f + 5.0f / 24.0f), 0, EDIT_SIZE * (0.5f - 7.0f / 24.0f) };
+                            m.shapes[1].on = { true, false, true, true };
                             m.pushShape (1);
                             m.selectOnly (1);
                             render (4, *proc);
                             check (m.copyText (1, 0) == "0 st  1/2 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 2) == "-5 st  1 1/4 beat" && m.copyText (1, 3) == "+7 st  on time",
                                    "Copies: what each vertex is (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 2) + ", " + m.copyText (1, 3) + ")");
-                            check (editor->getInspector().content.quad.getTooltip().contains ("copy of the shape's loop"), "Copies: in the square's tooltip");
+                            check (editor->getInspector().content.quad.getTooltip().contains ("copy of the shape's loop"), "Copies: in the window's tooltip");
                             const auto upright = m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3);
                             m.setRotation (1, 25.0f);
                             check (m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3) == upright, "Copies: the rotation does not change them");
@@ -471,6 +476,7 @@ struct Runner : private Timer
                             snapshot ("copies@2x.png", 2.0f);
                             m.setRotation (1, 0);
                             m.shapes[1].quad = quadWas;
+                            m.shapes[1].on = onWas;
                             m.pushShape (1);
                         }
                         {
@@ -561,58 +567,89 @@ struct Runner : private Timer
                 // the quad editor
                 auto& q = editor->getInspector().content.quad;
                 m.selectOnly (1);
-                m.resetQuad (1);
-                const auto v3 = q.toPx (EDIT_SIZE, EDIT_SIZE);
-                q.mouseDown (mouseAt (q, v3));
-                q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20)));
-                q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20)));
-                const auto v = ShellEngine::quadValues (m.shapes[1].quad.data());
-                check (std::abs (v[4] - 30.0f / q.scale()) < 1.0f && std::abs (v[5] - 20.0f / q.scale()) < 1.0f,
-                       "quad editor: drag vertex 3 in (3H " + String (v[4], 1) + ", 3V " + String (v[5], 1) + ")");
+                m.removePoints (1);
+                const auto v3 = q.toPx (START_X, START_Y);   // where a point is pulled out
+                const auto pull = [&] (Point<float> to) { q.mouseDown (mouseAt (q, v3)); q.mouseDrag (dragAt (q, v3, to)); q.mouseUp (dragAt (q, v3, to)); };
+                const auto points = [&m] (int i) { int n = 0; for (bool on : m.shapes[(size_t) i].on) n += on ? 1 : 0; return n; };
+                pull (v3 + Point<float> (60, -40));
+                check (points (1) == 1 && std::abs (m.shapes[1].quad[0] - 60.0f / q.scale()) < 1.0f && std::abs (m.shapes[1].quad[1] - (START_Y - 40.0f / q.scale())) < 1.0f
+                           && proc->engine.shapes.pointVolume[1][0].load() > 0.99f, "points: a drag from the starting point pulls one out");
+                {
+                    pull (v3 + Point<float> (120, -40));
+                    pull (v3 + Point<float> (150, 60));
+                    pull (v3 + Point<float> (40, 70));
+                    const bool four = points (1) == 4;
+                    pull (v3 + Point<float> (90, 20));
+                    check (four && points (1) == 4 && toasts.last == "Four points at most.", "points: four at most (" + toasts.last + ")");
+                    snapshot ("points_window@2x.png", 2.0f);
+                    // the second one back to the start: the others keep their numbers, and the next one takes its place
+                    const auto p2 = v3 + Point<float> (120, -40);
+                    q.mouseDown (mouseAt (q, p2)); q.mouseDrag (dragAt (q, p2, v3 + Point<float> (3, 2))); q.mouseUp (dragAt (q, p2, v3 + Point<float> (3, 2)));
+                    const auto on = m.shapes[1].on;
+                    check (on == std::array<bool, 4> { true, false, true, true } && proc->engine.shapes.pointVolume[1][1].load() <= 0, "points: one that goes back to the start is removed");
+                    pull (p2);
+                    check (points (1) == 4, "points: and another takes its number");
+                    MouseWheelDetails w {};
+                    w.deltaY = -0.4f;
+                    q.mouseWheelMove (mouseAt (q, p2), w);
+                    check (std::abs (m.shapes[1].pointVolume[1] - 0.9f) < 1e-4f && std::abs (m.shapes[1].pointVolume[0] - 1.0f) < 1e-6f
+                               && std::abs (proc->engine.shapes.pointVolume[1][1].load() - 0.9f) < 1e-4f, "points: the wheel over one is its volume");
+                    q.mouseDoubleClick (mouseAt (q, p2, {}, 2));
+                    const bool one = points (1) == 3;
+                    q.mouseDoubleClick (mouseAt (q, q.toPx (EDIT_SIZE * 0.95f, EDIT_SIZE * 0.05f), {}, 2));
+                    check (one && points (1) == 0, "points: a double-click removes one, or all of them on an empty part");
+                    // Esc while one is pulled out
+                    q.mouseDown (mouseAt (q, v3)); q.mouseDrag (dragAt (q, v3, p2));
+                    const bool out = points (1) == 1;
+                    q.cancelDrag();
+                    q.mouseDrag (dragAt (q, v3, p2 + Point<float> (9, 9)));
+                    q.mouseUp (dragAt (q, v3, p2));
+                    check (out && points (1) == 0, "points: Esc puts it back");
+                }
                 {
                     const auto recordVertex = [&q, v3] (ModifierKeys mods)
                     {
                         q.mouseDown (mouseAt (q, v3, mods));
                         Thread::sleep (20);
-                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-15, -10), mods));
+                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (30, -20), mods));
                         Thread::sleep (20);
-                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20), mods));
-                        q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20), mods));
+                        q.mouseDrag (dragAt (q, v3, v3 + Point<float> (60, -40), mods));
+                        q.mouseUp (dragAt (q, v3, v3 + Point<float> (60, -40), mods));
                     };
-                    m.resetQuad (1);
+                    m.removePoints (1);
                     q.recordKeyDown = [] { return false; };
                     recordVertex (ModifierKeys::altModifier);
                     check (! m.shapes[1].vertexMoving(), "quad editor: Alt + drag no longer records");
-                    m.resetQuad (1);
+                    m.removePoints (1);
                     q.recordKeyDown = [] { return true; };
                     recordVertex ({});
                     q.recordKeyDown = recordMovementKeyDown;
-                    check (m.shapes[1].vertexPaths[2].valid(), "quad editor: M + drag records vertex 3");
+                    check (m.shapes[1].vertexPaths[0].valid(), "quad editor: M + drag records a new point");
                     {
                         // it moves: a quick press is a click, held it is a drag and the vertex comes to the pointer
-                        const auto vertexNow = [&] { const auto n = m.quadOf (1); return q.toPx (n[4], n[5]); };
+                        const auto vertexNow = [&] { const auto n = m.quadOf (1); return q.toPx (n[0], n[1]); };
                         q.recordKeyDown = [] { return false; };
                         auto a = vertexNow();
                         q.mouseDown (mouseAt (q, a));
-                        q.mouseDrag (dragAt (q, a, a + Point<float> (-20, 0)));
-                        q.mouseUp (dragAt (q, a, a + Point<float> (-20, 0)));
-                        const bool goesOn = m.shapes[1].vertexPaths[2].valid();
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (20, 0)));
+                        q.mouseUp (dragAt (q, a, a + Point<float> (20, 0)));
+                        const bool goesOn = m.shapes[1].vertexPaths[0].valid();
                         a = vertexNow();
                         q.mouseDown (mouseAt (q, a));
                         render (3, *proc);
-                        q.mouseDrag (dragAt (q, a, a + Point<float> (-5, 0), {}, 300));
-                        q.mouseDrag (dragAt (q, a, a + Point<float> (-25, 0), {}, 320));
-                        q.mouseUp (dragAt (q, a, a + Point<float> (-25, 0), {}, 330));
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (5, 0), {}, 300));
+                        q.mouseDrag (dragAt (q, a, a + Point<float> (25, 0), {}, 320));
+                        q.mouseUp (dragAt (q, a, a + Point<float> (25, 0), {}, 330));
                         q.recordKeyDown = recordMovementKeyDown;
-                        check (goesOn && ! m.shapes[1].vertexPaths[2].valid(), "quad editor: a vertex that moves goes on after a quick press, a held drag stops it");
-                        check (vertexNow().getDistanceFrom (a + Point<float> (-25, 0)) < 1.5f, "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (-25, 0)), 1) + " px)");
+                        check (goesOn && ! m.shapes[1].vertexPaths[0].valid(), "quad editor: a vertex that moves goes on after a quick press, a held drag stops it");
+                        check (vertexNow().getDistanceFrom (a + Point<float> (25, 0)) < 1.5f, "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (25, 0)), 1) + " px)");
                     }
-                    m.resetQuad (1);
+                    m.removePoints (1);
                 }
                 // several selected shapes edit together (the SHAPE card, the quad editor, the field's double-click)
                 {
                     auto& c = editor->getInspector().content;
-                    const auto square = [&m] (int i) { for (float x : ShellEngine::quadValues (m.shapes[(size_t) i].quad.data())) if (x > 0.01f) return false; return true; };
+                    const auto square = [&] (int i) { return points (i) == 0; };
                     std::array<Shape, NUM_SHAPES> before;
                     for (size_t k = 0; k < before.size(); ++k) before[k] = m.shapes[k];
                     for (int k : { 1, 2, 3 }) { m.setReverse (k, false); m.setLock (k, false); }
@@ -630,24 +667,23 @@ struct Runner : private Timer
                     c.reverseBtn.onClick();
                     c.lockBtn.onClick();
                     c.randomBtn.onClick();
-                    check (! square (1) && ! square (2) && square (3), "selection: Random gives each selected shape a random quad");
+                    check (! square (1) && ! square (2) && square (3), "selection: Random gives each selected shape its points");
                     c.resetBtn.onClick();
                     check (square (1) && square (2), "selection: Reset");
-                    q.mouseDown (mouseAt (q, v3));
-                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-30, -20)));
-                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (-30, -20)));
-                    const auto v1 = ShellEngine::quadValues (m.shapes[1].quad.data()), v2 = ShellEngine::quadValues (m.shapes[2].quad.data());
-                    check (std::abs (v1[4] - v2[4]) < 0.01f && std::abs (v1[5] - v2[5]) < 0.01f && v2[4] > 1.0f && square (3),
-                           "selection: a drag in the quad editor moves the same vertex in each (3H " + String (v2[4], 1) + ")");
+                    pull (v3 + Point<float> (60, -40));
+                    check (points (1) == 1 && points (2) == 1 && std::abs (m.shapes[1].quad[0] - m.shapes[2].quad[0]) < 0.01f && square (3), "selection: a new point comes out in each");
+                    const auto p1 = v3 + Point<float> (60, -40);
+                    q.mouseDown (mouseAt (q, p1)); q.mouseDrag (dragAt (q, p1, p1 + Point<float> (30, 10))); q.mouseUp (dragAt (q, p1, p1 + Point<float> (30, 10)));
+                    check (std::abs (m.shapes[2].quad[0] - 90.0f / q.scale()) < 1.0f && std::abs (m.shapes[1].quad[1] - m.shapes[2].quad[1]) < 0.01f && points (2) == 1, "selection: a drag moves the same point in each");
                     q.recordKeyDown = [] { return true; };
                     q.mouseDown (mouseAt (q, v3));
                     Thread::sleep (20);
-                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-10, -5)));
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (40, 30)));
                     Thread::sleep (20);
-                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (-20, -10)));
-                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (-20, -10)));
+                    q.mouseDrag (dragAt (q, v3, v3 + Point<float> (80, 50)));
+                    q.mouseUp (dragAt (q, v3, v3 + Point<float> (80, 50)));
                     q.recordKeyDown = recordMovementKeyDown;
-                    check (m.shapes[1].vertexPaths[2].valid() && m.shapes[2].vertexPaths[2].valid() && ! m.shapes[3].vertexMoving(),
+                    check (m.shapes[1].vertexPaths[1].valid() && m.shapes[2].vertexPaths[1].valid() && ! m.shapes[3].vertexMoving(),
                            "selection: M + drag in the quad editor records the vertex in each");
                     c.region.editor.onChange (0.25f, 0.75f);
                     check (std::abs (m.shapes[2].regionStart - 0.25f) < 1e-6f && std::abs (m.shapes[2].regionEnd - 0.75f) < 1e-6f
@@ -708,7 +744,7 @@ struct Runner : private Timer
                         m.setReverse (k, b.reverse);
                         m.setLock (k, b.lock);
                         m.setRegion (k, b.regionStart, b.regionEnd);
-                        m.setQuad (k, b.quad);
+                        m.setPoints (k, b.quad, b.on);
                         m.setVolume (k, b.volume);
                     }
                     m.selectOnly (1);
@@ -800,7 +836,7 @@ struct Runner : private Timer
                         bend.t = { 0.0f, 1.0f }; bend.x = { 10.0f, 60.0f }; bend.y = { 10.0f, 60.0f }; bend.duration = 2.0;
                         const Shape was3 = m.shapes[3];
                         m.setVolume (3, 0.41f); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setMoveSpeed (3, 1.7f); m.setDetune (3, 0.6f); m.setReverse (3, true);
-                        m.setQuad (3, { 0, 0, 150, 20, 200, 200, 0, 200 });
+                        setSquare (m, 3, { 0, 0, 150, 20, 200, 200, 0, 200 });
                         m.setVertexPath (3, 0, bend);
                         m.setMovePath (3, walk);
                         m.setMute (7, true); m.setLock (7, true);
@@ -819,7 +855,7 @@ struct Runner : private Timer
                         check (l1 == "copy sound" && l2 == "copy all" && toasts.last.startsWith ("Shape 4") && toasts.last.contains ("copied to"),
                                "right-drag: the label follows Shift (" + l1 + ", " + l2 + "; " + toasts.last + ")");
                         check (std::abs (z.volume - a.volume) < 1e-6f && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && z.reverse
-                                   && z.quad == a.quad && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
+                                   && z.quad == a.quad && z.on == a.on && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
                                "copy all: sound, volume, fill, rotation, vertices and their movements");
                         check (! z.moving() && m.positionOf (7).getDistanceFrom (place7) < 1e-4f && z.mute && z.lock && m.selected == std::set<int> { 5 },
                                "copy all: place, mute, lock and selection stay, and the movement on the field is not copied");
@@ -828,7 +864,7 @@ struct Runner : private Timer
                             const int k = w->index;
                             m.stopMovement (k); m.stopVertexPaths (k);
                             m.setVolume (k, w->volume); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune);
-                            m.setQuad (k, w->quad); m.setMute (k, w->mute); m.setLock (k, w->lock);
+                            m.setPoints (k, w->quad, w->on); m.setMute (k, w->mute); m.setLock (k, w->lock);
                         }
                     }
                     for (int k : { 3, 5, 6, 7 }) { m.setRegion (k, 0.0f, 1.0f); m.setReverse (k, false); }
@@ -846,7 +882,7 @@ struct Runner : private Timer
                     check (! m.shapes[1].vertexPaths[0].valid() && m.shapes[1].stoppedVertexPaths[0].valid(), "vertex menu: Stop keeps the path for Start");
                     m.startVertexPath (1, 0);
                     check (m.shapes[1].vertexPaths[0].valid(), "vertex menu: Start replays it again");
-                    m.resetVertex (1, 0);
+                    m.removePoint (1, 0);
                     check (! m.shapes[1].vertexPaths[0].valid() && ! m.shapes[1].stoppedVertexPaths[0].valid(), "Reset forgets it");
                 }
                 step = 40; return;
@@ -974,7 +1010,7 @@ struct Runner : private Timer
             {
                 if (! waitFor (m.info[0].name == "recorded" && m.info[2].name == "recorded", "recorded names (" + m.info[0].name + ", " + m.info[2].name + ")")) return;
                 // ---- plugin state: buffers that only exist in memory go to the state folder (in the background)
-                m.setQuad (7, { 10, 20, 180, 30, 170, 160, 20, 190 });
+                setSquare (m, 7, { 10, 20, 180, 30, 170, 160, 20, 190 });
                 m.setMute (6, true);
                 m.setVolume (6, 0.33f);
                 m.setFill (4, Colour (0x80ffeedd));
@@ -1300,7 +1336,7 @@ struct Runner : private Timer
                         auto& sq = editor->getInspector().content.quad;
                         m.selectOnly (4);
                         m.stopVertexPaths (4);
-                        m.setQuad (4, { 50, 50, 150, 50, 150, 150, 50, 150 });   // with room to move
+                        setSquare (m, 4, { 50, 50, 150, 50, 150, 150, 50, 150 });   // with room to move
                         const auto quadWas = m.shapes[4].quad;
                         const auto mid = sq.getLocalBounds().getCentre().toFloat();
                         sq.mouseDown (mouseAt (sq, mid));
@@ -1526,8 +1562,8 @@ struct Runner : private Timer
                         m.squareVisible = false;
                         m.notifySettings();
                     }
-                    editor->getInspector().content.squareBtn.onClick();
-                    check (hidden && sq.isVisible(), "Q and its button hide and show the square");
+                    editor->keyPressed (KeyPress ('q', {}, 'q'));
+                    check (hidden && sq.isVisible(), "Q hides and shows the points' window");
                 }
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
@@ -2126,9 +2162,9 @@ struct Runner : private Timer
                 for (auto& sh : pm.shapes)
                 {
                     allMove = allMove && sh.movePath.valid();
-                    for (auto& vp : sh.vertexPaths) allMove = allMove && vp.valid();
+                    for (size_t v = 0; v < 4; ++v) allMove = allMove && sh.vertexPaths[v].valid() == sh.on[v];
                 }
-                check (allMove, "presets: in 4 Extreme every shape and every vertex moves");
+                check (allMove, "presets: in 4 Extreme every shape and every point moves");
                 {
                     // everything moving: 60 frames a second, not 15, also while the mouse moves over the field
                     std::unique_ptr<ShellEditor> moving (static_cast<ShellEditor*> (presetProc->createEditor()));

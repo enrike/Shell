@@ -61,19 +61,9 @@ float ShellEngine::yForPitch (double st, const Params& p) noexcept
     return clampf ((float) ((st - lo) / (hi - lo)), 0.0f, 1.0f);
 }
 
-std::array<float, 8> ShellEngine::quadValues (const float* q) noexcept
+float ShellEngine::copyLevel (float x, float y, float volume) noexcept
 {
-    const float E = EDIT_SIZE;
-    return { std::abs (q[0]),     std::abs (q[1]),       // 1H 1V: vertex 1 from the top left corner
-             std::abs (E - q[2]), std::abs (q[3]),       // 2H 2V: vertex 2 from the top right corner
-             std::abs (E - q[4]), std::abs (E - q[5]),   // 3H 3V: vertex 3 from the bottom right corner
-             std::abs (q[6]),     std::abs (E - q[7]) }; // 4H 4V: vertex 4 from the bottom left corner (4V unused)
-}
-
-float ShellEngine::copyLevel (const float* quad, int k) noexcept
-{
-    const auto v = quadValues (quad);
-    return clampf (std::hypot (v[(size_t) (2 * k)], v[(size_t) (2 * k + 1)]) / EDIT_SIZE, 0.0f, 1.0f);
+    return gainFor (volume) * clampf (std::hypot (x - START_X, y - START_Y) / (EDIT_SIZE * 0.06f), 0.0f, 1.0f);
 }
 
 double ShellEngine::copyBeats (float x) noexcept { return std::round (clampf (x / EDIT_SIZE, 0.0f, 1.0f) * COPY_MAX_BEATS * 4.0) / 4.0; }
@@ -137,8 +127,7 @@ ShellEngine::ShellEngine()
         shapes.y[(size_t) n] = 0.5f;
         shapes.volume[(size_t) n] = DEFAULT_VOLUME;
         shapes.moveSpeed[(size_t) n] = 1.0f;
-        const float sq[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-        for (int k = 0; k < 8; ++k) { shapes.quad[(size_t) n][(size_t) k] = sq[k]; status.quad[(size_t) n][(size_t) k] = sq[k]; }
+        for (int k = 0; k < 8; ++k) shapes.quad[(size_t) n][(size_t) k] = status.quad[(size_t) n][(size_t) k] = k % 2 == 0 ? START_X : START_Y;
         shapes.regionStart[(size_t) n] = 0.0f;
         shapes.regionEnd[(size_t) n] = 1.0f;
         shapes.beats[(size_t) n] = DEFAULT_BEATS;
@@ -371,7 +360,7 @@ void ShellEngine::control (const Params& p) noexcept
         {
             v.copyBeats[k] = copyBeats (v.quad[2 * k]);
             v.copySt[k] = copyInterval (v.quad[2 * k + 1], st, p);
-            v.levelT[k] = p.effectsOn ? copyLevel (v.quad, k) : 0.0f;
+            v.levelT[k] = p.effectsOn ? copyLevel (v.quad[2 * k], v.quad[2 * k + 1], shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed)) : 0.0f;
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
@@ -547,8 +536,8 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
             h.on = true;
         }
         h.rate = step;
-        // the fill's stereo phase opens them: the copies of the left corners to one side, the others to the other
-        const float pan = v.stereo * (k == 0 || k == 3 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
+        // the fill's stereo phase opens them: 1 and 3 to one side, 2 and 4 to the other
+        const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
         for (Head* p : { &h, &c.tail })
         {
             if (! p->on) continue;

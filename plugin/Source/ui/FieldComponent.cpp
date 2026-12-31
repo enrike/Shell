@@ -31,34 +31,36 @@ static String stereoText (Colour fill)
     return " (spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %)";
 }   // the original's record frame / line / just-recorded slot
 
-Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, Colour c, float thickness, Colour fill, float rotation)
+Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, const std::array<bool, 4>& on, Colour c, float thickness, Colour fill, float rotation, bool box)
 {
     const float sx = r.getWidth() / EDIT_SIZE, sy = r.getHeight() / EDIT_SIZE;
     auto pt = [&] (float x, float y) { return Point<float> (r.getX() + x * sx, r.getY() + y * sy); };
-    Path quad, tail;
-    quad.startNewSubPath (pt (q[0], q[1]));
-    quad.lineTo (pt (q[2], q[3]));
-    quad.lineTo (pt (q[4], q[5]));
-    quad.lineTo (pt (q[6], q[7]));
-    quad.closeSubPath();
-    tail.startNewSubPath (pt (0, EDIT_SIZE * 0.5f));   // the tail: from the middle of the left edge to vertex 1
-    tail.lineTo (pt (q[0], q[1]));
-    if (std::abs (rotation) > 1.0e-3f)
-    {
-        const auto t = AffineTransform::rotation (degreesToRadians (rotation), r.getCentreX(), r.getCentreY());
-        quad.applyTransform (t);
-        tail.applyTransform (t);
-    }
+    const auto t = AffineTransform::rotation (degreesToRadians (rotation), r.getCentreX(), r.getCentreY());
+    // from the starting point through the points, and back: one is a line, two a triangle...
+    Path p, square;
+    int n = 0;
+    p.startNewSubPath (pt (START_X, START_Y));
+    for (size_t k = 0; k < 4; ++k) if (on[k]) { p.lineTo (pt (q[2 * k], q[2 * k + 1])); ++n; }
+    if (n > 1) p.closeSubPath();
+    p.applyTransform (t);
+    square.addRectangle (r);
+    square.applyTransform (t);
     if (fill.getAlpha() > 0)
     {
         g.setColour (fill);
-        g.fillPath (quad);
+        g.fillPath (n > 1 || ! box ? p : square);   // it is heard without points too, so it is seen
     }
-    Path p (quad);
-    p.addPath (tail);
+    if (box)
+    {
+        g.setColour (c.withMultipliedAlpha (0.45f));
+        g.strokePath (square, PathStrokeType (1.0f));
+    }
     g.setColour (c);
-    g.strokePath (p, PathStrokeType (thickness, PathStrokeType::mitered, PathStrokeType::rounded));
-    return p.getBounds().expanded (thickness * 0.5f);
+    if (n > 0) g.strokePath (p, PathStrokeType (thickness, PathStrokeType::mitered, PathStrokeType::rounded));
+    const float dot = jlimit (1.5f, 3.0f, r.getWidth() * 0.06f);
+    const auto start = pt (START_X, START_Y).transformedBy (t);
+    if (box) g.fillEllipse (Rectangle<float> (2 * dot, 2 * dot).withCentre (start));
+    return (box ? square.getBounds() : p.getBounds()).expanded (thickness * 0.5f);
 }
 
 FieldComponent::FieldComponent (Model& m) : model (m)
@@ -512,7 +514,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const auto r = Rectangle<float> (sz, sz).withCentre (c);
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (a);
-    const auto drawn = drawShape (g, r, model.quadOf (i), col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation).getUnion (r);
+    const auto drawn = drawShape (g, r, model.quadOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation).getUnion (r);
 
     const double now = Time::getMillisecondCounterHiRes();
     const double since = now - startedAt[(size_t) i];
@@ -636,7 +638,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 
 void FieldComponent::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
-    // the mouse wheel over a shape: its volume (and its size); with Ctrl / Cmd its rotation (the effect's speed);
+    // the mouse wheel over a shape: its volume (and its size); with Ctrl / Cmd its rotation;
     // over a selected one, every selected shape's. Shift: finer
     const int i = shapeAt (e.position);
     if (i < 0) return;
@@ -1081,9 +1083,9 @@ void FieldComponent::mouseDoubleClick (const MouseEvent& e)
     const int index = shapeAt (e.position);
     if (index < 0 || slotAt (e.position) >= 0 || pathPointAt (e.position).shape >= 0) return;
     const auto targets = model.targetsFor (index);
-    for (int k : targets) model.resetQuad (k);   // as the original: back to the square, vertex paths stopped
-    model.notifyToast (targets.size() > 1 ? String ("The selected shapes: back to the square (no effects).")
-                                          : String ("Shape ") + SHAPE_COLOUR_NAMES[index] + ": back to the square (no effects).");
+    for (int k : targets) model.removePoints (k);
+    model.notifyToast (targets.size() > 1 ? String ("The selected shapes: no points, the loop alone.")
+                                          : String ("Shape ") + SHAPE_COLOUR_NAMES[index] + ": no points, the loop alone.");
 }
 
 void FieldComponent::mouseMove (const MouseEvent& e)
@@ -1118,9 +1120,9 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     m.addSeparator();
     m.addItem (5, "snap to pitch 0");
     m.addItem (6, "stop movement", s.moving());
-    m.addItem (7, "stop vertex paths", s.vertexMoving());
-    m.addItem (8, "reset shape");
-    m.addItem (9, "random shape");
+    m.addItem (7, "stop the points' movement", s.vertexMoving());
+    m.addItem (8, "remove all points");
+    m.addItem (9, "random points");
     m.addSeparator();
     bool anyMoves = false;
     for (const auto& sh : model.shapes) anyMoves = anyMoves || sh.moving() || sh.vertexMoving();
@@ -1153,8 +1155,8 @@ void FieldComponent::showShapeMenu (int index)
             case 5: for (int k : targets) md.snapToPitch0 (k); break;
             case 6: for (int k : targets) md.stopMovement (k); break;
             case 7: for (int k : targets) md.stopVertexPaths (k); break;
-            case 8: for (int k : targets) md.resetQuad (k); break;
-            case 9: for (int k : targets) md.randomQuad (k); break;
+            case 8: for (int k : targets) md.removePoints (k); break;
+            case 9: for (int k : targets) md.randomPoints (k); break;
             case 10: md.stopAllPaths(); md.notifyToast ("Every movement stopped."); break;
             case 11: md.randomPlaces(); break;
             case 12: if (md.isPlaying() == wasPlaying) md.pressPlay(); break;   // only what the menu said

@@ -24,8 +24,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **The field is the whole usable space of the window** (guide §3). Positions normalised 0–1; sizes in units of the
   field's height (600 = the original stage height).
   Not more than a quarter of a shape goes out of it (owner, 2026-12-31): 0 and 1 are at a margin inside the field (`FieldComponent::stage`), and the pitch ruler and guides with them.
-- **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as the original: its quad scaled
-  down plus the "tail" from the middle of the left edge to vertex 1, 1.5 px lines in its colour (black, red, green,
+- **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as a line from its starting point (the middle of the
+  left edge) through its points and back (`drawShape`), in a faint box, its square, that is clicked and dragged (without points it is all there is);
+  1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
   (25 %). Protected (`lock`): a small umbrella. Selected: the guide's selection frame. While its buffer records: the original's
   green frame, and a green line from the slot to the shape for 200 ms, when a recording reaches it. Trigger feedback
@@ -57,13 +58,13 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
   last 25 ms of that shape (copies, fill and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
   stopped or silent. Over the shape when there is no room under it (`playheadY`). 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
-- **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
+- **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the shape (without points, its box); its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
-  the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
-- **The square's window** (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
+  the SHAPE card's Rotation slider. The points' window keeps it upright (it shows the fill, not the rotation).
+- **The points' window** (`QuadEditor`) (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
-  screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
+  screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` hides it for good, with a message that says how to bring it back (setting `squareVisible`, written only when hidden).
 - **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
   shape); sampling goes on. Saved with the look settings (`sequenceVisible`).
 - **Edit Paths** (owner, 2026-12-30; `E`, `Model::editPaths`, not saved): the paths of the selected shapes over the shapes, in their colour, with handles (`PathEdit.h`). The
@@ -97,15 +98,16 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
   after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
   or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
-- **Copies** (owner, 2026-12-31; before there were three effect modes: flanger + tremolo, filter + delay, granular / stutter): each vertex of the square is a copy of
-  the loop (`ShellEngine::renderCopies`). Its distance from its own corner is its level (`copyLevel`; an untouched square is exactly dry), across how late it is, 0 to 2 beats in
+- **Copies** (owner, 2026-12-31; before there were three effect modes): a shape has 0 to 4 **points** and each is a copy of the loop
+  (`ShellEngine::renderCopies`), at its own volume (`pointVolume`, 0 = no such point; `copyLevel`: it fades in over the first 6 % of the way from the starting point). Without points the sound is exactly dry. A point
+  keeps its number and colour when others go. Where it is: across how late it is, 0 to 2 beats in
   quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** is only
   the drawing's. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
-  5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ level². Read by
+  5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ gain². Read by
   `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
 - **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at
   four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha. The **hue** spreads the copies (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1): red = all in the middle, cyan
-  = the two of the left corners to one side and the other two to the other; saturation × alpha scales it, grey or no fill = 0.
+  = points 1 and 3 to one side, 2 and 4 to the other; saturation × alpha scales it, grey or no fill = 0.
 - **Effects** off (SETTINGS): neither copies nor fill.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
   moves) → nothing under 20 Hz (`Params::lowCut`, always on in the app) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
@@ -120,7 +122,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 4. Model (`Model`, message thread)
 
-- Shapes: position, quad, mute, reverse, lock, region, movement path and vertex paths; selection (click, Shift +
+- Shapes: position, points, mute, reverse, lock, region, movement path and vertex paths; selection (click, Shift +
   click, box selection, Ctrl/Cmd + A — it sets, not toggles: fixes §6.15), group drag clamped to the field (fixes
   §6.14), arrows (Shift × 5) clamped too.
 - Sequence: 8 slots (1–12 beats, on / off), BPM, sync.
@@ -134,7 +136,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   Import with none selected (or a file dropped off the shapes) goes into all eight.
 - Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the right-clicked shape is selected, every change in the card and in the shape menu goes to every selected shape —
   toggles (mute, reverse, lock) take that shape's new value, reset / random / snap / stop act on each, a drag in
-  the quad editor moves the same vertex (or the four) by the same amount in each (as a group drag on the field;
+  the points' window moves the same point (or all of them), or pulls out a new one, by the same amount in each (as a group drag on the field;
   M + drag records each one's vertex path), the region is the same fraction of each buffer, the field's
   double-click resets each. Copy sound to and the vertex numbers stay per shape.
 - Import a file into the selected shapes' buffers (guide: several selected all take it); copy a shape's sound
@@ -159,11 +161,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
 - **Side panel cards**:
   1. **SHAPE** — the selected shape (the original's edit area): eight coloured buttons to pick a shape (the
-     original's dock, for shapes that move; they show the fill); **Effect** ComboBox + **Fill** swatch on one row
-     (the swatch opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
-     both edit the shapes the card acts on); the **quad editor** (124 px, vertex numbers,
-     the fill; drag a vertex, drag inside to move the four, double-click = reset, right-click a vertex = vertex
-     menu; its tooltip names the eight values of the shape's mode); the eight values in mono (`1H 24  1V 33 …`)
+     original's dock, for shapes that move; they show the fill); a small **Fill** swatch under the sliders
+     (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
+     both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
      Mute / Reverse / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
@@ -218,7 +218,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 ## 7. Sessions and state
 
 - Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
-  quad, volume, `effect` (id: `flanger`, `filterdelay`, `granular`), `fill` (`#aarrggbb`), `rotation`, `detune`, `moveSpeed`, mute,
+  `points` (four entries, `{ x, y, volume }` or null; the older `quad`, a square with its vertices pulled in, is read as points), volume, `fill` (`#aarrggbb`), `rotation`, `detune`, `moveSpeed`, mute,
   reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
 - **The sounds inside** (guide §4): a buffer whose content is one of the app's is written as `{ path: "builtin:<name>", name }`
   (`Model::bufferIsBuiltIn`, `readBuiltIn`); an unknown name is told as missing. `Model::loadBuiltInSounds` in the constructor.
@@ -228,7 +228,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 - **Plugin state** (DAW project, standalone reopen): same JSON; buffers that only exist in memory are written in the
   background to `~/Music/Shell/state/<instance id>/buffer<n>.wav` (rewritten only when changed) and referenced
   from the state, so a DAW project or the standalone reopens with its loops.
-- `new session` empties the buffers and puts the shapes at random places with square quads (as the original's
+- `new session` empties the buffers and puts the shapes at random places without points (as the original's
   start); `reset to default` resets the settings and keeps buffers and shapes.
 
 ## 8. Guide checklist (§12)
