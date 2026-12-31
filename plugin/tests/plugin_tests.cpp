@@ -37,6 +37,8 @@ static MouseEvent dragAt (Component& c, Point<float> down, Point<float> p, Modif
 /** The points of a square with its vertices pulled in from their corners, as the sessions from before the points have them. */
 static void setSquare (Model& m, int i, const std::array<float, 8>& q) { m.setPoints (i, q, Model::pulledIn (q)); }
 
+static void pullFrom (Component& q, Point<float> a, Point<float> b) { q.mouseDown (mouseAt (q, a)); q.mouseDrag (dragAt (q, a, b)); q.mouseUp (dragAt (q, a, b)); }
+
 struct Runner : private Timer
 {
     File dir, shots, data, sessFile;
@@ -598,6 +600,21 @@ struct Runner : private Timer
                     const bool one = points (1) == 3;
                     q.mouseDoubleClick (mouseAt (q, q.toPx (EDIT_SIZE * 0.95f, EDIT_SIZE * 0.05f), {}, 2));
                     check (one && points (1) == 0, "points: a double-click removes one, or all of them on an empty part");
+                    {
+                        // a turned shape is turned in its window too: a point comes out under the pointer
+                        m.setRotation (1, 90.0f);
+                        const auto from = q.toPx (START_X, START_Y), to = q.getLocalBounds().getCentre().toFloat() + Point<float> (30, 10);
+                        q.mouseDown (mouseAt (q, from)); q.mouseDrag (dragAt (q, from, to)); q.mouseUp (dragAt (q, from, to));
+                        const auto at = q.toPx (m.shapes[1].quad[0], m.shapes[1].quad[1]);
+                        check (std::abs (from.x - (float) q.getWidth() * 0.5f) < 1.0f && from.y < 20.0f && points (1) == 1 && at.getDistanceFrom (to) < 1.0f && m.shapes[1].quad[1] < START_Y - 10.0f,
+                               "points: turned a quarter, the starting point is at the top of the window, and a new one is under the pointer");
+                        m.setRotation (1, 35.0f);
+                        pullFrom (q, q.toPx (START_X, START_Y), q.toPx (150, 40));
+                        pullFrom (q, q.toPx (START_X, START_Y), q.toPx (120, 170));
+                        snapshot ("points_turned@2x.png", 2.0f);
+                        m.removePoints (1);
+                        m.setRotation (1, 0);
+                    }
                     // Esc while one is pulled out
                     q.mouseDown (mouseAt (q, v3)); q.mouseDrag (dragAt (q, v3, p2));
                     const bool out = points (1) == 1;

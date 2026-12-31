@@ -426,6 +426,7 @@ void Model::pushShape (int i)
     t.drive[n].store (drive, relaxed);
     t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
+    t.turn[n].store (s.rotation / 360.0f, relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
     for (size_t k = 0; k < 4; ++k) t.pointVolume[n][k].store (s.on[k] ? s.pointVolume[k] : 0.0f, relaxed);

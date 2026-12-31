@@ -61,7 +61,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the shape (without points, its box); its **rotation** (0…360°, clockwise; the wheel goes on round; owner, 2026-12-31: 0 at the left, as the other sliders; an older session's −60 is 300)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
-  the SHAPE card's Rotation slider. The points' window keeps it upright (it shows the fill, not the rotation).
+  the SHAPE card's Rotation slider. The points' window turns with it, its points, its starting point and its line of reference (owner); what each point is does not change.
 - **The points' window** (`QuadEditor`) (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
   screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` hides it for good, with a message that says how to bring it back (setting `squareVisible`, written only when hidden).
@@ -101,8 +101,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Copies** (owner, 2026-12-31; before there were three effect modes): a shape has 0 to 4 **points** and each is a copy of the loop
   (`ShellEngine::renderCopies`), at its own volume (`pointVolume`, 0 = no such point; `copyLevel`: it fades in over the first 6 % of the way from the starting point). Without points the sound is exactly dry. A point
   keeps its number and colour when others go. Where it is: across how late it is, 0 to 2 beats in
-  quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** is only
-  the drawing's. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
+  quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** is where the
+  loop starts (`ShellEngine::turnLoop`): 360° is the whole region, and turning it jumps there with the loop's crossfade; the copies go with it. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
   5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ gain². Read by
   `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
 - **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at

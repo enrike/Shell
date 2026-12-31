@@ -172,7 +172,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     rotLbl.setText ("Rotation");
     rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
     rotSlider.setDoubleClickReturnValue (true, 0.0);
-    rotSlider.setTooltip ("Turns the drawing of the shape on the field. It does not change the sound. "
+    rotSlider.setTooltip ("Turns the shape, and with it the place where its loop starts, as the hand of a clock: a whole turn is the whole loop, 90 is a quarter further on. It moves its sound against the other shapes'. "
                           "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
     rotSlider.onValueChange = [this]
     {

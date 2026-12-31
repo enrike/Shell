@@ -632,6 +632,41 @@ float rmsOf (const std::vector<float>& x, size_t from, size_t to)
     return (float) std::sqrt (s / std::max<size_t> (1, n));
 }
 
+void testTurn()
+{
+    // the rotation: where the loop starts. A knock of 20 ms at the beginning of a sound of 1 s (reversed, at its end)
+    auto knock = [] (int i) { return i < 0.02 * SR ? 0.5f * (float) std::sin (i * 3.14159265 / (0.02 * SR)) : 0.0f; };
+    auto first = [] (const Rig& r, size_t from) { for (size_t i = from; i < r.L.size(); ++i) if (std::abs (r.L[i]) > 0.005f) return (double) (i - from) / SR; return -1.0; };
+    for (const bool back : { false, true })
+    {
+        Rig r;
+        r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.0), SR, knock));
+        r.e->shapes.reverse[0] = back ? 1 : 0;
+        r.e->shapes.turn[0] = 0.25f;
+        r.run (r.frames (3.0));
+        const double at = first (r, 1000), again = first (r, (size_t) r.frames (at + 1000 / SR + 0.1)) + 0.1;
+        check (std::abs (at + 1000 / SR - (back ? 0.73 : 0.75)) < 0.01 && std::abs (again - 1.0) < 0.01, std::string ("a quarter of a turn: the loop starts a quarter further on, as long as before") + (back ? ", reversed" : ""));
+    }
+    {
+        // turned while it plays: it goes on from there, without a click; a whole turn is the same place
+        auto tone = [] (int i) { return 0.3f * (float) std::sin (i * 2.0 * 3.14159265358979 * 200.0 / SR); };
+        auto play = [&] (float to)
+        {
+            auto r = std::make_unique<Rig>();
+            r->shape (0, 0.5f, 0.5f, makeBuffer (r->frames (1.0), SR, tone));
+            r->run (r->frames (0.5));
+            r->e->shapes.turn[0] = to;
+            r->run (r->frames (1.5));
+            return r;
+        };
+        const auto still = play (0), whole = play (1), turned = play (0.3713f);
+        float differ = 0, step = 0;
+        for (size_t i = 0; i < still->L.size(); ++i) differ = std::max (differ, std::abs (still->L[i] - whole->L[i]));
+        for (size_t i = 1; i < turned->L.size(); ++i) step = std::max (step, std::abs (turned->L[i] - turned->L[i - 1]));
+        check (differ == 0 && step < 0.02f && std::abs (turned->e->status.playPos[0].load() - 0.3713f) < 0.02f, "turned while it plays: no click, and 360 is 0 (" + std::to_string (step) + ", " + std::to_string (turned->e->status.playPos[0].load()) + ")");
+    }
+}
+
 void testCopies()
 {
     Params p;
@@ -1550,6 +1585,7 @@ int main (int argc, char** argv)
     testDetune();
     testEffectsOff();
     testFill();
+    testTurn();
     testCopies();
     testSpread();
     testPitchLabels();

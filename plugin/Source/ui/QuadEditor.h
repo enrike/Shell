@@ -34,13 +34,17 @@ public:
     }
 
     float scale() const { return area().getWidth() / EDIT_SIZE; }
+    /** The square of the shape, upright. All of it turns in the window as the shape does on the field (owner), and gets smaller so that its corners stay in. */
     juce::Rectangle<float> area() const
     {
-        const float s = (float) std::min (getWidth(), getHeight()) - 16.0f;
+        const float r = juce::degreesToRadians (turned());
+        const float s = ((float) std::min (getWidth(), getHeight()) - 16.0f) / (std::abs (std::cos (r)) + std::abs (std::sin (r)));
         return juce::Rectangle<float> (s, s).withCentre (getLocalBounds().toFloat().getCentre());
     }
-    juce::Point<float> toPx (float x, float y) const { const auto a = area(); return { a.getX() + x * scale(), a.getY() + y * scale() }; }
-    juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
+    float turned() const { return model.rotationOf (model.shown); }
+    juce::AffineTransform turn() const { const auto c = getLocalBounds().toFloat().getCentre(); return juce::AffineTransform::rotation (juce::degreesToRadians (turned()), c.x, c.y); }
+    juce::Point<float> toPx (float x, float y) const { const auto a = area(); return juce::Point<float> (a.getX() + x * scale(), a.getY() + y * scale()).transformedBy (turn()); }
+    juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); p = p.transformedBy (turn().inverted()); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
 
     static constexpr int START = 4;   // the starting point, for pointAt
     /** The point (0..3) under the pointer, START, or -1. */
@@ -75,6 +79,8 @@ public:
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
         {
             // what the places mean: the line of the shape's own pitch, and the beats
+            const juce::Graphics::ScopedSaveState saved (g);
+            g.addTransform (turn());
             g.setColour ((dark ? juce::Colour (0xff6b7280) : slate400).withAlpha (0.7f));
             g.fillRect (a.getX(), a.getCentreY() - 0.5f, a.getWidth(), 1.0f);
             for (int k = 0; k <= 8; ++k)
@@ -82,10 +88,11 @@ public:
                 const float h = k % 4 == 0 ? 10.0f : k % 2 == 0 ? 6.0f : 3.0f;
                 g.fillRect (a.getX() + a.getWidth() * (float) k / 8.0f - 0.5f, a.getCentreY() - h, 1.0f, 2.0f * h);
             }
+            if (turned() > 0.05f && turned() < 359.95f) g.drawRect (a, 1.0f);   // how far a point can go
         }
         const auto& s = model.shapes[(size_t) i];
         const auto colour = shapeColourOn (i, dark).withAlpha (alpha);
-        drawShape (g, a, q, s.on, colour, 1.5f, s.fill.withMultipliedAlpha (alpha), 0.0f, false);
+        drawShape (g, a, q, s.on, colour, 1.5f, s.fill.withMultipliedAlpha (alpha), turned(), false);
         // the starting point; a plus while another point can come out of it
         const auto from = toPx (START_X, START_Y);
         g.setColour (colour);
@@ -206,7 +213,7 @@ public:
                     for (int n = 2 * vertex; n < 2 * vertex + 2; ++n) t.from[(size_t) n] = pressed[(size_t) n];
         }
         dragged = true;
-        const auto d = (e.position - start) / scale();
+        const auto d = toEdit (e.position) - toEdit (start);
         for (const auto& t : targets)
         {
             const auto& from = t.from;

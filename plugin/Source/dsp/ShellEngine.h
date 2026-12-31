@@ -141,6 +141,7 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
+    std::array<std::atomic<float>, NUM_SHAPES> turn {};                     // 0..1 of the loop: where it starts (the shape's rotation: a whole turn, the whole loop)
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4: the points (edit square)
     std::array<std::array<std::atomic<float>, 4>, NUM_SHAPES> pointVolume {};   // 0..1 as a shape's; 0 = there is no such point
@@ -318,6 +319,7 @@ private:
         bool fadeIn = false;            // the new one starts under it
         bool started = false;           // positioned at the start of the region
         float scopeSum = 0;             // the samples of the scope's next point
+        float turn = 0, turnT = 0;      // how far round its loop is, and has to be
         int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
         float g = 0, gT = 0;            // volume and mute, glides to gT
         float pl = 1, pr = 1, plT = 1, prT = 1;   // balance (x), glides to plT / prT
@@ -345,6 +347,7 @@ private:
     void drawDetune (Voice& v) noexcept;               // a new pass: another detune, at once (no glide)
     void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
     void clearCopies (Voice& v) noexcept;
+    void turnLoop (Voice&, int s0, int s1) noexcept;
     void placeCopies (Voice&, int s0, int s1) noexcept;
     void renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& l, float& r) noexcept;   // on the main head's sample, before it goes on
     float nextRandom (Voice& v) noexcept;           // 0..1

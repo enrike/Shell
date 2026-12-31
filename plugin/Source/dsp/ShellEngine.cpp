@@ -367,6 +367,7 @@ void ShellEngine::control (const Params& p) noexcept
         v.baseRate = rate;
         v.detune = p.pitchOn ? clampf (shapes.detune[i].load (std::memory_order_relaxed), 0.0f, DETUNE_MAX_ST) : 0.0f;   // after the grid
         v.rateT = detuned (v);
+        if (const float turn = shapes.turn[i].load (std::memory_order_relaxed); std::isfinite (turn)) v.turnT = clampf (turn, 0.0f, 1.0f);
         v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (shapes.volume[i].load (std::memory_order_relaxed));
         panFor (v.px, v.plT, v.prT);
 
@@ -494,6 +495,23 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     drawDetune (v);
 }
 
+void ShellEngine::turnLoop (Voice& v, int s0, int s1) noexcept
+{
+    // the shape has been turned: its loop goes on from another place, as far on (or back) as the turn, with a crossfade
+    if (v.turn == v.turnT || v.tail.on || v.main.amp < 1.0f) return;
+    const double span = (double) (s1 - s0), by = (double) v.turnT - v.turn, on = by - std::floor (by);
+    v.turn = v.turnT;
+    if (std::min (on, 1.0 - on) * span < 1.0) return;   // 0 and 360 degrees are the same
+    const double done = v.rate < 0 ? s1 - v.main.pos : v.main.pos - s0, to = std::fmod (std::max (0.0, done) + on * span, span);
+    const double fade = std::max (1.0, std::min (xfadeN, 0.5 * span / std::max (1.0e-6, std::abs (v.rate))));
+    v.tail = v.main;
+    v.tail.rate = v.rate * (span + v.stretch) / span;
+    v.tail.step = -v.tail.amp / (float) fade;
+    v.main.pos = v.rate < 0 ? s1 - std::max (1.0e-9, to) : s0 + to;
+    v.main.amp = 0;
+    v.main.step = (float) (1.0 / fade);
+}
+
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
     v.placed = true;
@@ -596,7 +614,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             drawDetune (v);
             v.main = {};
-            const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
+            const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate) + (double) v.turnT * (s1 - s0), (double) std::max (1, s1 - s0));
+            v.turn = v.turnT;
             v.main.pos = v.rate >= 0 ? (double) s0 + ahead : (double) s1 - 1.0 - ahead;
             v.startAhead = 0;
             v.main.amp = v.fadeIn ? 0.0f : 1.0f;
@@ -609,6 +628,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.placed = false;
         }
         wrap (v, s0, s1);
+        turnLoop (v, s0, s1);
         float cL = 0, cR = 0;
         renderCopies (v, *b, s0, s1, cL, cR);
 
