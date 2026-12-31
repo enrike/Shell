@@ -9,8 +9,8 @@ docs/DESIGN.md.
   came after the build they tried.
 - `edit-path` (Edit Paths, DECISIONS) is merged into `main` (PR 10, 9c65ade, 2026-12-31): the owner tried the build of 4f3549a, all OK, Smooth loops too; all the tests clean. No
   second part.
-- **Branch `copies`** (from `main`, 2026-12-31): each vertex of the square is a copy of the loop, and the three effect modes are out (owner: DECISIONS "Only Copies", DESIGN §3). The
-  owner liked the copies in the build of ec452bb. To hear: the rotation, which turns their places, and the four new presets. Before a merge: the full tests (both compilers, asan).
+- `copies` is merged into `main` (PR 12, 97a1524, 2026-12-31): each vertex of the square is a copy of the loop, and the three effect modes are out (DECISIONS "Only Copies", DESIGN §3).
+  The owner tried the build of b250210, all OK (the rotation and the four new presets too); all the tests clean.
 - `guide-rows` is in `main` (PR 11, 9fde674, 2026-12-31), with `field-edge` in it: the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
   the field a quarter at most, and its line is over it when there is no room under it (DECISIONS); the guide's rows 39, 40, 42 and 43 (SAMPLING moves but does not fold).
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
