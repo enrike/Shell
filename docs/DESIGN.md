@@ -155,6 +155,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`Desktop::setKioskModeComponent`), a plugin's field fills the plugin's window. "Exit Full Screen" at the top
   right while the pointer is within 60 px of the top and nothing is dragged. Esc leaves (after cancelling a
   drag or closing Help) without stopping anything. Not saved.
+- **Only what changes is drawn** (owner, 2026-12-31: all the CPU of their laptop with every shape still): with everything still, the lines under the shapes and the metronome's dot
+  (`FieldComponent::nextFrame`, `movingParts`); of what moves, its shape. The whole field only on a change, a drag or a ring. Each shape is drawn clipped to its own rectangle: a clip of several
+  is slow in JUCE's software renderer. A test compares frames: nothing may differ outside the parts.
 - **Frame rate**: the field and the square are drawn at 60 Hz while a shape or vertex moves or is dragged, 15 Hz otherwise
   (the guide says 15 Hz for animation: DECISIONS, 2026-12-26).
 - **Field**: background colour, guides (G: the pitch grid, vertical lines), the 8 shapes; hover tooltip

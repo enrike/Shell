@@ -195,7 +195,12 @@ void FieldComponent::timerCallback()
     }
     if (const int rec = model.recSlot(); rec != seenRec) { if (seenRec >= 0) finishedAt = now; seenRec = rec; }
     updateFrameRate();
-    if (needsFrame()) repaint();
+    switch (nextFrame())
+    {
+        case Frame::Whole: repaint(); paintedAt = {}; break;
+        case Frame::Parts: for (const auto& r : movingParts()) repaint (r); paintedAt = {}; break;
+        case Frame::None:  break;
+    }
 }
 
 const std::vector<int>& FieldComponent::pathHandles (int shape) const
@@ -263,28 +268,51 @@ void FieldComponent::updateFrameRate()
     if (getTimerInterval() != ms) startTimer (ms);
 }
 
-bool FieldComponent::needsFrame()
+FieldComponent::Frame FieldComponent::nextFrame()
 {
-    // idle (stopped, nothing moving or animating) the field is not repainted 15 times a second
-    if (drag != Drag::None || recordingPath || model.isPlaying() || model.isSampling() || model.isLoading())
-    {
-        idleKey = {};   // the first idle tick after this draws the last frame (the playheads back to the start)
-        return true;
-    }
+    // Drawing the whole field, 30 or 60 times a second, is most of what the app costs: with everything still only the lines under the shapes and the metronome's dot
+    // change, and of what moves, its shape. Idle, nothing is drawn.
     const double now = Time::getMillisecondCounterHiRes();
+    bool whole = drag != Drag::None || recordingPath || ! dropTo.empty() || model.isLoading() || now - finishedAt < FINISHED_MS + 100.0;
+    bool parts = model.isPlaying() || model.isSampling();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        whole = whole || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0);   // rings, and lines across the field
+        parts = parts || model.shapes[(size_t) i].moving() || model.shapes[(size_t) i].vertexMoving();
+    }
+    // host automation and the host's tempo change these without a notification
+    const auto p = model.engineParams();
+    const std::array<float, 12> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
+                                     model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded(), model.isPlaying() ? 1.0f : 0.0f, model.isSampling() ? 1.0f : 0.0f };
+    if (key != idleKey) whole = true;
+    idleKey = key;
+    if (whole || std::exchange (wasWhole, whole)) { wasWhole = whole; return Frame::Whole; }   // and once more when it is over
+    if (std::exchange (hadParts, parts)) return Frame::Parts;                                  // the last one: the playheads back to the start
+    return parts ? Frame::Parts : Frame::None;
+}
+
+Rectangle<int> FieldComponent::shapeArea (int i) const
+{
+    // however it is turned, with its frame, umbrella and line
+    const float half = shapePx (i) * 0.71f + 26.0f;
+    return Rectangle<float> (2 * half, 2 * half).withCentre (toPx (model.positionOf (i))).getSmallestIntegerContainer();
+}
+
+RectangleList<int> FieldComponent::movingParts() const
+{
+    RectangleList<int> parts;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         const auto& s = model.shapes[(size_t) i];
-        if (s.moving() || s.vertexMoving() || (startedAt[(size_t) i] > 0 && now - startedAt[(size_t) i] < 500.0)) return true;
+        if (s.moving() || s.vertexMoving()) { parts.add (paintedAt[(size_t) i]); parts.add (shapeArea (i)); }
+        else parts.add (lineAt[(size_t) i]);
     }
-    if (now - finishedAt < FINISHED_MS + 100.0) return true;
-    // host automation and the host's tempo change these without a notification
-    const auto p = model.engineParams();
-    const std::array<float, 10> key { 1.0f, model.background.getFloatRed(), p.pitchMin, p.pitchMax, (float) p.pitchGrid, (float) p.scale, p.pitchOn ? 1.0f : 0.0f,
-                                     model.bpmNow(), (float) model.recSlot(), (float) model.lastRecorded() };
-    if (key == idleKey) return false;
-    idleKey = key;
-    return true;
+    if (barVisible())
+    {
+        parts.add (pulseArea().getSmallestIntegerContainer().expanded (1));
+        if (model.recSlot() >= 0) parts.add (slotArea (0).getUnion (slotArea (NUM_SHAPES - 1)).withTop (0).withBottom (SLOT_BOTTOM * unitPx()).getSmallestIntegerContainer().expanded (12, 2));
+    }
+    return parts;
 }
 
 void FieldComponent::updateCursor()
@@ -470,6 +498,8 @@ void FieldComponent::paintBar (Graphics& g)
     {
         // the metronome (owner): lit on each beat; red while sampling, as "sample ->"
         const auto dot = pulseArea();
+        const Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (dot.getSmallestIntegerContainer().expanded (1));
         const Colour dc = sampling ? Colour (0xffff0000) : c;
         g.setColour (dc.withMultipliedAlpha (0.35f));
         g.drawEllipse (dot.reduced (0.5f), 1.0f);
@@ -512,13 +542,19 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const auto c = toPx (model.positionOf (i));
     const float sz = shapePx (i);
     const auto r = Rectangle<float> (sz, sz).withCentre (c);
+    const auto area = shapeArea (i);
+    paintedAt[(size_t) i] = paintedAt[(size_t) i].getUnion (area);   // all of it since the last frame
+    const double now = Time::getMillisecondCounterHiRes(), since = now - startedAt[(size_t) i];
+    // each one inside its own part: one rectangle is far cheaper to draw in than a list of them
+    const Graphics::ScopedSaveState saved (g);
+    if (! (startedAt[(size_t) i] > 0 && since < 500.0) && ! g.reduceClipRegion (area)) return;   // (its ring and the line from the slot go out of it)
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour col = shapeColourOn (i, ink() != Colours::black).withAlpha (a);
-    const auto drawn = drawShape (g, r, model.quadOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation).getUnion (r);
-
-    const double now = Time::getMillisecondCounterHiRes();
-    const double since = now - startedAt[(size_t) i];
+    const auto drawn = r.transformedBy (AffineTransform::rotation (degreesToRadians (s.rotation), c.x, c.y)).expanded (0.75f);
     paintPlayhead (g, i, Rectangle<float> (r.getX(), r.getY(), r.getWidth(), std::max (r.getHeight(), drawn.getBottom() - r.getY())));
+    const bool selected = model.selected.count (i) > 0;
+    if (! g.clipRegionIntersects (drawn.expanded (selected ? 4.0f : 1.0f).withTrimmedTop (s.lock ? -12.0f : 0.0f).withTrimmedRight (s.lock ? -11.0f : 0.0f).getSmallestIntegerContainer())) return;   // only its line
+    drawShape (g, r, model.quadOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a), s.rotation);
     if (startedAt[(size_t) i] > 0 && since < FINISHED_MS)
     {
         // the original's green frame, when a recording reaches it
@@ -561,7 +597,7 @@ void FieldComponent::paintShape (Graphics& g, int i)
         g.fillPath (dome);
         g.strokePath (stem, PathStrokeType (1.3f));
     }
-    if (model.selected.count (i) > 0)
+    if (selected)
     {
         // the guide's selection mark: blue 1 px frame 3 px out, white 1 px line inside it
         const auto rr = drawn.toNearestInt().toFloat();
@@ -590,6 +626,7 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
 {
     // a line under the shape, two things in one (owner): red up to the play position in its region, and it vibrates with what the
     // shape sounds like now, as an oscilloscope. Straight when stopped or silent
+    lineAt[(size_t) i] = {};
     if (model.bufferSeconds (i) <= 0) return;
     const auto& s = model.shapes[(size_t) i];
     const bool playing = model.isPlaying();
@@ -598,6 +635,9 @@ void FieldComponent::paintPlayhead (Graphics& g, int i, Rectangle<float> r)
     t = jlimit (0.0f, 1.0f, t);
     const float height = std::min (9.0f, 0.2f * shapePx (i));   // how far it swings, each way
     const float x0 = r.getX(), w = r.getWidth(), y0 = playheadY (r, height);   // r: the turned shape's bounds
+    lineAt[(size_t) i] = Rectangle<float> (x0, y0 - height, w, 2 * height).expanded (3.0f, 1.0f).getSmallestIntegerContainer();
+    const Graphics::ScopedSaveState saved (g);
+    if (! g.reduceClipRegion (lineAt[(size_t) i])) return;
     const float a = model.heard (i) ? 1.0f : MUTED_ALPHA;
     const Colour rest = (ink() == Colours::black ? Colour (0xff94a3b8) : Colour (0xff6b7280)).withAlpha (a), played = Colour (0xffe11d48).withAlpha (a);
 

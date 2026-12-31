@@ -57,6 +57,8 @@ public:
     bool barVisible() const { return model.sequenceVisible; }
     static int beatsForY (float yUnits);                    // y of a square's top (units) -> beats
     static float yForBeats (int beats);
+    /** What changes by itself from one frame to the next (the rest of the field is not drawn again). */
+    juce::RectangleList<int> movingParts() const;
     juce::Rectangle<float> pulseArea() const;               // the metronome's dot, after "120 bpm"
     static float pulseAt (double beat, float bpm);          // how lit it is: 1 on the beat, then it fades
     static int scopeStart (const float* points, int n);     // where the oscilloscope's line begins
@@ -143,10 +145,14 @@ private:
     std::set<int> boxBase, selectedBefore;
     std::vector<std::pair<int, PathData>> stoppedPaths;     // of the grabbed shapes that were moving (Esc brings them back)
     juce::Point<float> lastMouse { -1.0f, -1.0f };
-    std::array<float, 10> idleKey {};                        // what the field shows that can change without a notification
+    std::array<float, 12> idleKey {};                        // what the field shows that can change without a notification
     void updateCopyAll (bool shift);
     void updateFrameRate();
-    bool needsFrame();                                      // something moves, plays or animates (else no repaint)
+    enum class Frame { None, Parts, Whole };
+    Frame nextFrame();                                      // what has to be drawn again
+    juce::Rectangle<int> shapeArea (int index) const;
+    std::array<juce::Rectangle<int>, NUM_SHAPES> paintedAt, lineAt;   // where each shape and its line were drawn
+    bool wasWhole = true, hadParts = false;
 
     // recording feedback: when each buffer started recording (ms)
     std::array<uint32_t, NUM_SHAPES> seenStarts {};

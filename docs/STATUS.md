@@ -15,6 +15,9 @@ docs/DESIGN.md.
   the field a quarter at most, and its line is over it when there is no room under it (DECISIONS); the guide's rows 39, 40, 42 and 43 (SAMPLING moves but does not fold).
 - `after-copies` (SAMPLING first, the rotation only turns the drawing; not merged) and, on top of it, `points` (shapes of 0 to 4 points, DECISIONS): **a trial**; the owner compares and decides.
   Quick tests only so far (g++ 13). Once merged, tell the guide's session that Shell has SAMPLING first.
+- **CPU** (owner, 2026-12-31: 100 % on their laptop, all still; their build, window size and pitch range not known yet): the whole field was drawn 30 times a second. Standalone under Xvfb + JACK
+  dummy, eight shapes playing, still: drawing 13 -> 8 % of a core at 1280x960 and 27 -> 9 % at 2560x1600 (5 % when stopped); the audio 4 % without points, 7-10 % with random ones. The engine alone:
+  a fill adds some 8 %, eight shapes at +36 st 18 %, with four points each some 50 %. In `points`; **not confirmed on the laptop**.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note
   with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some

@@ -1603,6 +1603,37 @@ struct Runner : private Timer
                             const auto c = f.pulseArea().getCentre().roundToInt();
                             return im.getPixelAt (c.x, c.y).getBrightness();
                         };
+                        {
+                            // only the parts that change are drawn again: nothing else may differ from one frame to the next, still or moving
+                            const Shape was2 = m.shapes[2];
+                            PathData go;
+                            go.t = { 0.0f, 0.5f, 1.0f }; go.x = { 0.2f, 0.7f, 0.2f }; go.y = { 0.3f, 0.6f, 0.3f }; go.duration = 1.0;
+                            m.setMovePath (2, go);
+                            m.setRotation (2, 40.0f);
+                            m.setLock (2, true);
+                            int outside = 0, changed = 0;
+                            render (4, *proc);
+                            auto before = f.createComponentSnapshot (f.getLocalBounds(), true, 1.0f);
+                            for (int k = 0; k < 6; ++k)
+                            {
+                                render (5, *proc);
+                                const auto parts = f.movingParts();
+                                const auto after = f.createComponentSnapshot (f.getLocalBounds(), true, 1.0f);
+                                const Image::BitmapData a (before, Image::BitmapData::readOnly), b (after, Image::BitmapData::readOnly);
+                                for (int y = 0; y < a.height; ++y)
+                                    for (int x = 0; x < a.width; ++x)
+                                        if (a.getPixelColour (x, y) != b.getPixelColour (x, y)) { ++changed; if (! parts.containsPoint (x, y)) ++outside; }
+                                before = after;
+                            }
+                            int64 area = 0;
+                            for (const auto& r : f.movingParts()) area += (int64) r.getWidth() * r.getHeight();
+                            check (changed > 500 && outside == 0 && area < (int64) f.getWidth() * f.getHeight() / 5, "the field draws again only what changes (" + String (changed) + " pixels, " + String (outside) + " outside; "
+                                   + String (100.0 * (double) area / (f.getWidth() * f.getHeight()), 1) + " % of the field)");
+                            m.stopMovement (2);
+                            m.moveShapes ({ { 2, { was2.x, was2.y } } });
+                            m.setRotation (2, was2.rotation);
+                            m.setLock (2, was2.lock);
+                        }
                         const float lit = dotAt (8.0), dim = dotAt (8.95);
                         check (lit > dim + 0.3f, "the dot is painted: " + String (lit, 2) + " on the beat, " + String (dim, 2) + " before the next");
                         check (f.pulseArea().getRight() < f.slotArea (0).getX() && f.bpmArea().contains (f.pulseArea()), "the dot stays before the slots");
