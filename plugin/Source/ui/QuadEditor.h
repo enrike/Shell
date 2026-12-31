@@ -19,27 +19,11 @@ public:
 
     explicit QuadEditor (Model& m) : model (m)
     {
-        setTooltip ("Drag a vertex (or inside, to move the four): pulled in from its corner, each vertex sets an effect. "
+        setTooltip ("Each vertex is a copy of the shape's loop. Away from its corner: louder. Up / down: its pitch, the shape's own on the middle line, up to an octave over and under. "
+                    "Across: how late, on time at the left to 2 beats at the right. Drag a vertex, or inside to move the four. "
                     "Hold M and drag to record the movement. Double-click: the square. Right-click a vertex: reset / stop. "
                     "With the shown shape selected, every selected shape changes the same way");
         startTimerHz (15);
-    }
-
-    /** The base text and, for the shown shape's effect, what each of the eight values does. */
-    juce::String getTooltip() override
-    {
-        return juce::SettableTooltipClient::getTooltip() + "\n" + mappingText (model.shapes[(size_t) model.shown].effect);
-    }
-    static juce::String mappingText (int effect)
-    {
-        static const char* ids[8] = { "1H", "1V", "2H", "2V", "3H", "3V", "4H", "4V" };
-        const int e = juce::jlimit (0, kNumEffects - 1, effect);
-        if (e == (int) EffectMode::Copies)
-            return "Copies: each vertex is a copy of the loop. Away from its corner: louder. Across: how late, 0 at the left to 2 beats. Up / down: its pitch, the middle line = the shape's, up to an octave over and under";
-        juce::String t (kEffectNames[e]);
-        t << ":";
-        for (int k = 0; k < 8; ++k) t << (k == 0 ? " " : ", ") << ids[k] << " " << kEffectParamNames[e][k];
-        return t;
     }
 
     /** One colour per vertex (owner), here and for its values in the SHAPE card. None is the red of what moves. */
@@ -83,7 +67,6 @@ public:
         const int i = model.shown;
         const auto q = model.quadOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
-        if (model.shapes[(size_t) i].effect == (int) EffectMode::Copies)
         {
             // what the places mean: the line of the shape's own pitch, and the beats
             g.setColour ((dark ? juce::Colour (0xff6b7280) : slate400).withAlpha (0.7f));
@@ -95,6 +78,19 @@ public:
             }
         }
         drawShape (g, a, q, shapeColourOn (i, dark).withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
+        // the shape is turned: a ring where each copy is then
+        if (std::abs (model.rotationOf (i)) > 0.05f)
+            for (int k = 0; k < 4; ++k)
+            {
+                if (ShellEngine::copyLevel (q.data(), k) < 0.005f) continue;
+                float x = 0, y = 0;
+                ShellEngine::copyPlace (q.data(), k, model.rotationOf (i), x, y);
+                const auto to = toPx (x, y);
+                g.setColour (vertexColour (k).withAlpha (0.45f));
+                g.drawLine ({ toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]), to }, 1.0f);
+                g.setColour (vertexColour (k));
+                g.drawEllipse (to.x - 5.0f, to.y - 5.0f, 10.0f, 10.0f, 2.0f);
+            }
         g.setFont (mono (11.0f));
         for (int k = 0; k < 4; ++k)
         {

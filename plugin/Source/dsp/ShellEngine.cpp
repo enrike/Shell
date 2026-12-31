@@ -87,17 +87,14 @@ double ShellEngine::copyInterval (float y, double shapeSt, const Params& p) noex
     return quantisePitch (p.pitchGrid, p.scale, shapeSt + st, lo, hi) - shapeSt;
 }
 
-ShellEngine::Fx ShellEngine::fxFor (const std::array<float, 8>& v) noexcept
+void ShellEngine::copyPlace (const float* quad, int k, float rotation, float& x, float& y) noexcept
 {
-    Fx f;
-    f.tremRate   = 0.1f * v[0];                          // Hz
-    f.tremDepth  = clampf (v[1] / 200.0f, 0.0f, 1.0f);
-    f.flBaseMs   = 0.15f * v[2];
-    f.flFeedback = clampf (v[3] / 200.0f, 0.0f, 0.9f);   // below 1, so it never runs away
-    f.flDepthMs  = 0.15f * v[4];
-    f.flRate     = 0.15f * v[5];                         // Hz
-    f.flWet      = clampf (v[6] / 200.0f, 0.0f, 1.0f);
-    return f;
+    x = quad[2 * k];
+    y = quad[2 * k + 1];
+    if (! (std::abs (rotation) > 1.0e-3f)) return;
+    const float mid = EDIT_SIZE * 0.5f, dx = x - mid, dy = y - mid, a = rotation * 3.14159265f / 180.0f, c = std::cos (a), s = std::sin (a);   // y goes down, as drawn
+    x = clampf (mid + dx * c - dy * s, 0.0f, EDIT_SIZE);
+    y = clampf (mid + dx * s + dy * c, 0.0f, EDIT_SIZE);
 }
 
 void ShellEngine::fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept
@@ -112,24 +109,6 @@ float ShellEngine::stereoFor (float hue, float saturation, float alpha) noexcept
     float h = hue - std::floor (hue);   // 0..1, red = 0
     if (h > 0.5f) h -= 1.0f;            // -0.5..0.5: the circle round red
     return clampf (2.0f * h, -1.0f, 1.0f) * clampf (saturation, 0.0f, 1.0f) * clampf (alpha, 0.0f, 1.0f);
-}
-
-float ShellEngine::speedFor (float rotation) noexcept
-{
-    return std::pow (4.0f, clampf (rotation, MIN_ROTATION, MAX_ROTATION) / 180.0f);
-}
-
-double ShellEngine::delayBeatsFor (float n) noexcept
-{
-    static constexpr double steps[8] = { 1.0 / 16, 1.0 / 8, 3.0 / 16, 1.0 / 4, 3.0 / 8, 1.0 / 2, 3.0 / 4, 1.0 };
-    return steps[std::clamp ((int) std::lround (clampf (n, 0.0f, 1.0f) * 7.0f), 0, 7)];
-}
-
-double ShellEngine::stutterBeatsFor (float n) noexcept
-{
-    static constexpr double steps[5] = { 1.0 / 32, 1.0 / 16, 1.0 / 8, 1.0 / 4, 1.0 / 2 };
-    if (n < 0.1f) return 0.0;
-    return steps[std::clamp ((int) ((clampf (n, 0.1f, 1.0f) - 0.1f) / 0.9f * 5.0f), 0, 4)];
 }
 
 int ShellEngine::slotSamples (int beats, double bpm, double sampleRate, int unit) noexcept
@@ -194,19 +173,6 @@ bool ShellEngine::prepare (double sampleRate)
     startStep = (float) (1.0 / (START_S * srD));
     stopStep = (float) (1.0 / (STOP_S * srD));
     xfadeN = std::max (1.0, LOOP_XFADE_S * srD);
-    delayLen = (int) (MAX_DELAY_S * srD) + 4;
-    histLen = (int) (HISTORY_S * srD) + 4;
-    stutLen = (int) (STUTTER_S * srD) + 4;
-    swStep = (float) (1.0 / (0.005 * srD));
-    for (auto& v : voice)
-    {
-        v.dL.assign ((size_t) delayLen, 0.0f);
-        v.dR.assign ((size_t) delayLen, 0.0f);
-        v.hL.assign ((size_t) histLen, 0.0f);
-        v.hR.assign ((size_t) histLen, 0.0f);
-        v.stL.assign ((size_t) stutLen, 0.0f);
-        v.stR.assign ((size_t) stutLen, 0.0f);
-    }
     const auto late = (size_t) std::max (1, latency());
     lateL.assign (late, 0.0f);
     lateR.assign (late, 0.0f);
@@ -229,18 +195,12 @@ void ShellEngine::reset() noexcept
         v.started = false;
         v.g = v.gT = 0;
         v.pl = v.pr = v.plT = v.prT = 1;
-        std::fill (std::begin (v.fx), std::end (v.fx), 0.0f);
-        std::fill (std::begin (v.fxT), std::end (v.fxT), 0.0f);
-        v.flPhase = v.trPhase = 0;
-        std::fill (v.dL.begin(), v.dL.end(), 0.0f);
-        std::fill (v.dR.begin(), v.dR.end(), 0.0f);
-        v.dPos = 0;
+        std::fill (std::begin (v.level), std::end (v.level), 0.0f);
+        std::fill (std::begin (v.levelT), std::end (v.levelT), 0.0f);
         v.tone = v.toneT = v.drive = v.driveT = v.stereo = v.stereoT = 0;
-        v.speed = v.speedT = 1;
         v.toneL.clear();
         v.toneR.clear();
-        v.sw = 1;
-        clearEffect (v);
+        clearCopies (v);
         v.rng = 0x9e3779b9u * (uint32_t) (&v - voice.data() + 1);
     }
     limiter.prepare (srD);
@@ -348,7 +308,7 @@ void ShellEngine::finishRecording() noexcept
                 auto& h = v.oldCopies[(size_t) (2 * c + t)];
                 h = t == 0 ? v.copies[(size_t) c].head : v.copies[(size_t) c].tail;
                 h.on = h.on && v.started;
-                h.amp *= v.fx[c] * v.copyNorm;
+                h.amp *= v.level[c] * v.copyNorm;
                 h.step = (float) (-h.amp / xfadeN);
             }
         v.buf = b;
@@ -417,10 +377,14 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
+        const float turn = clampf (shapes.rotation[i].load (std::memory_order_relaxed), MIN_ROTATION, MAX_ROTATION);
         for (int k = 0; k < 4; ++k)
         {
-            v.copyBeats[k] = copyBeats (v.quad[2 * k]);
-            v.copySt[k] = copyInterval (v.quad[2 * k + 1], st, p);
+            float cx = 0, cy = 0;
+            copyPlace (v.quad, k, turn, cx, cy);
+            v.copyBeats[k] = copyBeats (cx);
+            v.copySt[k] = copyInterval (cy, st, p);
+            v.levelT[k] = p.effectsOn ? copyLevel (v.quad, k) : 0.0f;
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
@@ -431,11 +395,7 @@ void ShellEngine::control (const Params& p) noexcept
         v.gT = shapes.mute[i].load (std::memory_order_relaxed) != 0 ? 0.0f : gainFor (shapes.volume[i].load (std::memory_order_relaxed));
         panFor (v.px, v.plT, v.prT);
 
-        v.modeT = std::clamp ((int) shapes.effect[i].load (std::memory_order_relaxed), 0, kNumEffects - 1);
-        effectsOn = p.effectsOn;
         smoothLoops = p.smoothLoops;
-        fxTargets (v, n);
-        v.speedT = speedFor (shapes.rotation[i].load (std::memory_order_relaxed));
         v.toneT = p.effectsOn ? shapes.tone[i].load (std::memory_order_relaxed) : 0.0f;
         v.driveT = p.effectsOn ? shapes.drive[i].load (std::memory_order_relaxed) : 0.0f;
         v.stereoT = p.effectsOn ? clampf (shapes.stereo[i].load (std::memory_order_relaxed), -1.0f, 1.0f) : 0.0f;
@@ -443,25 +403,6 @@ void ShellEngine::control (const Params& p) noexcept
         // coefficients at control rate, from the gliding values
         const float nyq = (float) (0.45 * srD);
         auto gOf = [&] (float hz) { return (float) std::tan (3.141592653589793 * (double) clampf (hz, 10.0f, nyq) / srD); };
-        if (v.mode == (int) EffectMode::FilterDelay)
-        {
-            const float lfo = (float) std::sin (v.lfoPhase) * v.fx[3] * 3.0f;   // octaves
-            // the right channel's LFO at the fill's stereo phase
-            const bool split = std::abs (v.stereo) > 1.0e-4f;
-            const float lfoR = split ? (float) std::sin (v.lfoPhase + kPi * (double) v.stereo) * v.fx[3] * 3.0f : lfo;
-            v.lfoPhase += kTwoPi * (0.05 * std::pow (200.0, (double) v.fx[4])) * (double) v.speed * dt;
-            if (v.lfoPhase >= kTwoPi) v.lfoPhase -= kTwoPi;
-            const float lpHz = 20000.0f * std::pow (150.0f / 20000.0f, v.fx[0]);
-            const float hpHz = 20.0f * std::pow (4000.0f / 20.0f, v.fx[2]);
-            const float q = 0.707f + 9.3f * v.fx[1] * v.fx[1];
-            v.lpG = gOf (lpHz * std::exp2 (lfo));
-            v.hpG = gOf (hpHz * std::exp2 (lfo));
-            v.lpGR = split ? gOf (lpHz * std::exp2 (lfoR)) : v.lpG;
-            v.hpGR = split ? gOf (hpHz * std::exp2 (lfoR)) : v.hpG;
-            v.lpK = v.hpK = 1.0f / q;
-            v.filtMix = clampf (std::max ({ v.fx[0], v.fx[1], v.fx[2], v.fx[3] }) * 50.0f, 0.0f, 1.0f);
-            v.dTimeT = (float) clampf ((float) (delayBeatsFor (v.fxT[5]) * 60.0 / std::max (1.0, curBpm) * srD), 1.0f, (float) histLen - 4.0f);
-        }
         v.toneLow = v.tone < 0;
         v.toneG = gOf (v.toneLow ? 20000.0f * std::pow (300.0f / 20000.0f, -v.tone) : 20.0f * std::pow (3000.0f / 20.0f, v.tone));
         v.toneK = 1.414f;
@@ -469,41 +410,8 @@ void ShellEngine::control (const Params& p) noexcept
     }
 }
 
-void ShellEngine::fxTargets (Voice& v, int n) noexcept
+void ShellEngine::clearCopies (Voice& v) noexcept
 {
-    if (! effectsOn) { std::fill (std::begin (v.fxT), std::end (v.fxT), 0.0f); return; }
-    const auto vals = quadValues (v.quad);
-    if (v.mode == (int) EffectMode::FlangerTremolo)
-    {
-        const Fx f = fxFor (vals);
-        const float t[8] = { f.tremRate, f.tremDepth, f.flBaseMs, f.flFeedback, f.flDepthMs, f.flRate, f.flWet, 0.0f };
-        std::copy (std::begin (t), std::end (t), std::begin (v.fxT));
-    }
-    else if (v.mode == (int) EffectMode::Copies)
-        for (int k = 0; k < 8; ++k) v.fxT[k] = k < 4 ? copyLevel (v.quad, k) : 0.0f;
-    else
-        for (int k = 0; k < 8; ++k) v.fxT[k] = clampf (vals[(size_t) k] / EDIT_SIZE, 0.0f, 1.0f);
-    (void) n;
-}
-
-void ShellEngine::clearEffect (Voice& v) noexcept
-{
-    v.lpL.clear(); v.lpR.clear(); v.hpL.clear(); v.hpR.clear();
-    v.filtMix = 0;
-    v.lfoPhase = 0;
-    std::fill (v.hL.begin(), v.hL.end(), 0.0f);
-    std::fill (v.hR.begin(), v.hR.end(), 0.0f);
-    v.hPos = 0;
-    v.sliceIdx = -1;
-    v.repeating = false;
-    v.slicePhase = 0;
-    v.repeats = v.written = 0;
-    v.stG = 0;
-    for (auto& gr : v.grains) gr.on = false;
-    v.grainWait = 0;
-    std::fill (v.dL.begin(), v.dL.end(), 0.0f);
-    std::fill (v.dR.begin(), v.dR.end(), 0.0f);
-    v.flPhase = v.trPhase = 0;
     v.copies = {};
     v.copyNorm = 1;
 }
@@ -514,129 +422,6 @@ float ShellEngine::nextRandom (Voice& v) noexcept
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
     v.rng = x;
     return (float) (x >> 8) * (1.0f / 16777216.0f);
-}
-
-void ShellEngine::effectFilterDelay (Voice& v, float& l, float& r) noexcept
-{
-    // low-pass then high-pass (both with the resonance), then a tempo-synced ping-pong delay
-    float yL = l, yR = r;
-    if (v.filtMix > 0)
-    {
-        float lo, hi, lo2, hi2;
-        v.lpL.run (l, v.lpG, v.lpK, lo, hi);
-        v.hpL.run (lo, v.hpG, v.hpK, lo2, hi2);
-        yL = l + v.filtMix * (hi2 - l);
-        v.lpR.run (r, v.lpGR, v.lpK, lo, hi);
-        v.hpR.run (lo, v.hpGR, v.hpK, lo2, hi2);
-        yR = r + v.filtMix * (hi2 - r);
-    }
-    v.dTime += (v.dTimeT - v.dTime) * kFx;
-    double rp = (double) v.hPos - (double) v.dTime;
-    while (rp < 0) rp += histLen;
-    const int i0 = (int) rp % histLen, i1 = (i0 + 1) % histLen;
-    const float fr = (float) (rp - std::floor (rp));
-    const float dL = v.hL[(size_t) i0] + (v.hL[(size_t) i1] - v.hL[(size_t) i0]) * fr;
-    const float dR = v.hR[(size_t) i0] + (v.hR[(size_t) i1] - v.hR[(size_t) i0]) * fr;
-    const float fb = v.fx[7] * 0.9f;
-    v.hL[(size_t) v.hPos] = yL + fb * dR;   // ping-pong: each side feeds the other
-    v.hR[(size_t) v.hPos] = yR + fb * dL;
-    if (++v.hPos >= histLen) v.hPos = 0;
-    l = yL + v.fx[6] * dL;
-    r = yR + v.fx[6] * dR;
-}
-
-void ShellEngine::effectGranular (Voice& v, float& l, float& r) noexcept
-{
-    // the live sound goes into the history; the stutter repeats the last slice on the beat grid; grains read the history
-    v.hL[(size_t) v.hPos] = l;
-    v.hR[(size_t) v.hPos] = r;
-    if (v.written < histLen) ++v.written;
-
-    const double sliceBeats = stutterBeatsFor (v.fxT[0]);
-    if (sliceBeats > 0 && beatRunning)
-    {
-        const auto idx = (int64_t) std::floor (curBeat / sliceBeats);
-        if (idx != v.sliceIdx)
-        {
-            v.sliceIdx = idx;
-            // a beat repeat: a slice repeats for at most one beat, then a live slice plays (and can be caught next)
-            const int len = std::clamp ((int) std::lround (sliceBeats * 60.0 / std::max (1.0, curBpm) * srD), 16, stutLen - 1);
-            const int maxRepeats = std::max (1, (int) std::lround (1.0 / sliceBeats) - 1);
-            bool rep = nextRandom (v) < v.fx[1] && v.written >= len;
-            if (v.repeating && v.repeats >= maxRepeats) rep = false;
-            v.repeats = rep && v.repeating ? v.repeats + 1 : 0;
-            if (rep && ! v.repeating)
-            {
-                // keep the slice that has just played
-                v.sliceLen = len;
-                for (int k = 0; k < v.sliceLen; ++k)
-                {
-                    int h = v.hPos - v.sliceLen + k;
-                    while (h < 0) h += histLen;
-                    v.stL[(size_t) k] = v.hL[(size_t) h];
-                    v.stR[(size_t) k] = v.hR[(size_t) h];
-                }
-            }
-            v.repeating = rep;
-            v.slicePhase = 0;
-        }
-    }
-    else
-        v.repeating = false;
-    const float stStep = (float) (1.0 / (0.003 * srD));
-    v.stG = v.repeating ? std::min (1.0f, v.stG + stStep) : std::max (0.0f, v.stG - stStep);
-    float yL = l, yR = r;
-    if (v.stG > 0)
-    {
-        const int k = v.slicePhase % std::max (1, v.sliceLen);
-        yL = l + v.stG * (v.stL[(size_t) k] - l);
-        yR = r + v.stG * (v.stR[(size_t) k] - r);
-    }
-    if (++v.slicePhase >= v.sliceLen) v.slicePhase = 0;
-
-    // grains
-    const float density = v.fx[3] > 0.002f ? std::pow (60.0f, v.fx[3]) * v.speed : 0.0f;   // grains per second
-    const float sizeS = 0.010f * std::pow (25.0f, v.fx[2]);                                 // 10 .. 250 ms
-    if (density > 0 && --v.grainWait <= 0)
-    {
-        v.grainWait = std::max (1, (int) (srD / density * (0.5 + nextRandom (v))));
-        for (auto& gr : v.grains)
-            if (! gr.on)
-            {
-                gr.len = std::max (16, (int) (sizeS * srD));
-                const float st = (nextRandom (v) * 2.0f - 1.0f) * 12.0f * v.fx[5];
-                gr.rate = std::exp2 (st / 12.0) * (nextRandom (v) < v.fx[7] ? -1.0 : 1.0);
-                const double back = (double) nextRandom (v) * v.fx[4] * srD + gr.len * std::max (1.0, std::abs (gr.rate)) + 16.0;
-                gr.pos = (double) v.hPos - std::min (back, (double) histLen - 8.0);
-                if (gr.pos < 0) gr.pos += histLen;
-                gr.age = 0;
-                gr.on = true;
-                // the fill's stereo phase spreads the grains: each one somewhere in +-|stereo| (balance)
-                const float spread = std::abs (v.stereo);
-                const float pan = spread > 1.0e-4f ? (nextRandom (v) * 2.0f - 1.0f) * spread : 0.0f;
-                gr.gL = std::min (1.0f, 1.0f - pan);
-                gr.gR = std::min (1.0f, 1.0f + pan);
-                break;
-            }
-    }
-    float gL = 0, gR = 0;
-    for (auto& gr : v.grains)
-    {
-        if (! gr.on) continue;
-        const float w = 0.5f - 0.5f * (float) std::cos (kTwoPi * gr.age / gr.len);
-        const int i0 = (int) gr.pos, i1 = (i0 + 1) % histLen;
-        const float fr = (float) (gr.pos - i0);
-        gL += (v.hL[(size_t) i0] + (v.hL[(size_t) i1] - v.hL[(size_t) i0]) * fr) * w * gr.gL;
-        gR += (v.hR[(size_t) i0] + (v.hR[(size_t) i1] - v.hR[(size_t) i0]) * fr) * w * gr.gR;
-        gr.pos += gr.rate;
-        if (gr.pos >= histLen) gr.pos -= histLen;
-        if (gr.pos < 0) gr.pos += histLen;
-        if (++gr.age >= gr.len) gr.on = false;
-    }
-    const float norm = 1.0f / std::sqrt (std::max (1.0f, density * sizeS * 0.5f));
-    if (++v.hPos >= histLen) v.hPos = 0;
-    l = yL + v.fx[6] * gL * norm;
-    r = yR + v.fx[6] * gR * norm;
 }
 
 void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l, float& r, bool copy) const noexcept
@@ -736,9 +521,9 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
     for (int k = 0; k < 4; ++k)
     {
         auto& c = v.copies[(size_t) k];
-        const float level = v.fx[k];
+        const float level = v.level[k];
         power += level * level;
-        if (level < 1.0e-4f && v.fxT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
+        if (level < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
 
         // How late it is counts from the start of its own pass, so that it holds while the pitch of the shape glides
         auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };
@@ -828,8 +613,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         }
         wrap (v, s0, s1);
         float cL = 0, cR = 0;
-        const bool copying = v.mode == (int) EffectMode::Copies;
-        if (copying) renderCopies (v, *b, s0, s1, cL, cR);
+        renderCopies (v, *b, s0, s1, cL, cR);
 
         float aL = 0, aR = 0, l = 0, r = 0;
         readAt (*b, v.main.pos, v.rate, aL, aR);
@@ -846,10 +630,9 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.tail.amp += v.tail.step;
             if (v.tail.amp <= 0) v.tail.on = false;
         }
-        if (copying) { aL = (aL + cL) * v.copyNorm; aR = (aR + cR) * v.copyNorm; }
-        const float g = v.g * env;
-        xL = aL * g;
-        xR = aR * g;
+        const float g = v.g * env * v.copyNorm;
+        xL = (aL + cL) * g;
+        xR = (aR + cR) * g;
     }
     else if (env <= 0)
         v.started = false;   // next Play starts from the beginning of the region
@@ -873,71 +656,11 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         if (! any) { giveBack (v.old); v.old = nullptr; }
     }
 
-    // the effect of the shape's mode; a mode change fades the voice out, switches and fades it in
-    for (int k = 0; k < 8; ++k) v.fx[k] += (v.fxT[k] - v.fx[k]) * kFx;
+    for (int k = 0; k < 4; ++k) v.level[k] += (v.levelT[k] - v.level[k]) * kFx;
     v.tone += (v.toneT - v.tone) * kFx;
     v.drive += (v.driveT - v.drive) * kFx;
-    v.speed += (v.speedT - v.speed) * kFx;
     v.stereo += (v.stereoT - v.stereo) * kFx;
-    if (v.modeT != v.mode)
-    {
-        v.sw -= swStep;
-        if (v.sw <= 0)
-        {
-            v.sw = 0;
-            v.mode = v.modeT;
-            clearEffect (v);
-            fxTargets (v, n);
-            std::copy (std::begin (v.fxT), std::end (v.fxT), std::begin (v.fx));
-        }
-    }
-    else if (v.sw < 1)
-        v.sw = std::min (1.0f, v.sw + swStep);
-
     float yL = xL, yR = xR;
-    if (v.mode == (int) EffectMode::FilterDelay)
-        effectFilterDelay (v, yL, yR);
-    else if (v.mode == (int) EffectMode::GranularStutter)
-        effectGranular (v, yL, yR);
-    else if (v.mode == (int) EffectMode::FlangerTremolo)
-    {
-        // y = tremolo (x + flanger (x)), normalised so the untouched square gives x (docs/DESIGN.md §3); the
-        // rotation speeds both LFOs
-        const float tremRate = v.fx[0] * v.speed, tremDepth = v.fx[1], flBase = v.fx[2], flFb = v.fx[3], flDepth = v.fx[4],
-                    flRate = v.fx[5] * v.speed, flWet = v.fx[6];
-        // the fill's stereo phase: the right channel's LFOs that far from the left ones (none: the same)
-        const bool split = std::abs (v.stereo) > 1.0e-4f;
-        const double off = kPi * (double) v.stereo;
-        auto delayFor = [&] (double phase)
-        {
-            const double delayMs = (double) flBase + (double) flDepth * std::cos (phase);
-            return std::clamp (delayMs * 0.001 * srD, 1.0, (double) delayLen - 3.0);
-        };
-        auto readDelay = [&] (const std::vector<float>& line, double d)
-        {
-            double rp = (double) v.dPos - d;
-            if (rp < 0) rp += delayLen;
-            const int i0 = (int) rp;
-            const float fr = (float) (rp - i0);
-            const int i1 = (i0 + 1) % delayLen;
-            return line[(size_t) i0] + (line[(size_t) i1] - line[(size_t) i0]) * fr;
-        };
-        const double dLeft = delayFor (v.flPhase);
-        const float wL = readDelay (v.dL, dLeft);
-        const float wR = readDelay (v.dR, split ? delayFor (v.flPhase + off) : dLeft);
-        v.dL[(size_t) v.dPos] = xL + flFb * wL;
-        v.dR[(size_t) v.dPos] = xR + flFb * wR;
-        if (++v.dPos >= delayLen) v.dPos = 0;
-        v.flPhase += kTwoPi * (double) flRate / srD;
-        if (v.flPhase >= kTwoPi) v.flPhase -= kTwoPi;
-
-        const float m = (1.0f + tremDepth * (float) std::cos (v.trPhase)) / (1.0f + tremDepth);
-        const float mR = split ? (1.0f + tremDepth * (float) std::cos (v.trPhase + off)) / (1.0f + tremDepth) : m;
-        v.trPhase += kTwoPi * (double) tremRate / srD;
-        if (v.trPhase >= kTwoPi) v.trPhase -= kTwoPi;
-        yL = (xL + flWet * wL) * m;
-        yR = (xR + flWet * wR) * mR;
-    }
 
     // the fill colour: tone (dark = low-pass, light = high-pass) and drive (saturated = soft clipping)
     if (v.toneMix > 0)
@@ -959,10 +682,10 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     }
     else v.driving = false;
 
-    outL = yL * v.sw * v.pl;
-    outR = yR * v.sw * v.pr;
+    outL = yL * v.pl;
+    outR = yR * v.pr;
     if (! std::isfinite (outL + outR)) { recover (v); outL = outR = 0; }
-    else v.scopeSum += 0.5f * (yL + yR) * v.sw;
+    else v.scopeSum += 0.5f * (yL + yR);
 }
 
 void ShellEngine::readScope (int i, float* dst, int n) const noexcept
@@ -974,16 +697,13 @@ void ShellEngine::readScope (int i, float* dst, int n) const noexcept
 
 void ShellEngine::recover (Voice& v) noexcept
 {
-    clearEffect (v);
+    clearCopies (v);
     v.driving = false;   // its filters are cleared when it comes back
-    std::fill (v.dL.begin(), v.dL.end(), 0.0f);
-    std::fill (v.dR.begin(), v.dR.end(), 0.0f);
-    v.flPhase = v.trPhase = v.lfoPhase = 0;
     v.toneL.clear();
     v.toneR.clear();
-    std::copy (std::begin (v.fxT), std::end (v.fxT), std::begin (v.fx));
+    std::copy (std::begin (v.levelT), std::end (v.levelT), std::begin (v.level));
     v.g = v.gT; v.pl = v.plT; v.pr = v.prT;
-    v.tone = v.toneT; v.drive = v.driveT; v.speed = v.speedT; v.stereo = v.stereoT;
+    v.tone = v.toneT; v.drive = v.driveT; v.stereo = v.stereoT;
     v.started = false;   // it starts again at its pitch
 }
 
@@ -1006,7 +726,6 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
 
     if (synced && playing) beatPos = p.hostPpq;
     curBpm = bpm;
-    beatRunning = playing;
     if (playing && ! wasPlaying)
     {
         if (! synced) beatPos = 0;
@@ -1042,7 +761,6 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
             if (fb > lastBeat) { edge = true; lastBeat = fb; }
             beatPos += bps;
         }
-        curBeat = beatPos;
 
         float l = 0, r = 0;
         for (int v = 0; v < NUM_SHAPES; ++v)

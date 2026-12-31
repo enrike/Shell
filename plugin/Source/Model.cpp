@@ -319,7 +319,6 @@ void Model::resetShapes (bool random)
         s.x = random ? 0.06f + 0.88f * rng.nextFloat() : 0.1f + 0.8f * (float) i / (NUM_SHAPES - 1);
         s.y = random ? 0.08f + 0.6f * rng.nextFloat() : 0.4f;
         s.volume = DEFAULT_VOLUME;
-        s.effect = 0;
         s.fill = Colour (0x00000000);
         s.rotation = 0;
         s.moveSpeed = 1.0f;
@@ -419,7 +418,6 @@ void Model::pushShape (int i)
     t.x[n].store (s.x, relaxed);
     t.y[n].store (s.y, relaxed);
     t.volume[n].store (s.volume, relaxed);
-    t.effect[n].store (jlimit (0, kNumEffects - 1, s.effect), relaxed);
     float tone = 0, drive = 0;
     ShellEngine::fillSound (s.fill.getLightness(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), tone, drive);
     t.tone[n].store (tone, relaxed);
@@ -570,7 +568,7 @@ void Model::randomQuad (int i)
     if (s == nullptr) return;
     stopVertexPaths (i);
     // four random vertices, each inside its own quarter of the square (the original: 1..200 anywhere, which
-    // crosses the quad; in its quarter each vertex keeps a clear effect)
+    // crosses the quad; in its quarter each vertex keeps a clear place)
     static const float cx[4] = { 0, 1, 1, 0 }, cy[4] = { 0, 0, 1, 1 };
     for (int k = 0; k < 4; ++k)
     {
@@ -603,8 +601,10 @@ String Model::copyText (int i, int k) const
     const auto q = quadOf (i);
     if (ShellEngine::copyLevel (q.data(), k) < 0.005f) return "off";
     const auto p = engineParams();
-    const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], ShellEngine::pitchFor (positionOf (i).y, p), p);
-    const int quarters = roundToInt (ShellEngine::copyBeats (q[(size_t) (2 * k)]) * 4.0);
+    float x = 0, y = 0;
+    ShellEngine::copyPlace (q.data(), k, rotationOf (i), x, y);
+    const double st = ShellEngine::copyInterval (y, ShellEngine::pitchFor (positionOf (i).y, p), p);
+    const int quarters = roundToInt (ShellEngine::copyBeats (x) * 4.0);
     static const char* const parts[4] = { "", "1/4", "1/2", "3/4" };
     String late = quarters >= 4 ? String (quarters / 4) : String();
     if (quarters % 4 != 0) late << (late.isEmpty() ? "" : " ") << parts[quarters % 4];
@@ -612,7 +612,6 @@ String Model::copyText (int i, int k) const
     return (st > 0.004 ? "+" : "") + (whole ? String (roundToInt (st)) : String (st, 1)) + " st  " + (quarters == 0 ? String ("on time") : late + " beat");
 }
 
-void Model::setEffect (int i, int mode)  { if (auto* s = getShape (i)) { s->effect = jlimit (0, kNumEffects - 1, mode); pushShape (i); notifyShapes(); } }
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
 void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = jlimit (MIN_ROTATION, MAX_ROTATION, d); pushShape (i); notifyShapes(); } }
 
@@ -1163,7 +1162,6 @@ void Model::copyAll (int from, std::set<int> to)
         stopVertexPaths (k);
         auto& t = shapes[(size_t) k];
         t.volume = s.volume;
-        t.effect = s.effect;
         t.fill = s.fill;
         t.rotation = s.rotation;
         t.moveSpeed = s.moveSpeed;
@@ -1253,7 +1251,6 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         for (float v : s.quad) q.add (std::round (v * 100.0) / 100.0);
         o->setProperty ("quad", q);
         o->setProperty ("volume", r4 (s.volume));
-        o->setProperty ("effect", kEffectIds[jlimit (0, kNumEffects - 1, s.effect)]);
         o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
         o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
         o->setProperty ("detune", r4 (s.detune));
@@ -1380,8 +1377,6 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         for (int k = 0; k < 8; ++k)
             s.quad[(size_t) k] = q != nullptr && q->size() == 8 ? (float) num ((*q)[k], -400, 600, sq[k]) : sq[k];
         s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
-        s.effect = 0;
-        for (int k = 0; k < kNumEffects; ++k) if (v["effect"].toString() == kEffectIds[k]) s.effect = k;
         s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
         s.rotation = (float) num (v["rotation"], MIN_ROTATION, MAX_ROTATION, 0);
         s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);

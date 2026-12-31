@@ -157,7 +157,7 @@ struct Runner : private Timer
                 check (rms > 0.001f, "Play: the eight loops sound (rms " + String (rms, 4) + ")");
                 m.setPlaying (false);
                 const float fade = render (10, *proc);
-                render (700, *proc);   // the flanger's feedback rings on for a few seconds (getTailLengthSeconds)
+                render (90, *proc);   // getTailLengthSeconds
                 const float after = render (20, *proc);
                 check (fade < rms && after < 1.0e-6f, "Stop: silence after the fade and the effects' tail (rms " + String (after, 8) + ")");
                 ++step; return;
@@ -185,8 +185,6 @@ struct Runner : private Timer
                 m.setFill (1, Colour (0x55ffb4b4));
                 m.setFill (2, Colour (0x7022a0e0));
                 m.setFill (5, Colour (0x40303030));
-                m.setEffect (2, 1);
-                m.setEffect (7, 2);
                 m.setRotation (3, 30.0f);
                 m.setRotation (7, -20.0f);
                 m.setSelection ({ 2 });
@@ -457,25 +455,24 @@ struct Runner : private Timer
                         {
                             // ---- Copies: the card says what each vertex is, and the session keeps the mode
                             const auto quadWas = m.shapes[1].quad;
-                            const int effectWas = m.shapes[1].effect;
-                            const auto posWas = m.positionOf (1);
                             m.stopVertexPaths (1);
-                            m.setEffect (1, (int) EffectMode::Copies);
                             m.shapes[1].quad = { EDIT_SIZE * 0.25f, EDIT_SIZE * 0.5f, EDIT_SIZE, 0, EDIT_SIZE * 0.625f, EDIT_SIZE * (0.5f + 5.0f / 24.0f), 0, EDIT_SIZE * (0.5f - 7.0f / 24.0f) };
                             m.pushShape (1);
                             m.selectOnly (1);
                             render (4, *proc);
                             check (m.copyText (1, 0) == "0 st  1/2 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 2) == "-5 st  1 1/4 beat" && m.copyText (1, 3) == "+7 st  on time",
                                    "Copies: what each vertex is (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 2) + ", " + m.copyText (1, 3) + ")");
-                            const auto json = JSON::toString (m.toSessionJson ({}, {}, false));
-                            check (json.contains ("\"copies\"") && QuadEditor::mappingText ((int) EffectMode::Copies).contains ("copy of the loop"), "Copies: in the session, and in the square's tooltip");
+                            check (editor->getInspector().content.quad.getTooltip().contains ("copy of the shape's loop"), "Copies: in the square's tooltip");
+                            m.setRotation (1, 90.0f);   // clockwise: what was at the left goes to the top
+                            check (m.copyText (1, 0) == "+6 st  1 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 3) == "+12 st  1 1/2 beat",
+                                   "Copies: the rotation turns their places (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 3) + ")");
+                            m.setRotation (1, 25.0f);
                             Thread::sleep (300);
                             editor->getInspector().content.tick();
                             snapshot ("copies@2x.png", 2.0f);
+                            m.setRotation (1, 0);
                             m.shapes[1].quad = quadWas;
                             m.pushShape (1);
-                            m.setEffect (1, effectWas);
-                            ignoreUnused (posWas);
                         }
                         {
                             // ---- the edges of the field: not more than a quarter of a shape goes out, with the whole range of pan and pitch
@@ -671,11 +668,6 @@ struct Runner : private Timer
                     check (m.shapes[2].mute && m.shapes[3].mute && ! m.shapes[1].mute, "card: a click on a mixed Mute mutes them all");
                     c.muteBtn.onClick();
                     check (! m.shapes[2].mute && ! m.shapes[3].mute, "card: and again unmutes them all");
-                    m.setEffect (2, 1);
-                    m.setEffect (3, 2);
-                    check (c.effectBox.getSelectedId() == 0, "card: Effect shows nothing when the shapes differ");
-                    m.setEffect (2, before[2].effect);
-                    m.setEffect (3, before[3].effect);
                     {
                         // Volume of several: relative, keeps the mix; back from silence; double-click: all to the default
                         m.setVolume (2, 0.8f);
@@ -808,7 +800,7 @@ struct Runner : private Timer
                         walk.t = { 0.0f, 1.0f }; walk.x = { 0.7f, 0.8f }; walk.y = { 0.2f, 0.2f }; walk.duration = 2.0;
                         bend.t = { 0.0f, 1.0f }; bend.x = { 10.0f, 60.0f }; bend.y = { 10.0f, 60.0f }; bend.duration = 2.0;
                         const Shape was3 = m.shapes[3];
-                        m.setVolume (3, 0.41f); m.setEffect (3, 2); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setMoveSpeed (3, 1.7f); m.setDetune (3, 0.6f); m.setReverse (3, true);
+                        m.setVolume (3, 0.41f); m.setFill (3, Colour (0x80ff8800)); m.setRotation (3, 33.0f); m.setMoveSpeed (3, 1.7f); m.setDetune (3, 0.6f); m.setReverse (3, true);
                         m.setQuad (3, { 0, 0, 150, 20, 200, 200, 0, 200 });
                         m.setVertexPath (3, 0, bend);
                         m.setMovePath (3, walk);
@@ -827,16 +819,16 @@ struct Runner : private Timer
                         const auto& z = m.shapes[7];
                         check (l1 == "copy sound" && l2 == "copy all" && toasts.last.startsWith ("Shape 4") && toasts.last.contains ("copied to"),
                                "right-drag: the label follows Shift (" + l1 + ", " + l2 + "; " + toasts.last + ")");
-                        check (std::abs (z.volume - a.volume) < 1e-6f && z.effect == a.effect && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && z.reverse
+                        check (std::abs (z.volume - a.volume) < 1e-6f && z.fill == a.fill && std::abs (z.rotation - 33.0f) < 1e-4f && std::abs (z.moveSpeed - 1.7f) < 1e-4f && std::abs (z.detune - 0.6f) < 1e-4f && z.reverse
                                    && z.quad == a.quad && z.vertexPaths[0].valid() && ! z.vertexPaths[1].valid() && m.info[7].name == m.info[3].name,
-                               "copy all: sound, volume, effect, fill, rotation, vertices and their movements");
+                               "copy all: sound, volume, fill, rotation, vertices and their movements");
                         check (! z.moving() && m.positionOf (7).getDistanceFrom (place7) < 1e-4f && z.mute && z.lock && m.selected == std::set<int> { 5 },
                                "copy all: place, mute, lock and selection stay, and the movement on the field is not copied");
                         for (auto* w : { &was3, &was7 })
                         {
                             const int k = w->index;
                             m.stopMovement (k); m.stopVertexPaths (k);
-                            m.setVolume (k, w->volume); m.setEffect (k, w->effect); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune);
+                            m.setVolume (k, w->volume); m.setFill (k, w->fill); m.setRotation (k, w->rotation); m.setMoveSpeed (k, w->moveSpeed); m.setDetune (k, w->detune);
                             m.setQuad (k, w->quad); m.setMute (k, w->mute); m.setLock (k, w->lock);
                         }
                     }
@@ -862,18 +854,11 @@ struct Runner : private Timer
             }
             case 40:
             {
-                // ---- the second round of the review: effect mode, fill, rotation, Hide Sequence (S)
+                // ---- the second round of the review: fill, rotation, Hide Sequence (S)
                 auto& c = editor->getInspector().content;
                 auto& t = proc->engine.shapes;
-                for (int i = 0; i < NUM_SHAPES; ++i) { m.setEffect (i, 0); m.setFill (i, Colour (0x00000000)); m.setRotation (i, 0); }
+                for (int i = 0; i < NUM_SHAPES; ++i) { m.setFill (i, Colour (0x00000000)); m.setRotation (i, 0); }
                 m.selectOnly (2);
-                c.effectBox.setSelectedItemIndex (1, sendNotificationSync);
-                check (m.shapes[2].effect == 1 && t.effect[2].load() == 1 && m.shapes[5].effect == 0, "Effect menu: Filter + Delay for the shown shape (and the engine)");
-                m.setSelection ({ 2, 5 });
-                m.show (2);
-                c.effectBox.setSelectedItemIndex (2, sendNotificationSync);
-                check (m.shapes[2].effect == 2 && m.shapes[5].effect == 2 && m.shapes[0].effect == 0, "Effect menu: every selected shape");
-                check (c.quad.getTooltip().contains ("grain size") && c.quad.getTooltip().contains ("Granular"), "the square's tooltip names the mode's values");
 
                 // fill: lightness -> tone, saturation -> drive, both scaled by the alpha
                 auto near = [] (float a, float b) { return std::abs (a - b) < 0.01f; };
@@ -883,15 +868,17 @@ struct Runner : private Timer
                 check (near (t.tone[2].load(), -128.0f / 255.0f) && near (t.drive[2].load(), 0.0f), "black fill at half alpha: half the low-pass tone");
                 m.setFill (2, Colour (0xffff0000));
                 check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f) && near (t.stereo[2].load(), 0.0f),
-                       "pure red fill: no tone, full drive, stereo phase 0");
+                       "pure red fill: no tone, full drive, no spread");
                 m.setFill (2, Colour (0xff00ffff));
-                check (near (std::abs (t.stereo[2].load()), 1.0f) && near (t.drive[2].load(), 1.0f), "cyan fill: stereo phase +-180 degrees");
+                check (near (std::abs (t.stereo[2].load()), 1.0f) && near (t.drive[2].load(), 1.0f), "cyan fill: the most spread");
                 m.setFill (2, Colour (0x8080ff00));   // chartreuse (hue 0.25) at half alpha
-                check (near (t.stereo[2].load(), 0.25f), "chartreuse at half alpha: stereo phase +45 degrees");
+                check (near (t.stereo[2].load(), 0.25f), "chartreuse at half alpha: a quarter of the spread");
                 field.mouseMove (mouseAt (field, field.toPx (m.positionOf (2))));
-                check (field.getTooltip().contains (String ("stereo phase 45") + String::fromUTF8 ("\xc2\xb0")), "the shape's tooltip shows the stereo phase");
+                check (field.getTooltip().contains ("spreads the copies 25 %"), "the shape's tooltip shows the spread of the copies");
                 m.setFill (2, Colour (0xff808080));
                 check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f) && near (t.stereo[2].load(), 0.0f), "mid grey: neutral");
+                m.setSelection ({ 2, 5 });
+                m.show (2);
                 m.setFill (5, Colour (0xffff0000));
                 c.fillSwatch.mouseDown (mouseAt (c.fillSwatch, c.fillSwatch.getLocalBounds().getCentre().toFloat(), ModifierKeys::rightButtonModifier));
                 check (m.shapes[2].fill.getAlpha() == 0 && m.shapes[5].fill.getAlpha() == 0 && near (t.drive[5].load(), 0.0f),
@@ -991,7 +978,6 @@ struct Runner : private Timer
                 m.setQuad (7, { 10, 20, 180, 30, 170, 160, 20, 190 });
                 m.setMute (6, true);
                 m.setVolume (6, 0.33f);
-                m.setEffect (4, 1);
                 m.setFill (4, Colour (0x80ffeedd));
                 m.setRotation (4, -45.5f);
                 m.setMoveSpeed (4, 1.5f);
@@ -1042,9 +1028,9 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
-                check (m2.shapes[4].effect == 1 && m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f
-                           && proc2->engine.shapes.effect[4].load() == 1 && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
-                       "state: effect, fill, rotation (and pushed to the engine)");
+                check (m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f
+                           && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
+                       "state: fill, rotation (and pushed to the engine)");
                 check (! m2.sequenceVisible, "state: the sequence bar hidden");
                 AudioBuffer<float> b2 (2, 256);
                 double sum = 0;
@@ -1064,9 +1050,9 @@ struct Runner : private Timer
                     const auto txt = sessFile.loadFileAsString();
                     check (txt.contains ("\"backgroundColor\": \"#334455\"") && ! txt.contains ("\"source\"") && ! txt.contains ("startAt"),
                            "session: backgroundColor; the SAMPLING settings stay out (plugin state)");
-                    check (txt.contains ("\"effect\": \"filterdelay\"") && txt.contains ("\"fill\": \"#80ffeedd\"") && txt.contains ("\"rotation\": -45.5")
+                    check (! txt.contains ("\"effect\":") && txt.contains ("\"fill\": \"#80ffeedd\"") && txt.contains ("\"rotation\": -45.5")
                                && txt.contains ("\"sequenceVisible\": false"),
-                           "session keys: effect (id), fill (#aarrggbb), rotation, sequenceVisible");
+                           "session keys: fill (#aarrggbb), rotation, sequenceVisible");
                 }
                 bool written = true, byPath = true;
                 for (int i = 0; i < NUM_SHAPES; ++i)
@@ -1082,8 +1068,8 @@ struct Runner : private Timer
                 bool empty = true;
                 for (int i = 0; i < NUM_SHAPES; ++i) empty = empty && m.bufferSeconds (i) <= 0;
                 check (empty, "new session: empty buffers");
-                check (m.sequenceVisible && m.shapes[4].effect == 0 && m.shapes[4].fill.getAlpha() == 0 && std::abs (m.rotationOf (4)) < 1e-6f,
-                       "new session: no fill, no rotation, the first effect, the bar shown");
+                check (m.sequenceVisible && m.shapes[4].fill.getAlpha() == 0 && std::abs (m.rotationOf (4)) < 1e-6f,
+                       "new session: no fill, no rotation, the bar shown");
                 check (m.selectSession (m.store.displayNames().indexOf ("shell-test")).contains ("loaded"), "pick the session again");
                 ++step; return;
             }
@@ -1097,8 +1083,8 @@ struct Runner : private Timer
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
                 check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
-                check (m.shapes[4].effect == 1 && m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
-                       "session: effect, fill, rotation, the sequence bar hidden");
+                check (m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
+                       "session: fill, rotation, the sequence bar hidden");
                 m.sequenceVisible = true;
                 m.notifySettings();
                 // the session menu is part of the plugin state
@@ -1661,7 +1647,7 @@ struct Runner : private Timer
                     c.clearSoundBtn.onClick();
                     c.syncFromModel();
                     check (sound && on && m.bufferSeconds (1) <= 0 && count() == NUM_SHAPES - 1 && clearItem (1) == 0 && ! c.clearSoundBtn.isEnabled()
-                               && m.shapes[1].quad == was.quad && m.shapes[1].effect == was.effect && toasts.last == "Cleared the sound of shape 2 (red).",
+                               && m.shapes[1].quad == was.quad && toasts.last == "Cleared the sound of shape 2 (red).",
                            "clear sound: only the selected shape's buffer, at once; off when it is empty (" + toasts.last + ")");
                     m.setSelection ({ 2, 5 });
                     m.clearSound (m.targetsFor (5));
@@ -2431,11 +2417,11 @@ struct Runner : private Timer
                 auto arrowsMove = [&]
                 {
                     const float x = m.shapes[2].x;
-                    const int effect = c.effectBox.getSelectedItemIndex();
+                    const int source = c.recSourceBox.getSelectedItemIndex();
                     peer->handleKeyPress (KeyPress (KeyPress::rightKey));
                     const bool moved = m.shapes[2].x > x;
                     peer->handleKeyPress (KeyPress (KeyPress::downKey));
-                    return moved && c.effectBox.getSelectedItemIndex() == effect && editor->hasKeyboardFocus (false);
+                    return moved && c.recSourceBox.getSelectedItemIndex() == source && editor->hasKeyboardFocus (false);
                 };
                 m.shapes[2].x = 0.5f;
                 Point<int> empty (-1, -1);
@@ -2454,9 +2440,9 @@ struct Runner : private Timer
                 check (seqClicked && m.sequenceVisible == seqWas && arrowsMove(), "panel: the same after a click on a button");
                 click (c, c.foldLine (0).getCentre());
                 check (arrowsMove(), "panel: the same after folding a card");
-                c.effectBox.grabKeyboardFocus();
+                c.recSourceBox.grabKeyboardFocus();
                 click (c, empty);
-                check (c.effectBox.hasKeyboardFocus (true), "panel: a menu in use keeps the keyboard after a click on an empty part");
+                check (c.recSourceBox.hasKeyboardFocus (true), "panel: a menu in use keeps the keyboard after a click on an empty part");
                 click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
                 check (editor->hasKeyboardFocus (false), "a click on the field takes the keyboard back");
                 // ---- after Esc the shortcuts go on working (guide §10), also from a menu that had the keyboard
@@ -2470,7 +2456,7 @@ struct Runner : private Timer
                 };
                 escape();
                 check (arrowsMove(), "Esc: the arrows still move the shape afterwards");
-                c.effectBox.grabKeyboardFocus();
+                c.recSourceBox.grabKeyboardFocus();
                 escape();
                 check (arrowsMove(), "Esc: the same when a menu had the keyboard");
                 // ---- a menu switched off while it has the keyboard gives it back to the editor (guide §10): the scale, when the grid changes under it

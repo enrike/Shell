@@ -32,7 +32,7 @@ public:
     bool acceptsMidi() const override { return true; }     // declared, unused in v0.1.0 (a MIDI pedal may start sampling later)
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }   // the flanger feedback (60 ms at 0.9) rings ~4 s to -60 dB
+    double getTailLengthSeconds() const override { return 0.5; }   // the fade of Stop and the 20 Hz cut after it
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }

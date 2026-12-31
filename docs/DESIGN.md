@@ -55,13 +55,12 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
 - **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
-  last 25 ms of that shape (effects and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
+  last 25 ms of that shape (copies, fill and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
   stopped or silent. Over the shape when there is no room under it (`playheadY`). 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
-- **Effect, fill, rotation** (owner, second round of the review, 2026-12-18): each shape has its own effect mode
-  (§3); its **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
+- **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
-  the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
+  the SHAPE card's Rotation slider. The quad editor keeps the square upright, with a ring where each copy is once turned.
 - **The square's window** (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
   screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
@@ -98,26 +97,16 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
   after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
   or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
-- **Effects per buffer**, three modes (and a fourth being tried) chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
-  `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
-  (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
-  high-pass (2H), an LFO on the filter (2V depth, 3H speed), a beat-synced ping-pong delay (3V time 1/16…1 beat in
-  eight steps, 4H level, 4V feedback). **Granular / Stutter**: beat-repeat slice (1H 1/32…1/2 beat) and amount (1V),
-  grains (2H size, 2V density, 3H position spread, 3V pitch spread, 4H level, 4V reversed probability). Then the
-  **fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light =
-  high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha; the
-  **hue** is a stereo phase (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1 × π, owner 2026-12-21): the right
-  channel's flanger, tremolo and filter LFOs run that far from the left ones (red = 0, cyan = ±π, yellow-green
-  +π/2, blue-violet -π/2; the hue is a circle, so saturation × alpha scales the offset round red), and in
-  Granular / Stutter each grain is balanced somewhere in ±|stereo|. Grey or no fill = 0, exactly as before. The **rotation** multiplies the LFO and grain rates by `4^(rot / 180)` (×0.25…×4).
-- **Copies** (fourth mode, being tried; `ShellEngine::renderCopies`): each copy is a play head whose place comes from the main one's (so it cannot drift), jumping with a 5 ms
-  crossfade when the pass, its own end or its settings say so. In the first pass a copy waits for its time. The whole is divided by the root of 1 + Σ level². Read by
-  `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each took 12 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
-- **Flanger + Tremolo** (decision 8, the original's chain `0.5 × tremolo(x + flanger(x))`, normalised so the
-  untouched square gives the dry signal at unity): flanger = interpolated delay line (2 s max) with feedback,
-  `delay = 0.15 × 2H + 0.15 × 3H × cos(2π × 0.15 × 3V × t)` ms, feedback `2V / 200`, wet level `4H / 200`, 100 ms
-  glides as the original; tremolo = `s × (1 + depth × cos(2π × 0.1 × 1H × t)) / (1 + depth)`, depth `1V / 200`.
-  Vertex values in units of the 200 px edit square, as the original. Effects off → dry.
+- **Copies** (owner, 2026-12-31; before there were three effect modes: flanger + tremolo, filter + delay, granular / stutter): each vertex of the square is a copy of
+  the loop (`ShellEngine::renderCopies`). Its distance from its own corner is its level (`copyLevel`; an untouched square is exactly dry), across how late it is, 0 to 2 beats in
+  quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** turns those places round the
+  middle, clamped to the square, and not the levels (`copyPlace`). A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
+  5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ level². Read by
+  `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
+- **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at
+  four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha. The **hue** spreads the copies (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1): red = all in the middle, cyan
+  = the two of the left corners to one side and the other two to the other; saturation × alpha scales it, grey or no fill = 0.
+- **Effects** off (SETTINGS): neither copies nor fill.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
   moves) → nothing under 20 Hz (`Params::lowCut`, always on in the app) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
   counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
@@ -140,7 +129,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   `Badge::Tone::all`, when none or all eight are selected; the card stays white). Volume of several is relative
   (the slider shows the loudest; the others keep their dB differences, remembered while nothing else moves them;
   double-click: all to the default). Mute / Reverse / Protect are lit only when all are on; a click sets them all.
-  Effect shows nothing when they differ. The square, its values, the region and the buffer line need one shape:
+  The square, its values, the region and the buffer line need one shape:
   disabled (faded) with none selected; with several they show one of them (`shown` is kept in the selection).
   Import with none selected (or a file dropped off the shapes) goes into all eight.
 - Several selected shapes edit together (owner, 2026-12-21, as in Lauki): when the right-clicked shape is selected, every change in the card and in the shape menu goes to every selected shape —

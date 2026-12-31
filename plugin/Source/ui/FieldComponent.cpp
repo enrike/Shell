@@ -28,7 +28,7 @@ static String stereoText (Colour fill)
 {
     const float st = ShellEngine::stereoFor (fill.getHue(), fill.getSaturationHSL(), fill.getFloatAlpha());
     if (std::abs (st) < 0.005f) return {};
-    return " (stereo phase " + String (roundToInt (st * 180.0f)) + String::fromUTF8 ("\xc2\xb0)");
+    return " (spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %)";
 }   // the original's record frame / line / just-recorded slot
 
 Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, Colour c, float thickness, Colour fill, float rotation)
@@ -1097,7 +1097,7 @@ void FieldComponent::mouseMove (const MouseEvent& e)
 PopupMenu FieldComponent::shapeMenu (int index) const
 {
     const auto& s = model.shapes[(size_t) index];
-    PopupMenu m, copy, all, fx;
+    PopupMenu m, copy, all;
     const auto targetsNow = model.targetsFor (index);
     m.addSectionHeader (targetsNow.size() > 1 ? String ((int) targetsNow.size()) + " shapes"
                                               : String ("Shape ") + String (index + 1) + " (" + SHAPE_COLOUR_NAMES[index] + ")");
@@ -1115,8 +1115,6 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     m.addSubMenu ("copy all to", all);
     m.addItem (13, "clear sound", model.anySound (targetsNow));
     m.addItem (4, "protect sound", true, s.lock);
-    for (int k = 0; k < kNumEffects; ++k) fx.addItem (200 + k, kEffectNames[k], true, s.effect == k);
-    m.addSubMenu ("effect", fx);
     m.addSeparator();
     m.addItem (5, "snap to pitch 0");
     m.addItem (6, "stop movement", s.moving());
@@ -1163,7 +1161,6 @@ void FieldComponent::showShapeMenu (int index)
             default:
                 if (r >= 100 && r < 100 + NUM_SHAPES) md.copySound (index, r - 100);
                 if (r >= 300 && r < 300 + NUM_SHAPES) md.copyAll (index, { r - 300 });
-                if (r >= 200 && r < 200 + kNumEffects) for (int k : targets) md.setEffect (k, r - 200);
                 break;
         }
     });
@@ -1191,7 +1188,6 @@ String FieldComponent::getTooltip()
     const auto p = model.engineParams();
     const float gain = ShellEngine::gainFor (s.volume);
     const float pan = pos.x * 2.0f - 1.0f;
-    const auto v = ShellEngine::quadValues (model.quadOf (i).data());
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : model.heard (i) ? "" : ", left out by Isolate") << (s.lock ? ", protected" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
@@ -1202,17 +1198,10 @@ String FieldComponent::getTooltip()
                                                     : String ("empty")) << "\n"
       << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase())
       << stereoText (s.fill) << "\n"
-      << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
-      << ", Ctrl / Cmd + wheel)\n"
+      << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (Ctrl / Cmd + wheel)\n"
       << (s.moving() || s.vertexMoving() ? "movement: x" + String (s.moveSpeed, 2) + "\n" : String())
-      << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": ";
-    if (s.effect == (int) EffectMode::Copies)
-    {
-        for (int k = 0; k < 4; ++k) t << (k == 0 ? "" : ",  ") << (k + 1) << " " << model.copyText (i, k);
-        return t;
-    }
-    t << "1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])
-      << "  2V " << roundToInt (v[3]) << "  3H " << roundToInt (v[4]) << "  3V " << roundToInt (v[5]) << "  4H " << roundToInt (v[6]) << "  4V " << roundToInt (v[7]);
+      << "copies: ";
+    for (int k = 0; k < 4; ++k) t << (k == 0 ? "" : ",  ") << (k + 1) << " " << model.copyText (i, k);
     return t;
 }
 
