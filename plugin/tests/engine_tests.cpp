@@ -652,6 +652,141 @@ float rmsOf (const std::vector<float>& x, size_t from, size_t to)
     return (float) std::sqrt (s / std::max<size_t> (1, n));
 }
 
+void testCopies()
+{
+    Params p;
+    p.pitchMin = -12; p.pitchMax = 12;
+    check (ShellEngine::copyBeats (0) == 0 && ShellEngine::copyBeats (EDIT_SIZE) == 2.0 && near (ShellEngine::copyBeats (EDIT_SIZE * 0.26f), 0.5, 1e-9), "copies: across, 0 to 2 beats in quarters");
+    check (ShellEngine::copyInterval (0, 0, p) == 12.0 && ShellEngine::copyInterval (EDIT_SIZE, 0, p) == -12.0 && ShellEngine::copyInterval (EDIT_SIZE * 0.5f, 3.3, p) == 0.0, "copies: up and down, an octave each way");
+    p.pitchGrid = PitchGrid::Scale;
+    bool notes = true;
+    for (float y = 0; y <= EDIT_SIZE; y += 7.0f)
+        for (double st : { -12.0, 0.0, 12.0 })
+        {
+            const double to = st + ShellEngine::copyInterval (y, st, p);
+            notes = notes && near (quantisePitch (p.pitchGrid, p.scale, to, -40, 40), to, 1e-6);
+        }
+    check (notes, "copies: with a scale, always one of its notes");
+
+    // a click at the start of a loop of a beat and a half; vertex 1 to (x, y) in the area
+    const int beat = (int) std::lround (0.5 * SR), len = 3 * beat / 2;
+    auto run = [&] (float x, float y, bool reverse, double seconds, std::function<float (int)> sound, const std::function<void (Rig&)>& set = {})
+    {
+        auto r = std::make_unique<Rig>();
+        r->p.smoothLoops = false;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, std::move (sound)));
+        r->e->shapes.effect[0] = (int32_t) EffectMode::Copies;
+        r->e->shapes.reverse[0] = reverse ? 1 : 0;
+        r->e->shapes.quad[0][0] = x;
+        r->e->shapes.quad[0][1] = y;
+        if (set) set (*r);
+        r->run (r->frames (seconds));
+        return r;
+    };
+    const int w = (int) (0.004 * SR), in = (int) (0.02 * SR);
+    auto blip = [&] (int i) { return i >= in && i < in + w ? 0.5f : 0.0f; };
+    const float mid = EDIT_SIZE * 0.5f;
+    {
+        // in the first pass it is heard only when its time comes; then it keeps its place in the loop
+        const auto r = run (EDIT_SIZE * 0.5f, mid, false, 6.0, blip);
+        auto at = [&] (int pass, int offset) { const size_t f = (size_t) (pass * len + offset + in); return r->peak (f, f + (size_t) w); };
+        bool place = true, only = true;
+        for (int k = 1; k < 7; ++k)
+        {
+            place = place && at (k, beat) > 0.02f && at (k, 0) > 0.05f;
+            const size_t a = (size_t) (k * len + in + 2 * w), b = (size_t) (k * len + beat + in - w);
+            only = only && r->peak (a, b) < 1e-4f;
+        }
+        check (place && only && at (0, beat) > 0.005f, "copies: a beat later, in every pass, and nothing in between");
+    }
+    {
+        // two beats in a loop of one and a half: half a beat into the next pass
+        const auto r = run (EDIT_SIZE, mid, false, 6.0, blip);
+        const size_t f = (size_t) (4 * len + beat / 2 + in);
+        check (r->peak (f, f + (size_t) w) > 0.02f, "copies: later than the loop is long, it goes round");
+    }
+    // its pitch: a tone of 300 Hz, and the copy a fifth over it, also reversed
+    auto power = [] (const std::vector<float>& x, size_t from, size_t n, double hz)
+    {
+        double re = 0, im = 0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double win = 0.5 - 0.5 * std::cos (2 * 3.14159265358979 * (double) i / (double) n), a = 2 * 3.14159265358979 * hz * (double) i / SR;
+            re += win * x[from + i] * std::cos (a);
+            im += win * x[from + i] * std::sin (a);
+        }
+        return std::hypot (re, im) * 4.0 / (double) n;
+    };
+    auto tone = [] (int i) { return 0.5f * (float) std::sin (2 * 3.14159265358979 * 300.0 * i / SR); };
+    const float fifth = EDIT_SIZE * (float) (0.5 - 7.0 / 24.0);
+    for (bool reverse : { false, true })
+    {
+        const auto r = run (0.6f * EDIT_SIZE, fifth, reverse, 4.0, tone);
+        const size_t from = (size_t) r->frames (2.0), n = (size_t) r->frames (1.5);
+        const double main = power (r->L, from, n, 300.0), high = power (r->L, from, n, 300.0 * std::exp2 (7.0 / 12.0)), other = power (r->L, from, n, 360.0);
+        check (main > 0.1 && high > 0.05 && other < 0.01, std::string ("copies: a fifth over the loop") + (reverse ? ", reversed (" : " (") + std::to_string (main) + ", " + std::to_string (high) + ", " + std::to_string (other) + ")");
+    }
+    {
+        // an octave over a loop that is 24 st up, so 8 times faster: a tone that fits in neither, against one that does
+        auto level = [&] (double hz)
+        {
+            const auto r = run (0.6f * EDIT_SIZE, 0.0f, false, 1.5, [hz] (int i) { return 0.5f * (float) std::sin (2 * 3.14159265358979 * hz * i / SR); },
+                                [] (Rig& g) { g.p.pitchMin = -36; g.p.pitchMax = 36; g.e->shapes.y[0] = 60.0f / 72.0f; });
+            double sum = 0;
+            const size_t from = (size_t) r->frames (0.4);
+            for (size_t i = from; i < r->L.size(); ++i) sum += (double) r->L[i] * r->L[i];
+            return std::sqrt (sum / (double) (r->L.size() - from));
+        };
+        const double fits = level (300.0);
+        const double none = level (SR * 0.16);
+        check (none < fits * 0.01, "copies: hardly any aliasing (" + std::to_string (20.0 * std::log10 (none / fits)) + " dB)");
+    }
+    {
+        // no click: a steady level through the passes, however the copy is cut, moved or the shape's pitch glides
+        auto r = run (0.7f * EDIT_SIZE, 0.2f * EDIT_SIZE, false, 1.0, [] (int) { return 0.4f; });
+        r->run (r->frames (4.0), 256, [&] (long f)
+        {
+            r->e->shapes.y[0] = 0.5f + 0.4f * (float) std::sin ((double) f / SR * 3.0);
+            r->e->shapes.quad[0][2] = EDIT_SIZE * (0.5f + 0.5f * (float) std::sin ((double) f / SR * 2.0));
+            r->e->shapes.quad[0][3] = EDIT_SIZE * (0.5f + 0.5f * (float) std::cos ((double) f / SR * 5.0));
+        });
+        float step = 0;
+        for (size_t i = (size_t) r->frames (0.2); i < r->L.size(); ++i) step = std::max (step, std::abs (r->L[i] - r->L[i - 1]));
+        check (step < 0.004f && r->peak ((size_t) r->frames (1.0), r->L.size()) < 0.5f, "copies: no click while everything moves (" + std::to_string (step) + ")");
+    }
+    {
+        // the sound replaced by a recording: the copies fade out with it
+        auto r = run (0.7f * EDIT_SIZE, mid, false, 0.0, [] (int) { return 0.4f; });
+        r->p.sampling = true;
+        r->p.source = RecSource::Input12;
+        r->input = [] (long) { return 0.0f; };
+        r->pool.ensureBlanks (r->frames (3.0), SR);
+        for (int n = 1; n < NUM_SHAPES; ++n) r->e->shapes.locked[(size_t) n] = 1;
+        r->run (r->frames (5.0));
+        float step = 0;
+        for (size_t i = (size_t) r->frames (0.2); i < r->L.size(); ++i) step = std::max (step, std::abs (r->L[i] - r->L[i - 1]));
+        check (step < 0.004f && r->peak ((size_t) r->frames (0.9), (size_t) r->frames (1.0)) > 0.05f && r->peak (r->L.size() - 1000, r->L.size()) < 1e-4f, "copies: no click when a recording takes the shape (" + std::to_string (step) + ")");
+    }
+    {
+        // the cost at the worst: eight shapes at the top with four copies an octave over
+        Rig r;
+        r.p.pitchMin = -36; r.p.pitchMax = 36;
+        for (int n = 0; n < NUM_SHAPES; ++n)
+        {
+            r.shape (n, 1.0f, 0.5f, makeBuffer (r.frames (2.0), SR, tone));
+            r.e->shapes.effect[(size_t) n] = (int32_t) EffectMode::Copies;
+            const float q[8] = { 60, 0, 120, 0, 30, 0, 90, 0 };
+            for (int k = 0; k < 8; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = q[k];
+        }
+        r.run (r.frames (0.3));
+        auto load = [&r] { const auto a = std::chrono::steady_clock::now(); r.run (r.frames (1.0), 64); return 100.0 * std::chrono::duration<double> (std::chrono::steady_clock::now() - a).count(); };
+        const double worst = load();
+        for (int n = 0; n < NUM_SHAPES; ++n) r.e->shapes.y[(size_t) n] = 0.5f;
+        r.run (r.frames (0.3));
+        std::printf ("  copies, eight shapes with four each: %.0f %% of a core at +36 st and an octave over, %.0f %% at 0 st\n", worst, load());
+    }
+}
+
 void testEffectModes()
 {
     // every mode: the untouched square is the dry sound at unity
@@ -1567,6 +1702,7 @@ int main (int argc, char** argv)
     testDetune();
     testEffects();
     testEffectModes();
+    testCopies();
     testStereoPhase();
     testPitchLabels();
     testSamplingGain();

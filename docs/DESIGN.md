@@ -98,7 +98,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
   after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
   or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
-- **Effects per buffer**, three modes chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
+- **Effects per buffer**, three modes (and a fourth being tried) chosen per shape (`EffectMode`, `kEffectNames`, `kEffectParamNames` in
   `ShellEngine.h`); an untouched square is exactly dry in every mode; switching mode fades the voice out and in
   (5 ms). **Flanger + Tremolo** is the original's (below). **Filter + Delay**: low-pass (1H), resonance (1V),
   high-pass (2H), an LFO on the filter (2V depth, 3H speed), a beat-synced ping-pong delay (3V time 1/16…1 beat in
@@ -110,6 +110,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   channel's flanger, tremolo and filter LFOs run that far from the left ones (red = 0, cyan = ±π, yellow-green
   +π/2, blue-violet -π/2; the hue is a circle, so saturation × alpha scales the offset round red), and in
   Granular / Stutter each grain is balanced somewhere in ±|stereo|. Grey or no fill = 0, exactly as before. The **rotation** multiplies the LFO and grain rates by `4^(rot / 180)` (×0.25…×4).
+- **Copies** (fourth mode, being tried; `ShellEngine::renderCopies`): each copy is a play head whose place comes from the main one's (so it cannot drift), jumping with a 5 ms
+  crossfade when the pass, its own end or its settings say so. In the first pass a copy waits for its time. The whole is divided by the root of 1 + Σ level². Read by
+  `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each took 12 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
 - **Flanger + Tremolo** (decision 8, the original's chain `0.5 × tremolo(x + flanger(x))`, normalised so the
   untouched square gives the dry signal at unity): flanger = interpolated delay line (2 s max) with feedback,
   `delay = 0.15 × 2H + 0.15 × 3H × cos(2π × 0.15 × 3V × t)` ms, feedback `2V / 200`, wet level `4H / 200`, 100 ms

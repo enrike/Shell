@@ -455,6 +455,29 @@ struct Runner : private Timer
                             check (field.toPx (m.positionOf (2)).getDistanceFrom (a + Point<float> (40, 0)) < 1.5f, "and it is under the pointer");
                         }
                         {
+                            // ---- Copies: the card says what each vertex is, and the session keeps the mode
+                            const auto quadWas = m.shapes[1].quad;
+                            const int effectWas = m.shapes[1].effect;
+                            const auto posWas = m.positionOf (1);
+                            m.stopVertexPaths (1);
+                            m.setEffect (1, (int) EffectMode::Copies);
+                            m.shapes[1].quad = { EDIT_SIZE * 0.25f, EDIT_SIZE * 0.5f, EDIT_SIZE, 0, EDIT_SIZE * 0.625f, EDIT_SIZE * (0.5f + 5.0f / 24.0f), 0, EDIT_SIZE * (0.5f - 7.0f / 24.0f) };
+                            m.pushShape (1);
+                            m.selectOnly (1);
+                            render (4, *proc);
+                            check (m.copyText (1, 0) == "0 st  1/2 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 2) == "-5 st  1 1/4 beat" && m.copyText (1, 3) == "+7 st  on time",
+                                   "Copies: what each vertex is (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 2) + ", " + m.copyText (1, 3) + ")");
+                            const auto json = JSON::toString (m.toSessionJson ({}, {}, false));
+                            check (json.contains ("\"copies\"") && QuadEditor::mappingText ((int) EffectMode::Copies).contains ("copy of the loop"), "Copies: in the session, and in the square's tooltip");
+                            Thread::sleep (300);
+                            editor->getInspector().content.tick();
+                            snapshot ("copies@2x.png", 2.0f);
+                            m.shapes[1].quad = quadWas;
+                            m.pushShape (1);
+                            m.setEffect (1, effectWas);
+                            ignoreUnused (posWas);
+                        }
+                        {
                             // ---- the edges of the field: not more than a quarter of a shape goes out, with the whole range of pan and pitch
                             const auto all = field.getLocalBounds().toFloat();
                             const auto low = field.toPx ({ 0.0f, 0.0f }), high = field.toPx ({ 1.0f, 1.0f });

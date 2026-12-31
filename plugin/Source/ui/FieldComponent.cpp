@@ -1205,7 +1205,13 @@ String FieldComponent::getTooltip()
       << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (effect speed x" << String (ShellEngine::speedFor (s.rotation), 2)
       << ", Ctrl / Cmd + wheel)\n"
       << (s.moving() || s.vertexMoving() ? "movement: x" + String (s.moveSpeed, 2) + "\n" : String())
-      << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": 1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])
+      << kEffectNames[jlimit (0, kNumEffects - 1, s.effect)] << ": ";
+    if (s.effect == (int) EffectMode::Copies)
+    {
+        for (int k = 0; k < 4; ++k) t << (k == 0 ? "" : ",  ") << (k + 1) << " " << model.copyText (i, k);
+        return t;
+    }
+    t << "1H " << roundToInt (v[0]) << "  1V " << roundToInt (v[1]) << "  2H " << roundToInt (v[2])
       << "  2V " << roundToInt (v[3]) << "  3H " << roundToInt (v[4]) << "  3V " << roundToInt (v[5]) << "  4H " << roundToInt (v[6]) << "  4V " << roundToInt (v[7]);
     return t;
 }

@@ -30,7 +30,8 @@ inside a DAW, on Windows, macOS and Linux.
   eight values (each vertex across and up / down). Each shape has its own **Effect**, which gives the eight values
   their meaning: **Flanger + Tremolo** (the original's: tremolo speed and depth, flanger delay, feedback, depth,
   speed and level), **Filter + Delay** (low-pass, resonance, high-pass, a filter LFO, a beat-synced ping-pong
-  delay) or **Granular / Stutter** (beat-repeat slices and grains). The untouched square is the dry sound in every
+  delay) **Granular / Stutter** (beat-repeat slices and grains), or **Copies** (being tried: each vertex a copy of the loop,
+  louder the farther from its corner; across = how late, up / down = its pitch). The untouched square is the dry sound in every
   mode. Edit it in the window at the top left of the field (**Q** hides it); double-click a shape for the square again. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker

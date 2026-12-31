@@ -598,6 +598,20 @@ bool Model::setLocks (const std::set<int>& targets, bool on)
 }
 void Model::setVolume (int i, float v)  { if (auto* s = getShape (i)) { s->volume = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 
+String Model::copyText (int i, int k) const
+{
+    const auto q = quadOf (i);
+    if (ShellEngine::copyLevel (q.data(), k) < 0.005f) return "off";
+    const auto p = engineParams();
+    const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], ShellEngine::pitchFor (positionOf (i).y, p), p);
+    const int quarters = roundToInt (ShellEngine::copyBeats (q[(size_t) (2 * k)]) * 4.0);
+    static const char* const parts[4] = { "", "1/4", "1/2", "3/4" };
+    String late = quarters >= 4 ? String (quarters / 4) : String();
+    if (quarters % 4 != 0) late << (late.isEmpty() ? "" : " ") << parts[quarters % 4];
+    const bool whole = std::abs (st - std::round (st)) < 0.005;
+    return (st > 0.004 ? "+" : "") + (whole ? String (roundToInt (st)) : String (st, 1)) + " st  " + (quarters == 0 ? String ("on time") : late + " beat");
+}
+
 void Model::setEffect (int i, int mode)  { if (auto* s = getShape (i)) { s->effect = jlimit (0, kNumEffects - 1, mode); pushShape (i); notifyShapes(); } }
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
 void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = jlimit (MIN_ROTATION, MAX_ROTATION, d); pushShape (i); notifyShapes(); } }

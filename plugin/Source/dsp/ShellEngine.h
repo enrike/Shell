@@ -25,6 +25,7 @@
 #include <memory>
 #include <vector>
 
+#include "CopyReader.h"
 #include "../ixi/source/CleanReader.h"
 #include "../ixi/source/LoopEnds.h"
 #include "Oversampler.h"
@@ -81,16 +82,21 @@ constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
 constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents (as Lauki)
 constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay: 0 (still) .. 2, 1 as recorded
 
-/** The effect a shape's quad drives: three modes, eight values each (owner, 2026-12-18). */
-enum class EffectMode { FlangerTremolo = 0, FilterDelay = 1, GranularStutter = 2 };
-constexpr int kNumEffects = 3;
-inline constexpr const char* kEffectNames[kNumEffects] = { "Flanger + Tremolo", "Filter + Delay", "Granular / Stutter" };
-inline constexpr const char* kEffectIds[kNumEffects] = { "flanger", "filterdelay", "granular" };
+/** The effect a shape's quad drives: three modes, eight values each (owner, 2026-12-18). Copies (2026-12-31, being tried):
+    each vertex is a copy of the loop, louder the farther from its corner; across = how late, up / down = its pitch. */
+enum class EffectMode { FlangerTremolo = 0, FilterDelay = 1, GranularStutter = 2, Copies = 3 };
+constexpr int kNumEffects = 4;
+inline constexpr const char* kEffectNames[kNumEffects] = { "Flanger + Tremolo", "Filter + Delay", "Granular / Stutter", "Copies (test)" };
+inline constexpr const char* kEffectIds[kNumEffects] = { "flanger", "filterdelay", "granular", "copies" };
 /** What each of the quad's values (1H 1V 2H 2V 3H 3V 4H 4V) does in each mode. */
 inline constexpr const char* kEffectParamNames[kNumEffects][8] = {
     { "tremolo rate", "tremolo depth", "flanger delay", "flanger feedback", "flanger depth", "flanger speed", "flanger level", "nothing (as the original)" },
     { "low-pass", "resonance", "high-pass", "filter LFO depth", "filter LFO speed", "delay time (beats)", "delay level", "delay feedback (ping-pong)" },
-    { "stutter length (beats)", "stutter amount", "grain size", "grain density", "grain position spread", "grain pitch spread", "grain level", "reversed grains" } };
+    { "stutter length (beats)", "stutter amount", "grain size", "grain density", "grain position spread", "grain pitch spread", "grain level", "reversed grains" },
+    { "copy 1 later", "copy 1 pitch", "copy 2 later", "copy 2 pitch", "copy 3 later", "copy 3 pitch", "copy 4 later", "copy 4 pitch" } };
+
+constexpr double COPY_MAX_BEATS = 2.0;    // Copies: how late a copy of the loop can be, in quarters of a beat
+constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
 constexpr float MIN_DB = -60.0f, MAX_DB = 6.0f;   // volumes in dB, as the other apps; MIN_DB = silence
 
@@ -278,6 +284,11 @@ public:
     static float speedFor (float rotation) noexcept;
     /** Filter + Delay's delay time in beats for its value 0..1 (1/16 to 1 beat in eight steps). */
     static double delayBeatsFor (float n) noexcept;
+    /** Copies, from where a vertex is in the edit area: its level 0..1 (0 in its corner), how late in beats, and its pitch against the shape's, which
+        is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
+    static float copyLevel (const float* quad, int vertex) noexcept;
+    static double copyBeats (float x) noexcept;
+    static double copyInterval (float y, double shapeSt, const Params& p) noexcept;
     /** Granular / Stutter's slice in beats for its value 0..1 (0 = off, then 1/32 to 1/2 beat). */
     static double stutterBeatsFor (float n) noexcept;
     /** Samples of one slot recording at this tempo. */
@@ -303,8 +314,20 @@ private:
         void clear() noexcept { ic1 = ic2 = 0; }
     };
     struct Grain { double pos = 0, rate = 1; int len = 0, age = 0; bool on = false; float gL = 1, gR = 1; };   // gL / gR: its place in the stereo
+    /** Copies: one more play head on the loop, tied to the main one: it starts again with every pass, `shift` of a pass later. */
+    struct Copy
+    {
+        Head head, tail;
+        bool waiting = false;           // the loop has just started: its first pass has not come yet
+        double shift = 0, last = 0;     // both 0..1 of a pass
+        double beats = 0;
+    };
     struct Voice
     {
+        std::array<Copy, 4> copies {};
+        std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
+        double copyBeats[4] {}, copySt[4] {};
+        float copyNorm = 1;
         BufferData* buf = nullptr;
         Head main, tail;                // tail: the previous pass, fading out after the loop point
         BufferData* old = nullptr;      // the buffer that a recording has just replaced, while its heads fade out
@@ -367,6 +390,7 @@ private:
     void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
     void effectFilterDelay (Voice& v, float& l, float& r) noexcept;
     void effectGranular (Voice& v, float& l, float& r) noexcept;
+    void renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& l, float& r) noexcept;   // on the main head's sample, before it goes on
     float nextRandom (Voice& v) noexcept;           // 0..1
     void takeBuffers() noexcept;
     void finishRecording() noexcept;                // the recording is complete: the next shape that is not locked gets it
@@ -374,8 +398,9 @@ private:
     void giveBack (BufferData* b) noexcept;         // a buffer that nobody plays any more: a blank again, if it is of use
     bool startRecording (const Params& p, double bpm) noexcept;
     void renderVoice (int v, float& l, float& r) noexcept;
-    void readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept;
+    void readAt (const BufferData& b, double pos, double rate, float& l, float& r, bool copy = false) const noexcept;
     ixi::CleanReader cleanReader;
+    CopyReader copyReader;
     void fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept;
     void wrap (Voice& v, int s0, int s1) noexcept;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;

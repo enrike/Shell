@@ -200,6 +200,8 @@ public:
     bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
+    /** Copies: what vertex k's copy is now, "+7 st  1/2 beat"; "off" in its corner. */
+    juce::String copyText (int i, int k) const;
     void setEffect (int i, int mode);                  // EffectMode
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION

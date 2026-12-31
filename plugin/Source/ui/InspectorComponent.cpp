@@ -183,7 +183,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     rotLbl.setText ("Rotation");
     rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
     rotSlider.setDoubleClickReturnValue (true, 0.0);
-    rotSlider.setTooltip ("This shape's rotation: the speed of its effect's movement (LFOs, grains), x0.25 at -180 to x4 at +180. "
+    rotSlider.setTooltip ("This shape's rotation: the speed of its effect's movement (LFOs, grains), x0.25 at -180 to x4 at +180 (nothing in Copies). "
                           "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
     rotSlider.onValueChange = [this]
     {
@@ -759,6 +759,7 @@ void InspectorContent::tick()
         for (int k = 0; k < 4; ++k)
         {
             const String n (k + 1);
+            if (model.shapes[(size_t) i].effect == (int) EffectMode::Copies) { each[k]->setText (n + "  " + model.copyText (i, k)); continue; }
             each[k]->setText (n + "H " + f (v[(size_t) (2 * k)]) + "  " + n + "V " + f (v[(size_t) (2 * k + 1)]));
         }
         syncFromModel (false);

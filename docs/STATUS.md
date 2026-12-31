@@ -9,9 +9,12 @@ docs/DESIGN.md.
   came after the build they tried.
 - `edit-path` (Edit Paths, DECISIONS) is merged into `main` (PR 10, 9c65ade, 2026-12-31): the owner tried the build of 4f3549a, all OK, Smooth loops too; all the tests clean. No
   second part.
-- `guide-rows` goes into `main` after it, with `field-edge` in it (2026-12-31): the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
+- **Branch `copies`** (from `main`, 2026-12-31): Copies, a fourth effect mode to try (DECISIONS). Nothing taken out yet: the owner compares and decides which modes stay. Before a merge:
+  the name without "(test)", what the rotation does in it, and the full tests.
+- `guide-rows` is in `main` (PR 11, 9fde674, 2026-12-31), with `field-edge` in it: the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
   the field a quarter at most, and its line is over it when there is no room under it (DECISIONS); the guide's rows 39, 40, 42 and 43 (SAMPLING moves but does not fold).
-- Next, both for the owner to decide: the effects, and when v0.1.0 comes out.
+- Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
+- v0.1.0 after the effects are decided, so that its sessions go on sounding the same.
 - **The effects are to be thought over again** (owner, 2026-12-31): perhaps they all go. Do not work on them before the owner decides. If they stay, go through them with care first:
   strange sounds have been heard. First thoughts in `docs/IDEAS.md`.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is not one of those: it sounds with Effects off too. It measures as a second voice: a recorded note

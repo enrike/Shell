@@ -70,6 +70,23 @@ std::array<float, 8> ShellEngine::quadValues (const float* q) noexcept
              std::abs (q[6]),     std::abs (E - q[7]) }; // 4H 4V: vertex 4 from the bottom left corner (4V unused)
 }
 
+float ShellEngine::copyLevel (const float* quad, int k) noexcept
+{
+    const auto v = quadValues (quad);
+    return clampf (std::hypot (v[(size_t) (2 * k)], v[(size_t) (2 * k + 1)]) / EDIT_SIZE, 0.0f, 1.0f);
+}
+
+double ShellEngine::copyBeats (float x) noexcept { return std::round (clampf (x / EDIT_SIZE, 0.0f, 1.0f) * COPY_MAX_BEATS * 4.0) / 4.0; }
+
+double ShellEngine::copyInterval (float y, double shapeSt, const Params& p) noexcept
+{
+    if (! p.pitchOn) return 0.0;
+    const double st = std::round ((1.0 - 2.0 * (double) clampf (y / EDIT_SIZE, 0.0f, 1.0f)) * COPY_MAX_ST);
+    if (p.pitchGrid != PitchGrid::Scale) return st;
+    const double lo = p.pitchMin - COPY_MAX_ST - 1.0, hi = p.pitchMax + COPY_MAX_ST + 1.0;   // out of the range too: always a note of the scale
+    return quantisePitch (p.pitchGrid, p.scale, shapeSt + st, lo, hi) - shapeSt;
+}
+
 ShellEngine::Fx ShellEngine::fxFor (const std::array<float, 8>& v) noexcept
 {
     Fx f;
@@ -206,6 +223,7 @@ void ShellEngine::reset() noexcept
     {
         v.main = {};
         v.tail = v.oldMain = v.oldTail = {};
+        v.oldCopies = {};
         v.old = nullptr;
         v.fadeIn = false;
         v.started = false;
@@ -321,7 +339,18 @@ void ShellEngine::finishRecording() noexcept
         v.oldTail = v.started ? v.tail : Head {};
         v.oldMain.rate = v.rate;
         v.oldMain.on = v.started;
+        v.oldMain.amp *= v.copyNorm;
+        v.oldTail.amp *= v.copyNorm;
         v.oldMain.step = v.oldTail.step = (float) (-1.0 / xfadeN);
+        for (int c = 0; c < 4; ++c)
+            for (int t = 0; t < 2; ++t)
+            {
+                auto& h = v.oldCopies[(size_t) (2 * c + t)];
+                h = t == 0 ? v.copies[(size_t) c].head : v.copies[(size_t) c].tail;
+                h.on = h.on && v.started;
+                h.amp *= v.fx[c] * v.copyNorm;
+                h.step = (float) (-h.amp / xfadeN);
+            }
         v.buf = b;
         v.started = false;
         v.startAhead = latency();   // its beat was that long ago
@@ -388,6 +417,11 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
+        for (int k = 0; k < 4; ++k)
+        {
+            v.copyBeats[k] = copyBeats (v.quad[2 * k]);
+            v.copySt[k] = copyInterval (v.quad[2 * k + 1], st, p);
+        }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
         if (shapes.reverse[i].load (std::memory_order_relaxed) != 0) rate = -rate;
@@ -445,6 +479,8 @@ void ShellEngine::fxTargets (Voice& v, int n) noexcept
         const float t[8] = { f.tremRate, f.tremDepth, f.flBaseMs, f.flFeedback, f.flDepthMs, f.flRate, f.flWet, 0.0f };
         std::copy (std::begin (t), std::end (t), std::begin (v.fxT));
     }
+    else if (v.mode == (int) EffectMode::Copies)
+        for (int k = 0; k < 8; ++k) v.fxT[k] = k < 4 ? copyLevel (v.quad, k) : 0.0f;
     else
         for (int k = 0; k < 8; ++k) v.fxT[k] = clampf (vals[(size_t) k] / EDIT_SIZE, 0.0f, 1.0f);
     (void) n;
@@ -468,6 +504,8 @@ void ShellEngine::clearEffect (Voice& v) noexcept
     std::fill (v.dL.begin(), v.dL.end(), 0.0f);
     std::fill (v.dR.begin(), v.dR.end(), 0.0f);
     v.flPhase = v.trPhase = 0;
+    v.copies = {};
+    v.copyNorm = 1;
 }
 
 float ShellEngine::nextRandom (Voice& v) noexcept
@@ -601,7 +639,7 @@ void ShellEngine::effectGranular (Voice& v, float& l, float& r) noexcept
     r = yR + v.fx[6] * gR * norm;
 }
 
-void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept
+void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l, float& r, bool copy) const noexcept
 {
     const int len = b.len.load (std::memory_order_relaxed);
     // past an end the sound goes on with its last period (LoopEnds.h): the pass that ends fades out over that, without a knock
@@ -609,7 +647,8 @@ void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l
     // faster than recorded: without aliasing (CleanReader.h)
     const float clean = ixi::CleanReader::mix (rate);
     float cl = 0, cr = 0;
-    if (clean > 0) cleanReader.read (b.L.data(), b.R.data(), len, pos, rate, cl, cr, outside);
+    if (clean > 0 && copy) copyReader.read (b.L.data(), b.R.data(), len, pos, rate, cl, cr, outside);
+    else if (clean > 0) cleanReader.read (b.L.data(), b.R.data(), len, pos, rate, cl, cr, outside);
     if (clean >= 1.0f) { l = cl; r = cr; return; }
 
     const int i = (int) std::floor (pos);
@@ -686,6 +725,72 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     drawDetune (v);
 }
 
+void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
+{
+    const double span = (double) (s1 - s0), reach = span + v.stretch, speed = std::max (1.0e-6, std::abs (v.rate));
+    const double pass = span / speed;   // samples of output
+    const bool back = v.rate < 0;
+    const double now = std::clamp ((back ? s1 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
+    float power = 1;
+    for (int k = 0; k < 4; ++k)
+    {
+        auto& c = v.copies[(size_t) k];
+        const float level = v.fx[k];
+        power += level * level;
+        if (level < 1.0e-4f && v.fxT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
+
+        // How late it is counts from the start of its own pass, so that it holds while the pitch of the shape glides
+        auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };
+        double u = phase();
+        const bool again = u < c.last - 0.5;
+        if (again || c.beats != v.copyBeats[k] || ! c.head.on)
+        {
+            c.beats = v.copyBeats[k];
+            c.shift = std::fmod (c.beats * 60.0 / std::max (1.0, curBpm) * srD / pass, 1.0);
+            u = phase();
+        }
+        c.last = u;
+        if (c.waiting)
+        {
+            if (! again && c.shift > 0) continue;
+            c.waiting = false;
+        }
+
+        // Higher than the loop it gets to the end before, and begins again; lower, it is cut: either way it starts with the loop's next pass
+        const double ratio = std::exp2 (v.copySt[k] / 12.0), at = std::fmod (u * ratio, 1.0) * reach;
+        const double target = back ? s1 - at : s0 + at, step = v.rate * reach / span * ratio;
+        const double fade = std::max (1.0, std::min (xfadeN, 0.25 * pass / std::max (1.0, ratio)));
+        auto& h = c.head;
+        if (! h.on || (std::abs (target - h.pos) > 32.0 + 2.0 * std::abs (step) && ! c.tail.on && h.amp >= 1.0f))
+        {
+            if (h.on)
+            {
+                c.tail = h;
+                c.tail.step = (float) (-1.0 / fade);
+            }
+            h.pos = target;
+            h.amp = 0;
+            h.step = (float) (1.0 / fade);
+            h.on = true;
+        }
+        h.rate = step;
+        // the fill's stereo phase opens them: the copies of the left corners to one side, the others to the other
+        const float pan = v.stereo * (k == 0 || k == 3 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
+        for (Head* p : { &h, &c.tail })
+        {
+            if (! p->on) continue;
+            float l = 0, r = 0;
+            readAt (b, p->pos, p->rate, l, r, true);
+            outL += l * p->amp * gL;
+            outR += r * p->amp * gR;
+            p->pos += p->rate;
+            p->amp = std::min (1.0f, p->amp + p->step);
+            if (p->amp <= 0) p->on = false;
+        }
+    }
+    v.copyNorm = 1.0f / std::sqrt (power);   // as loud with four copies as with none
+}
+
 void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
 {
     auto& v = voice[(size_t) n];
@@ -718,8 +823,12 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.main.on = true;
             v.tail.on = false;
             v.started = true;
+            for (auto& c : v.copies) { c = {}; c.waiting = true; }
         }
         wrap (v, s0, s1);
+        float cL = 0, cR = 0;
+        const bool copying = v.mode == (int) EffectMode::Copies;
+        if (copying) renderCopies (v, *b, s0, s1, cL, cR);
 
         float aL = 0, aR = 0, l = 0, r = 0;
         readAt (*b, v.main.pos, v.rate, aL, aR);
@@ -736,6 +845,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.tail.amp += v.tail.step;
             if (v.tail.amp <= 0) v.tail.on = false;
         }
+        if (copying) { aL = (aL + cL) * v.copyNorm; aR = (aR + cR) * v.copyNorm; }
         const float g = v.g * env;
         xL = aL * g;
         xR = aR * g;
@@ -745,8 +855,10 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     if (v.old != nullptr)
     {
         // the sound that a recording has replaced ends under the new one
-        for (Head* h : { &v.oldMain, &v.oldTail })
+        bool any = false;
+        for (int k = 0; k < 10; ++k)
         {
+            Head* h = k == 0 ? &v.oldMain : k == 1 ? &v.oldTail : &v.oldCopies[(size_t) (k - 2)];
             if (! h->on || h->amp <= 0 || env <= 0 || v.old->len.load (std::memory_order_relaxed) < 2) { h->on = false; continue; }
             const float g = h->amp * v.g * env;
             float l = 0, r = 0;
@@ -755,8 +867,9 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             xR += r * g;
             h->pos += h->rate;
             h->amp += h->step;
+            any = true;
         }
-        if (! v.oldMain.on && ! v.oldTail.on) { giveBack (v.old); v.old = nullptr; }
+        if (! any) { giveBack (v.old); v.old = nullptr; }
     }
 
     // the effect of the shape's mode; a mode change fades the voice out, switches and fades it in
@@ -785,7 +898,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         effectFilterDelay (v, yL, yR);
     else if (v.mode == (int) EffectMode::GranularStutter)
         effectGranular (v, yL, yR);
-    else
+    else if (v.mode == (int) EffectMode::FlangerTremolo)
     {
         // y = tremolo (x + flanger (x)), normalised so the untouched square gives x (docs/DESIGN.md §3); the
         // rotation speeds both LFOs

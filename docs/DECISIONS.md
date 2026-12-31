@@ -292,6 +292,11 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   ends are not alike (a rhythm). The owner's sound at +36 st, cut at half a wave: from a dip of 4.1 dB to 0.4.
 - **Smooth loops, a switch** (2026-12-30, owner: "can it be optional? I like both"): in SETTINGS, for all the shapes, as Lauki's Loop crossfade; on at first, in sessions,
   a host parameter. Off, a tone is cut where the loop ends. Only the fit is optional: the sound is never read back as in a mirror.
+- **Copies, being tried** (2026-12-31, branch `copies`; Claude's proposal from the owner's idea that the effect should come from the shape, with their go-ahead for a test): a
+  fourth effect mode, with the other three as they were, to compare by ear and then decide which go. Each vertex is a copy of the loop, louder the farther from its corner
+  (in it: none, so an untouched square is dry); across = how late, 0 to 2 beats in quarters; up / down = its pitch, an octave each way in semitones, or on the Scale grid's notes.
+  A copy starts again with each pass of the loop, so it never runs away from it. One rule for any number of vertices. It covers two of the ideas of `docs/IDEAS.md`: an echo is
+  a copy that comes later. The fill's hue spreads the copies; the rotation does nothing yet.
 - **Open: the effects** (2026-12-31, owner): that part has to be thought over again, and perhaps they are all taken out. If they stay, they are checked well first, because strange
   sounds have been heard (STATUS).
 - **A shape does not go out of the field more than a quarter** (2026-12-31, owner, who had one half out at the bottom and did not see where a low sound came from): the centres move

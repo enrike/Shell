@@ -34,6 +34,8 @@ public:
     {
         static const char* ids[8] = { "1H", "1V", "2H", "2V", "3H", "3V", "4H", "4V" };
         const int e = juce::jlimit (0, kNumEffects - 1, effect);
+        if (e == (int) EffectMode::Copies)
+            return "Copies: each vertex is a copy of the loop. Away from its corner: louder. Across: how late, 0 at the left to 2 beats. Up / down: its pitch, the middle line = the shape's, up to an octave over and under";
         juce::String t (kEffectNames[e]);
         t << ":";
         for (int k = 0; k < 8; ++k) t << (k == 0 ? " " : ", ") << ids[k] << " " << kEffectParamNames[e][k];
@@ -81,6 +83,17 @@ public:
         const int i = model.shown;
         const auto q = model.quadOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
+        if (model.shapes[(size_t) i].effect == (int) EffectMode::Copies)
+        {
+            // what the places mean: the line of the shape's own pitch, and the beats
+            g.setColour ((dark ? juce::Colour (0xff6b7280) : slate400).withAlpha (0.7f));
+            g.fillRect (a.getX(), a.getCentreY() - 0.5f, a.getWidth(), 1.0f);
+            for (int k = 0; k <= 8; ++k)
+            {
+                const float h = k % 4 == 0 ? 10.0f : k % 2 == 0 ? 6.0f : 3.0f;
+                g.fillRect (a.getX() + a.getWidth() * (float) k / 8.0f - 0.5f, a.getCentreY() - h, 1.0f, 2.0f * h);
+            }
+        }
         drawShape (g, a, q, shapeColourOn (i, dark).withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
         g.setFont (mono (11.0f));
         for (int k = 0; k < 4; ++k)
