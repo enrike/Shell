@@ -399,8 +399,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
                           &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch })
         shapeBody.push_back (c);
+    cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
-    cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });
     cards.add ("sessions", {}, [this] (Rectangle<int> r) { return laySessions (r); });
     cards.add ("settings", {}, [this] (Rectangle<int> r) { return laySettings (r); });
     cards.onHeight = [this] { model.cardOrder = cards.getOrder(); setCardOpen (-1, true); };   // the order first, or the next sync puts the old one back

@@ -34,12 +34,19 @@ SHAPES
 - Right-click a shape (the menu opens when you let go): mute, reverse sound, import sound, copy sound to or copy all to another shape, clear sound (empties its buffer), protect sound (sampling skips it), snap to pitch 0, stop movement, stop vertex paths, reset shape (the square), random shape; and for all eight: stop / play, stop all movements, random places. On a selected shape the menu (and the double-click) acts on every selected shape; on another shape it selects that one first.
 - A muted shape is faint; a protected one has a small umbrella. A green line and frame: it has just got a recording. The line under a shape shows where its loop is playing (red up to the play position in its region) and vibrates with its sound, as an oscilloscope: what you see is what that shape sounds like now, with its copies, fill and volume. Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and copies.
 
+SAMPLING
+- Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.
+- Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter shows the level after Gain.
+- Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
+- Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
+
 THE SHAPE CARD
 - The card acts on the selected shapes, or on all eight when none is selected. The badge on the right says it: SHAPE 3 GREEN, 3 SHAPES, or ALL SHAPES in amber (none selected, or all eight).
 - The eight buttons select a shape (Shift / Ctrl / Cmd + click adds or removes; right-click: its menu).
 - With several shapes: Mute, Reverse and Protect are lit only when every one is on, and a click sets them all; Volume shows the loudest and moves them all keeping their differences in dB (double-click: all to the default); Reset and Random reset or randomise each one; a drag on the square moves the same vertex (or the four) the same way in each, and the Region is the same part of each buffer. The square and the region show one of the selected shapes; with none selected they are disabled (Region says "Select a shape").
 - Fill: the colour inside the shape and its opacity (click the swatch; right-click or No fill: none). Its lightness is a tone (dark = low-pass, light = high-pass, mid grey = neutral), its saturation a drive (soft clipping); the more opaque, the stronger. Its hue spreads the copies: red = all in the middle, cyan = the two of the left corners to one side and the other two to the other, the colours between them, less. Grey or no fill: no spread.
 - The square: the window at the top left of the field, with the selected shape in large; a click on the background puts it away (Q, or Hide Square in the card: never shown). The shapes under it are seen through it; to reach one, hide it. Drag a corner (a vertex) to pull it in from its corner, or drag inside to move the four. Each vertex is a copy of the shape's loop, louder the farther from its corner. Up / down: its pitch, the shape's own on the middle line, up to an octave over and under (on the notes of the Scale grid, if it is on). Across: how late it comes, on time at the left, 2 beats at the right, in quarters of a beat. A copy starts again with every pass of the loop. The card says what each one is: +7 st, 1/2 beat.
+  In the window: a full dot = a vertex, to drag. The line across the middle = the shape's own pitch; its marks = the beats, from 0 to 2. A ring joined to a dot, only when the shape is turned (Rotation) = where that copy is then, which is what sounds; it is not dragged. A red ring round a dot = it replays a recorded movement.
   An untouched square adds nothing. Hold M and drag to record the vertex (or the four) and replay it. Double-click: the square. Right-click a vertex: reset it, stop its movement or start it again.
 - Clear movement: clears the recorded movement of the shapes the card acts on, on the field and of their vertices; they stay where they are now. Off when nothing moves. To stop every movement at once, select none (Esc) and click it.
 - Isolate: only the selected shapes are heard; select another and you hear that one. A click on the background changes nothing: the last ones go on alone. To find out what each shape does.
@@ -47,12 +54,6 @@ THE SHAPE CARD
 - Region (Start / End): the part of the buffer that loops. Drag the handles or the band; double-click or Full: the whole buffer. A new recording keeps the region.
 - Import sound: a file into the buffers of the shapes the card acts on (all eight when none is selected). Files keep their own length. The next round of sampling records over them; Protect keeps them.
 - Clear sound: empties the buffers of the shapes the card acts on; the shape, its square and its movements stay (all eight when none is selected: click twice).
-
-SAMPLING
-- Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.
-- Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter shows the level after Gain.
-- Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
-- Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 
 SESSIONS
 - The cards of the panel move: drag one by the small bar at its top. SHAPE, SESSIONS and SETTINGS fold: click their title line, or double-click the bar (the last two start closed). reset to default puts them back. Closed, SESSIONS shows the session's name and SETTINGS the grid or scale. They stay as you leave them. SAMPLING is always open.

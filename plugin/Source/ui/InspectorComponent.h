@@ -92,7 +92,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override;   // a click on the title line of a card folds it
     void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS, 2 SHAPE (guide §3, "Cards that fold")
     juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : card == 1 ? settingsFold : shapeFold; }
-    ixi::ui::CardStack cards { *this };                // "shape", "sampling", "sessions", "settings", in the user's order
+    ixi::ui::CardStack cards { *this };                // "sampling", "shape", "sessions", "settings", in the user's order
     // for the tests
     const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
     const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }

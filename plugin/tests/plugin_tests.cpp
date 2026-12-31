@@ -989,7 +989,7 @@ struct Runner : private Timer
                 m.sessionsOpen = true;    // the folding cards are plugin state (the opposite of their defaults)
                 m.settingsOpen = true;
                 m.shapeOpen = false;
-                m.cardOrder = { "sampling", "shape", "sessions", "settings" };
+                m.cardOrder = { "shape", "sampling", "sessions", "settings" };
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
@@ -1017,7 +1017,7 @@ struct Runner : private Timer
                 check (std::abs (m2.param ("masterVolume") + 6.0f) < 0.01f, "state: master volume");
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
-                check (m2.sessionsOpen && m2.settingsOpen && ! m2.shapeOpen && m2.cardOrder.joinIntoString (" ") == "sampling shape sessions settings", "state: the cards as they were left, folded and in order");
+                check (m2.sessionsOpen && m2.settingsOpen && ! m2.shapeOpen && m2.cardOrder.joinIntoString (" ") == "shape sampling sessions settings", "state: the cards as they were left, folded and in order");
                 check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.24f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
                        "state: SAMPLING's Gain, one per source, not rounded: " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
@@ -1374,21 +1374,21 @@ struct Runner : private Timer
                             bar->mouseDrag (dragAt (*bar, { 36.0f, 8.0f }, { 36.0f, 60.0f }));
                             if (drop) { bar->mouseUp (dragAt (*bar, { 36.0f, 8.0f }, { 36.0f, 60.0f })); c.cards.pointerY = nullptr; }
                         };
-                        check (shown() == "shape sampling sessions settings" && m.cardOrder.isEmpty(), "cards: the app's order at first");
-                        dragBar ("sampling", 2, true);
+                        check (shown() == "sampling shape sessions settings" && m.cardOrder.isEmpty(), "cards: the app's order at first");
+                        dragBar ("shape", 2, true);
                         c.syncFromModel();   // the order must not jump back with the next sync
-                        check (shown() == "sampling shape sessions settings" && m.cardOrder.size() == 4 && c.cards.getBounds ("sampling").getY() < c.cards.getBounds ("shape").getY()
-                                   && c.recGain.getY() < c.volSlider.getY() && c.idealHeight() == h0, "cards: SAMPLING dragged over SHAPE stays there");
+                        check (shown() == "shape sampling sessions settings" && m.cardOrder.size() == 4 && c.cards.getBounds ("shape").getY() < c.cards.getBounds ("sampling").getY()
+                                   && c.volSlider.getY() < c.recGain.getY() && c.idealHeight() == h0, "cards: SHAPE dragged over SAMPLING stays there");
                         snapshot ("cards_moved.png");
                         c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
                         check (m.sessionsOpen, "cards: the title lines go with them");
                         c.setCardOpen (0, false);
-                        dragBar ("shape", 2, false);
+                        dragBar ("sampling", 2, false);
                         editor->keyPressed (KeyPress (KeyPress::escapeKey));
                         editor->keyStateChanged (false);
-                        c.cards.getGrip ("shape")->mouseUp (dragAt (*c.cards.getGrip ("shape"), { 36.0f, 8.0f }, { 36.0f, 60.0f }));
+                        c.cards.getGrip ("sampling")->mouseUp (dragAt (*c.cards.getGrip ("sampling"), { 36.0f, 8.0f }, { 36.0f, 60.0f }));
                         c.cards.pointerY = nullptr;
-                        check (shown() == "sampling shape sessions settings", "cards: Esc cancels the drag");
+                        check (shown() == "shape sampling sessions settings", "cards: Esc cancels the drag");
                         c.cards.onFold ("sampling");
                         check (c.cards.isOpen ("sampling") && c.recGain.getHeight() > 0, "cards: SAMPLING does not fold (owner)");
                         c.cards.onFold ("shape");
@@ -1396,7 +1396,7 @@ struct Runner : private Timer
                         m.cardOrder.clear();
                         m.shapeOpen = true;
                         m.notifySettings();
-                        check (shown() == "shape sampling sessions settings" && c.idealHeight() == h0, "cards: back to the app's order, as reset to default does");
+                        check (shown() == "sampling shape sessions settings" && c.idealHeight() == h0, "cards: back to the app's order, as reset to default does");
                     }
                     const float gridWas = m.param ("pitchGrid");
                     m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
