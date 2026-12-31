@@ -120,7 +120,7 @@ public:
     void toggleOnCard (int which);
     std::array<bool, 3> togglesLit {};   // Mute, Reverse, Lock lit (all of the card's shapes on)   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
     std::map<int, float> volBase, volSet;
-    juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation (the effect's speed)
+    juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation, only the drawing's
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
     ixi::ui::ConfirmButton clearSoundBtn { "Clear sound", ixi::ui::StyledButton::danger(), 11.0f };   // enabled while a shape of the card has sound

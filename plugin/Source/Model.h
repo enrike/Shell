@@ -210,7 +210,8 @@ public:
     /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" if there is no such point. */
     juce::String copyText (int i, int k) const;
     void setFill (int i, juce::Colour c);              // transparent = no fill
-    void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION
+    void setRotation (int i, float degrees);           // past an end it goes on round: -60 is 300
+    static float wholeTurn (float degrees) { return degrees < MIN_ROTATION || degrees > MAX_ROTATION ? degrees - 360.0f * std::floor (degrees / 360.0f) : degrees; }
     void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
     void setMoveSpeed (int i, float speed);            // clamped to 0..MAX_MOVE_SPEED
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }

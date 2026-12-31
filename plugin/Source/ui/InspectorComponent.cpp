@@ -549,7 +549,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     detuneSlider.setValue (s.detune * 100.0f, dontSendNotification);
     detuneVal.setText (s.detune <= 0 ? String ("off") : String::fromUTF8 ("\xc2\xb1") + String (roundToInt (s.detune * 100.0f)) + " ct");
     speedVal.setText ("x" + String (s.moveSpeed, 2));
-    rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
+    rotVal.setText (String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
     fillSwatch.setColour (s.fill);
     values.setTooltip ("The copy of the loop that each point is: its pitch against the shape's, and how late it comes. off: there is no such point");
     for (auto* t : { &values2, &values3, &values4 }) t->setTooltip (values.getTooltip());

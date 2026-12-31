@@ -75,7 +75,7 @@ constexpr double FX_GLIDE_S = 0.100;   // effect parameters glide (the original'
 constexpr double STOP_S = 0.030;       // stop: 30 ms fade-out (ixi-juce-guide §6)
 constexpr double START_S = 0.005;      // play: fade-in
 constexpr double TAU_MASTER = 0.015;   // master volume smoothing
-constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
+constexpr float MIN_ROTATION = 0.0f, MAX_ROTATION = 360.0f;   // degrees, clockwise
 constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents (as Lauki)
 constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay: 0 (still) .. 2, 1 as recorded
 

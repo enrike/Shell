@@ -931,11 +931,13 @@ struct Runner : private Timer
                 field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys (ModifierKeys::ctrlModifier | ModifierKeys::shiftModifier)), wd);
                 check (near (m.rotationOf (2), 21.6f) && near (m.rotationOf (6), 3.6f), "over a selected shape: every selected one (Shift: finer)");
                 m.selectOnly (2);
-                c.rotSlider.setValue (-90.0, sendNotificationSync);
-                check (near (m.rotationOf (2), -90.0f) && c.rotSlider.isDoubleClickReturnEnabled() && std::abs (c.rotSlider.getDoubleClickReturnValue()) < 1e-9,
+                c.rotSlider.setValue (270.0, sendNotificationSync);
+                check (near (m.rotationOf (2), 270.0f) && c.rotSlider.isDoubleClickReturnEnabled() && std::abs (c.rotSlider.getDoubleClickReturnValue()) < 1e-9,
                        "the Rotation slider (double-click: 0)");
                 m.setRotation (2, 500.0f);
-                check (near (m.rotationOf (2), MAX_ROTATION), "rotation stays within -180..180");
+                const float over = m.rotationOf (2);
+                m.setRotation (2, -60.0f);
+                check (near (over, 140.0f) && near (m.rotationOf (2), 300.0f), "rotation: 0..360, and it goes on round");
                 m.setRotation (2, 45.0f);
                 {
                     // a turned shape is hit in the corners its square reaches
@@ -1063,7 +1065,7 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
-                check (m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f,
+                check (m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) - 314.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f,
                        "state: fill, rotation");
                 check (! m2.sequenceVisible, "state: the sequence bar hidden");
                 AudioBuffer<float> b2 (2, 256);
@@ -1084,7 +1086,7 @@ struct Runner : private Timer
                     const auto txt = sessFile.loadFileAsString();
                     check (txt.contains ("\"backgroundColor\": \"#334455\"") && ! txt.contains ("\"source\"") && ! txt.contains ("startAt"),
                            "session: backgroundColor; the SAMPLING settings stay out (plugin state)");
-                    check (! txt.contains ("\"effect\":") && txt.contains ("\"fill\": \"#80ffeedd\"") && txt.contains ("\"rotation\": -45.5")
+                    check (! txt.contains ("\"effect\":") && txt.contains ("\"fill\": \"#80ffeedd\"") && txt.contains ("\"rotation\": 314.5")
                                && txt.contains ("\"sequenceVisible\": false"),
                            "session keys: fill (#aarrggbb), rotation, sequenceVisible");
                 }
@@ -1117,7 +1119,7 @@ struct Runner : private Timer
                 check (std::abs (m.shapes[7].quad[0] - 10.0f) < 0.01f && m.shapes[6].mute && m.beats[3] == 1 && m.shapes[1].lock,
                        "session: quads, mute, slots, lock");
                 check (std::abs (m.volumeOf (6) - 0.33f) < 1e-3f, "session: volume");
-                check (m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
+                check (m.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m.rotationOf (4) - 314.5f) < 1e-3f && std::abs (m.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m.shapes[4].detune - 0.35f) < 1e-3f && ! m.sequenceVisible,
                        "session: fill, rotation, the sequence bar hidden");
                 m.sequenceVisible = true;
                 m.notifySettings();

@@ -58,7 +58,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
   last 25 ms of that shape (copies, fill and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
   stopped or silent. Over the shape when there is no room under it (`playheadY`). 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
-- **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the shape (without points, its box); its **rotation** (−180…180°)
+- **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the shape (without points, its box); its **rotation** (0…360°, clockwise; the wheel goes on round; owner, 2026-12-31: 0 at the left, as the other sliders; an older session's −60 is 300)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
   the SHAPE card's Rotation slider. The points' window keeps it upright (it shows the fill, not the rotation).

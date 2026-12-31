@@ -621,7 +621,7 @@ String Model::copyText (int i, int k) const
 }
 
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
-void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = jlimit (MIN_ROTATION, MAX_ROTATION, d); pushShape (i); notifyShapes(); } }
+void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = wholeTurn (d); pushShape (i); notifyShapes(); } }
 
 void Model::setDetune (int i, float st) { if (auto* s = getShape (i)) { s->detune = jlimit (0.0f, DETUNE_MAX_ST, st); pushShape (i); notifyShapes(); } }
 void Model::setMoveSpeed (int i, float v) { if (auto* s = getShape (i)) { s->moveSpeed = jlimit (0.0f, MAX_MOVE_SPEED, v); pushShape (i); notifyShapes(); } }
@@ -1412,7 +1412,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
         s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
         s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
-        s.rotation = (float) num (v["rotation"], MIN_ROTATION, MAX_ROTATION, 0);
+        s.rotation = wholeTurn ((float) num (v["rotation"], -360, 360, 0));   // -180..180 in older ones
         s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
         s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
         s.mute = (bool) v["mute"];
