@@ -3,9 +3,8 @@
 **Shell** is a live looping sampler by [ixi audio](https://www.ixi-audio.net). The sound coming in (an
 instrument, drums, a microphone) fills eight buffers in turn, each one a loop of a few beats at a common tempo,
 round and round while you play. Every buffer is a small shape on a field: where you put it sets its pitch
-(bottom–top) and its place in the stereo field (left–right), its size is its volume, and how you bend its four
-vertices sets the effects applied to it; its fill colour and its rotation colour the sound and set the effect's
-speed. Shapes
+(bottom–top) and its place in the stereo field (left–right), its size is its volume, and each of its four
+vertices, pulled in from its corner, adds a copy of the loop, later and at another pitch; its fill colour colours the sound. Shapes
 can be dragged, and their movements recorded and replayed, so the loops keep changing by themselves.
 
 ![Shell: the field with the sequence bar at the top and the eight shapes, the shape, sampling and session panel on the right](docs/screenshot.png)
@@ -33,7 +32,7 @@ inside a DAW, on Windows, macOS and Linux.
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue spreads the copies left and right
-  (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) turns the places of its copies too.
+  (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) only turns its drawing.
 - **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
   them; once cleared they do not come back by themselves.
 - **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
@@ -60,7 +59,7 @@ inside a DAW, on Windows, macOS and Linux.
   scales; Pelog's notes lie between the semitones.
 - **Background image**: a score, a graphic score, a map or a photo behind the field, to play over it (Image in
   SETTINGS, or drop a PNG / JPG on the window). It is only seen; sessions link the file.
-- **Sessions** store the shapes (with their effect, fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
+- **Sessions** store the shapes (with their fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
   as WAV files next to the session, imported sounds and the background image are referenced by path. Four presets
   (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start: they keep your sounds.
 - **Edit Paths** (E): the movement of the selected shapes, drawn on the field with a few points to drag; the timing stays.

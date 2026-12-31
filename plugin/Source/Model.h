@@ -69,7 +69,7 @@ struct Shape
     float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pan), bottom -> top (pitch)
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
-    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: turns the copies' places too
+    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: only the drawing
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
     std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };

@@ -79,7 +79,7 @@ constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents 
 constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay: 0 (still) .. 2, 1 as recorded
 
 /** What a shape's square does (owner, 2026-12-31; before, three effect modes): each vertex is a copy of the loop, louder the farther from its
-    corner; across = how late, up / down = its pitch. The rotation turns those places round the middle of the square. */
+    corner; across = how late, up / down = its pitch. */
 constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
 constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
@@ -140,7 +140,6 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
-    std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees, MIN_ROTATION..MAX_ROTATION
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4 (edit square)
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
@@ -260,9 +259,7 @@ public:
         two of the left corners to one side, the other two to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
         scales it: grey or no fill = 0 (owner, 2026-12-21, then the phase of the effects). */
     static float stereoFor (float hue, float saturation, float alpha) noexcept;
-    /** Where a vertex's copy is in the edit area: the vertex, turned with the shape round the middle and kept inside. */
-    static void copyPlace (const float* quad, int vertex, float rotation, float& x, float& y) noexcept;
-    /** A copy, from its place: its level 0..1 (from the vertex alone: 0 in its corner, however the shape is turned), how late in beats, and its pitch against the shape's, which
+    /** Copies, from where a vertex is in the edit area: its level 0..1 (0 in its corner), how late in beats, and its pitch against the shape's, which
         is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
     static float copyLevel (const float* quad, int vertex) noexcept;
     static double copyBeats (float x) noexcept;

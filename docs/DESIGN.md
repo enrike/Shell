@@ -60,7 +60,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the quad; its **rotation** (−180…180°)
   turns the drawn shape round its centre (clockwise for +) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
-  the SHAPE card's Rotation slider. The quad editor keeps the square upright, with a ring where each copy is once turned.
+  the SHAPE card's Rotation slider. The quad editor keeps the square upright (it shows the fill, not the rotation).
 - **The square's window** (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
   screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` or Hide Square in the SHAPE card (setting `squareVisible`, written only when hidden).
@@ -99,8 +99,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
 - **Copies** (owner, 2026-12-31; before there were three effect modes: flanger + tremolo, filter + delay, granular / stutter): each vertex of the square is a copy of
   the loop (`ShellEngine::renderCopies`). Its distance from its own corner is its level (`copyLevel`; an untouched square is exactly dry), across how late it is, 0 to 2 beats in
-  quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** turns those places round the
-  middle, clamped to the square, and not the levels (`copyPlace`). A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
+  quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** is only
+  the drawing's. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
   5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ level². Read by
   `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
 - **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at

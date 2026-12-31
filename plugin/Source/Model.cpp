@@ -423,7 +423,6 @@ void Model::pushShape (int i)
     t.tone[n].store (tone, relaxed);
     t.drive[n].store (drive, relaxed);
     t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
-    t.rotation[n].store (jlimit (MIN_ROTATION, MAX_ROTATION, s.rotation), relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
     for (size_t k = 0; k < 8; ++k) t.quad[n][k].store (s.quad[k], relaxed);
@@ -601,10 +600,8 @@ String Model::copyText (int i, int k) const
     const auto q = quadOf (i);
     if (ShellEngine::copyLevel (q.data(), k) < 0.005f) return "off";
     const auto p = engineParams();
-    float x = 0, y = 0;
-    ShellEngine::copyPlace (q.data(), k, rotationOf (i), x, y);
-    const double st = ShellEngine::copyInterval (y, ShellEngine::pitchFor (positionOf (i).y, p), p);
-    const int quarters = roundToInt (ShellEngine::copyBeats (x) * 4.0);
+    const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], ShellEngine::pitchFor (positionOf (i).y, p), p);
+    const int quarters = roundToInt (ShellEngine::copyBeats (q[(size_t) (2 * k)]) * 4.0);
     static const char* const parts[4] = { "", "1/4", "1/2", "3/4" };
     String late = quarters >= 4 ? String (quarters / 4) : String();
     if (quarters % 4 != 0) late << (late.isEmpty() ? "" : " ") << parts[quarters % 4];

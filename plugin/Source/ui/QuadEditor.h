@@ -78,19 +78,6 @@ public:
             }
         }
         drawShape (g, a, q, shapeColourOn (i, dark).withAlpha (alpha), 1.5f, model.shapes[(size_t) i].fill.withMultipliedAlpha (alpha));
-        // the shape is turned: a ring where each copy is then
-        if (std::abs (model.rotationOf (i)) > 0.05f)
-            for (int k = 0; k < 4; ++k)
-            {
-                if (ShellEngine::copyLevel (q.data(), k) < 0.005f) continue;
-                float x = 0, y = 0;
-                ShellEngine::copyPlace (q.data(), k, model.rotationOf (i), x, y);
-                const auto to = toPx (x, y);
-                g.setColour (vertexColour (k).withAlpha (0.45f));
-                g.drawLine ({ toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]), to }, 1.0f);
-                g.setColour (vertexColour (k));
-                g.drawEllipse (to.x - 5.0f, to.y - 5.0f, 10.0f, 10.0f, 2.0f);
-            }
         g.setFont (mono (11.0f));
         for (int k = 0; k < 4; ++k)
         {

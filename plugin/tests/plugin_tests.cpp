@@ -463,10 +463,9 @@ struct Runner : private Timer
                             check (m.copyText (1, 0) == "0 st  1/2 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 2) == "-5 st  1 1/4 beat" && m.copyText (1, 3) == "+7 st  on time",
                                    "Copies: what each vertex is (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 2) + ", " + m.copyText (1, 3) + ")");
                             check (editor->getInspector().content.quad.getTooltip().contains ("copy of the shape's loop"), "Copies: in the square's tooltip");
-                            m.setRotation (1, 90.0f);   // clockwise: what was at the left goes to the top
-                            check (m.copyText (1, 0) == "+6 st  1 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 3) == "+12 st  1 1/2 beat",
-                                   "Copies: the rotation turns their places (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 3) + ")");
+                            const auto upright = m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3);
                             m.setRotation (1, 25.0f);
+                            check (m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3) == upright, "Copies: the rotation does not change them");
                             Thread::sleep (300);
                             editor->getInspector().content.tick();
                             snapshot ("copies@2x.png", 2.0f);
@@ -890,7 +889,7 @@ struct Runner : private Timer
                 MouseWheelDetails wd {};
                 wd.deltaY = 0.2f;
                 field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys::ctrlModifier), wd);
-                check (near (m.rotationOf (2), 18.0f) && near (t.rotation[2].load(), 18.0f) && std::abs (m.volumeOf (2) - vol) < 1e-6f,
+                check (near (m.rotationOf (2), 18.0f) && std::abs (m.volumeOf (2) - vol) < 1e-6f,
                        "Ctrl + wheel turns the shape (" + String (m.rotationOf (2), 1) + " deg), the volume stays");
                 m.setSelection ({ 2, 6 });
                 field.mouseWheelMove (mouseAt (field, field.toPx (m.positionOf (2)), ModifierKeys (ModifierKeys::ctrlModifier | ModifierKeys::shiftModifier)), wd);
@@ -1028,9 +1027,8 @@ struct Runner : private Timer
                 check (same, "state: each shape's place and buffer (recorded ones from the state folder)");
                 check (std::abs (m2.shapes[7].quad[0] - 10.0f) < 0.01f && m2.shapes[6].mute && m2.shapes[1].lock && std::abs (m2.volumeOf (6) - 0.33f) < 1e-3f,
                        "state: quads, mute, lock, volume");
-                check (m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f
-                           && std::abs (proc2->engine.shapes.rotation[4].load() + 45.5f) < 1e-3f,
-                       "state: fill, rotation (and pushed to the engine)");
+                check (m2.shapes[4].fill == Colour (0x80ffeedd) && std::abs (m2.rotationOf (4) + 45.5f) < 1e-3f && std::abs (m2.shapes[4].moveSpeed - 1.5f) < 1e-3f && std::abs (m2.shapes[4].detune - 0.35f) < 1e-3f,
+                       "state: fill, rotation");
                 check (! m2.sequenceVisible, "state: the sequence bar hidden");
                 AudioBuffer<float> b2 (2, 256);
                 double sum = 0;

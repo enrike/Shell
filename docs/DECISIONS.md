@@ -312,6 +312,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **A quick press on what moves is a click** (2026-12-30, owner: one chases it, so "it nearly always ends up as a drag and it stops"): for the first
   0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
   What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).
+- **The rotation only turns the drawing** (2026-12-31, owner): turning the places of the copies too (Claude's), with rings in the square to show them, was hard to understand. One rule: the
+  vertices place the copies, and nothing else does.
 - **SAMPLING is the first card** (2026-12-31, owner's idea): SAMPLING, SHAPE, SESSIONS, SETTINGS. In Shell one samples first, and at the top its button never moves, as SHAPE is the one
   that folds. An exception to the guide's order (the app's own cards above, the general ones below). Who has moved the cards keeps their order.
 - **SAMPLING does not fold, also with the cards that move** (2026-12-30, owner; guide's row 40): it can be dragged to another place, but stays open.

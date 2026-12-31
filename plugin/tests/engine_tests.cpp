@@ -656,16 +656,6 @@ void testCopies()
         }
     check (notes, "copies: with a scale, always one of its notes");
 
-    {
-        // turned with the shape, about the middle, and never out of the area; how loud it is does not change
-        const float q[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 20, EDIT_SIZE * 0.5f };
-        float x = 0, y = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0;
-        ShellEngine::copyPlace (q, 3, 0, x, y);
-        ShellEngine::copyPlace (q, 3, 90, x2, y2);
-        ShellEngine::copyPlace (q, 0, 45, x3, y3);
-        check (x == 20 && y == EDIT_SIZE * 0.5f && near (x2, EDIT_SIZE * 0.5f, 1e-3) && near (y2, 20, 1e-3) && near (x3, EDIT_SIZE * 0.5f, 1e-3) && y3 == 0, "copies: the rotation turns their places");
-    }
-
     // a click at the start of a loop of a beat and a half; vertex 1 to (x, y) in the area
     const int beat = (int) std::lround (0.5 * SR), len = 3 * beat / 2;
     auto run = [&] (float x, float y, bool reverse, double seconds, std::function<float (int)> sound, const std::function<void (Rig&)>& set = {})
@@ -814,15 +804,14 @@ void testCopies()
 
 void testFill()
 {
-    // the untouched square is the dry sound at unity, also turned and with a spread
+    // the untouched square is the dry sound at unity, also with a spread
     {
         Rig r;
         r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
-        r.e->shapes.rotation[0] = 70.0f;
         r.e->shapes.stereo[0] = 1.0f;
         r.run (r.frames (0.4));
         const size_t from = (size_t) r.frames (0.2);
-        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3) && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3), "untouched square: dry at unity, turned too");
+        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3) && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3), "untouched square: dry at unity");
     }
     // the fill: none or mid grey = nothing, dark = low-pass, light = high-pass, saturated = drive
     {
@@ -909,7 +898,7 @@ void testBlockSizeIndependence()
         const float q[8] = { 30, 60, EDIT_SIZE - 20, 40, EDIT_SIZE - 30, EDIT_SIZE - 50, 60, EDIT_SIZE };
         for (int k = 0; k < 8; ++k) r.e->shapes.quad[1][(size_t) k] = q[k];
         r.e->shapes.reverse[0] = 1;
-        // more copies, a fill and a rotation
+        // more copies and a fill
         r.shape (2, 0.5f, 0.8f, makeBuffer (r.frames (0.4), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.003); }));
         const float qg[8] = { 120, 199, 100, 199, 100, 100, 199, 120 };
         for (int k = 0; k < 8; ++k) r.e->shapes.quad[2][(size_t) k] = qg[k];
@@ -918,7 +907,6 @@ void testBlockSizeIndependence()
         for (int k = 0; k < 8; ++k) r.e->shapes.quad[3][(size_t) k] = qf[k];
         r.e->shapes.tone[3] = -0.4f;
         r.e->shapes.drive[3] = 0.5f;
-        r.e->shapes.rotation[3] = 90.0f;
         r.p.sampling = true;
         r.input = [] (long f) { return 0.3f * (float) std::sin ((double) f * 0.02); };
         r.pool.ensureBlanks (ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
@@ -1390,7 +1378,6 @@ void testNoAllocation()
     for (int k = 0; k < (int) (SR * 3 / 512); ++k)
     {
         for (int n = 0; n < 8; ++n) r.e->shapes.quad[0][(size_t) n] = (float) ((k * 7 + n * 50) % 200);   // copies that come, go and jump
-        r.e->shapes.rotation[0] = (float) (k % 180);
         r.e->process (in.data(), in.data(), l.data(), rr.data(), 512, r.p);
     }
     gTrap = false;
@@ -1475,14 +1462,14 @@ void testNotANumber()
     r.p.hostBpm = r.p.hostPpq = (double) nan;
     r.e->shapes.volume[0] = nan;
     r.e->shapes.y[0] = nan;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.rotation[0] = r.e->shapes.stereo[0] = nan;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = nan;
     r.e->shapes.quad[0][0] = r.e->shapes.quad[0][3] = nan;
     r.input = [nan] (long) { return nan; };
     r.run (r.frames (0.3));
     r.p = good;
     r.e->shapes.volume[0] = 1.0f;
     r.e->shapes.y[0] = 0.5f;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.rotation[0] = r.e->shapes.stereo[0] = 0.0f;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = 0.0f;
     r.e->shapes.quad[0][0] = 90.0f;
     r.e->shapes.quad[0][3] = 0.0f;
     r.run (r.frames (0.6));

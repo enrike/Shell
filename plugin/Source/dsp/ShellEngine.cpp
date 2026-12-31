@@ -87,16 +87,6 @@ double ShellEngine::copyInterval (float y, double shapeSt, const Params& p) noex
     return quantisePitch (p.pitchGrid, p.scale, shapeSt + st, lo, hi) - shapeSt;
 }
 
-void ShellEngine::copyPlace (const float* quad, int k, float rotation, float& x, float& y) noexcept
-{
-    x = quad[2 * k];
-    y = quad[2 * k + 1];
-    if (! (std::abs (rotation) > 1.0e-3f)) return;
-    const float mid = EDIT_SIZE * 0.5f, dx = x - mid, dy = y - mid, a = rotation * 3.14159265f / 180.0f, c = std::cos (a), s = std::sin (a);   // y goes down, as drawn
-    x = clampf (mid + dx * c - dy * s, 0.0f, EDIT_SIZE);
-    y = clampf (mid + dx * s + dy * c, 0.0f, EDIT_SIZE);
-}
-
 void ShellEngine::fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept
 {
     const float a = clampf (alpha, 0.0f, 1.0f);
@@ -377,13 +367,10 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
-        const float turn = clampf (shapes.rotation[i].load (std::memory_order_relaxed), MIN_ROTATION, MAX_ROTATION);
         for (int k = 0; k < 4; ++k)
         {
-            float cx = 0, cy = 0;
-            copyPlace (v.quad, k, turn, cx, cy);
-            v.copyBeats[k] = copyBeats (cx);
-            v.copySt[k] = copyInterval (cy, st, p);
+            v.copyBeats[k] = copyBeats (v.quad[2 * k]);
+            v.copySt[k] = copyInterval (v.quad[2 * k + 1], st, p);
             v.levelT[k] = p.effectsOn ? copyLevel (v.quad, k) : 0.0f;
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
