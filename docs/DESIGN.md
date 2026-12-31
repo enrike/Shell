@@ -193,8 +193,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   older session with a copy inside (`data`, no `path`) still opens and keeps it. Read off the message thread
   (`Model::readImage`, `BackImage::load / unpack`). The ink of guides and texts goes light or dark by the colour and the
   image together (`Model::isFieldDark`). `reset to default` and `new session` remove it.
+  The cards move by a small bar at their top (guide's row 40, `ixi/ui/CardStack.h`; `cardOrder`, only when it is not the app's); a double-click on it folds the card.
   A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
-  (`sessionsOpen`, `settingsOpen`), not session data. SAMPLING never folds (guide: allowed for Shell, owner's OK).
+  (`shapeOpen`, `sessionsOpen`, `settingsOpen`), not session data. `reset to default` puts order and folds back. SAMPLING never folds (guide: allowed for Shell, owner's OK).
   The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
   The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
   it; 911 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).

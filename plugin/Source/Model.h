@@ -160,7 +160,8 @@ public:
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
         SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
-    bool sessionsOpen = false, settingsOpen = false;
+    bool sessionsOpen = false, settingsOpen = false, shapeOpen = true;
+    juce::StringArray cardOrder;             // the panel's cards as the user put them (plugin state); empty = the app's order
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
 

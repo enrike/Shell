@@ -979,12 +979,16 @@ struct Runner : private Timer
                 m.setRecGainDb (RecSource::Input1, -3.24f);
                 m.sessionsOpen = true;    // the folding cards are plugin state (the opposite of their defaults)
                 m.settingsOpen = true;
+                m.shapeOpen = false;
+                m.cardOrder = { "sampling", "shape", "sessions", "settings" };
                 m.setParam ("masterVolume", -6.0f);
                 m.background = Colour (0xff334455);
                 for (int i = 0; i < NUM_SHAPES; ++i) lens[(size_t) i] = (int) std::lround (m.bufferSeconds (i) * 1000);
                 proc->getStateInformation (state);
                 m.sessionsOpen = false;
                 m.settingsOpen = false;
+                m.shapeOpen = true;
+                m.cardOrder.clear();
                 m.setRecGainDb (RecSource::Output, kRecGainOutputDb);
                 m.setRecGainDb (RecSource::Input1, 0.0f);
                 ++step; return;
@@ -1004,7 +1008,7 @@ struct Runner : private Timer
                 check (std::abs (m2.param ("masterVolume") + 6.0f) < 0.01f, "state: master volume");
                 check (m2.background == Colour (0xff334455), "state: background");
                 check (m2.recSource() == RecSource::Input12, "state: the SAMPLING source (plugin state)");
-                check (m2.sessionsOpen && m2.settingsOpen, "state: the folding cards as they were left");
+                check (m2.sessionsOpen && m2.settingsOpen && ! m2.shapeOpen && m2.cardOrder.joinIntoString (" ") == "sampling shape sessions settings", "state: the cards as they were left, folded and in order");
                 check (std::abs (m2.recGainDb (RecSource::Output) - 7.5f) < 1e-4f && std::abs (m2.recGainDb (RecSource::Input1) + 3.24f) < 1e-4f
                            && std::abs (m2.recGainDb (RecSource::Input12)) < 1e-4f && std::abs (m2.recGainDb (RecSource::InputPlusOutput) - kRecGainOutputDb) < 1e-4f,
                        "state: SAMPLING's Gain, one per source, not rounded: " + String (m2.recGainDb (RecSource::Output)) + " " + String (m2.recGainDb (RecSource::Input1)) + " " + String (m2.recGainDb (RecSource::Input12)) + " " + String (m2.recGainDb (RecSource::InputPlusOutput)));
@@ -1345,6 +1349,46 @@ struct Runner : private Timer
                            "fold: SETTINGS open, reset to default its last row");
                     c.mouseUp (mouseAt (c, c.foldLine (1).getCentre().toFloat()));
                     check (! m.settingsOpen && ! c.resetDefaultsButton().isVisible() && c.idealHeight() == h0, "fold: both closed again");
+                    c.mouseUp (mouseAt (c, c.foldLine (2).getCentre().toFloat()));
+                    check (! m.shapeOpen && c.volSlider.getBounds().isEmpty() && ! c.shapeBadge.getBounds().isEmpty() && c.idealHeight() < h0 - 300, "fold: SHAPE closes, its badge stays");
+                    snapshot ("shape_folded.png");
+                    c.mouseUp (mouseAt (c, c.foldLine (2).getCentre().toFloat()));
+                    check (m.shapeOpen && ! c.volSlider.getBounds().isEmpty() && c.idealHeight() == h0, "fold: SHAPE open again");
+                    {
+                        // guide §3: the cards move by their bar
+                        auto shown = [&c] { return c.cards.getShown().joinIntoString (" "); };
+                        auto dragBar = [&c] (const String& name, int toY, bool drop)
+                        {
+                            auto* bar = c.cards.getGrip (name);
+                            c.cards.pointerY = [toY] { return toY; };
+                            bar->mouseDown (mouseAt (*bar, { 36.0f, 8.0f }));
+                            bar->mouseDrag (dragAt (*bar, { 36.0f, 8.0f }, { 36.0f, 60.0f }));
+                            if (drop) { bar->mouseUp (dragAt (*bar, { 36.0f, 8.0f }, { 36.0f, 60.0f })); c.cards.pointerY = nullptr; }
+                        };
+                        check (shown() == "shape sampling sessions settings" && m.cardOrder.isEmpty(), "cards: the app's order at first");
+                        dragBar ("sampling", 2, true);
+                        c.syncFromModel();   // the order must not jump back with the next sync
+                        check (shown() == "sampling shape sessions settings" && m.cardOrder.size() == 4 && c.cards.getBounds ("sampling").getY() < c.cards.getBounds ("shape").getY()
+                                   && c.recGain.getY() < c.volSlider.getY() && c.idealHeight() == h0, "cards: SAMPLING dragged over SHAPE stays there");
+                        snapshot ("cards_moved.png");
+                        c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
+                        check (m.sessionsOpen, "cards: the title lines go with them");
+                        c.setCardOpen (0, false);
+                        dragBar ("shape", 2, false);
+                        editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                        editor->keyStateChanged (false);
+                        c.cards.getGrip ("shape")->mouseUp (dragAt (*c.cards.getGrip ("shape"), { 36.0f, 8.0f }, { 36.0f, 60.0f }));
+                        c.cards.pointerY = nullptr;
+                        check (shown() == "sampling shape sessions settings", "cards: Esc cancels the drag");
+                        c.cards.onFold ("sampling");
+                        check (c.cards.isOpen ("sampling") && c.recGain.getHeight() > 0, "cards: SAMPLING does not fold (owner)");
+                        c.cards.onFold ("shape");
+                        check (! m.shapeOpen, "cards: a double-click on the bar folds SHAPE");
+                        m.cardOrder.clear();
+                        m.shapeOpen = true;
+                        m.notifySettings();
+                        check (shown() == "shape sampling sessions settings" && c.idealHeight() == h0, "cards: back to the app's order, as reset to default does");
+                    }
                     const float gridWas = m.param ("pitchGrid");
                     m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
                     c.syncParams();
@@ -2374,7 +2418,7 @@ struct Runner : private Timer
                 Point<int> empty (-1, -1);
                 for (int y = 2; y < c.getHeight() && empty.x < 0; y += 2)
                     for (int x = 2; x < c.getWidth() && empty.x < 0; x += 2)
-                        if (c.getComponentAt (x, y) == &c && ! c.foldLine (0).contains (x, y) && ! c.foldLine (1).contains (x, y)) empty = { x, y };
+                        if (c.getComponentAt (x, y) == &c && ! c.foldLine (0).contains (x, y) && ! c.foldLine (1).contains (x, y) && ! c.foldLine (2).contains (x, y)) empty = { x, y };
                 check (empty.x >= 0, "panel: an empty part to click");
                 click (c, empty);
                 check (arrowsMove(), "panel: after a click on an empty part the arrows still move the shape");
