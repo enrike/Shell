@@ -161,21 +161,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &squareBtn, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
-           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch });
-    effectLbl.setText ("Effect");
-    for (int k = 0; k < kNumEffects; ++k) effectBox.addItem (kEffectNames[k], k + 1);
-    effectBox.setTooltip ("What the shape's square drives. Each mode gives the eight values another meaning: hover the square "
-                          "to see them. Empty when the shapes have different effects." + String (" Acts on the selected shapes, or on all of them when none is selected."));
-    effectBox.setTextWhenNothingSelected ("(mixed)");
-    effectBox.onChange = [this]
-    {
-        const int e = effectBox.getSelectedItemIndex();
-        if (updating || e < 0) return;
-        for (int k : model.cardTargets()) model.setEffect (k, e);
-    };
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch });
     fillLbl.setText ("Fill");
     fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
-                           "(high-pass), saturated = drive; the hue is the stereo phase of the effect's movement (red: both sides together, cyan: opposite); "
+                           "(high-pass), saturated = drive; the hue spreads the copies left and right (red: all in the middle, cyan: the most); "
                            "the more saturated and opaque, the stronger. Click to change it, right-click: no fill. Acts on the selected shapes, or on all of them when none is selected.");
     fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
     fillSwatch.onClick = [this] { openFillPicker(); };
@@ -183,7 +172,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     rotLbl.setText ("Rotation");
     rotSlider.setRange (MIN_ROTATION, MAX_ROTATION, 0.0);
     rotSlider.setDoubleClickReturnValue (true, 0.0);
-    rotSlider.setTooltip ("This shape's rotation: the speed of its effect's movement (LFOs, grains), x0.25 at -180 to x4 at +180. "
+    rotSlider.setTooltip ("Turns the shape, and with it the places of its copies: their pitch and how late they are, not how loud (an untouched square stays dry). "
                           "Also Ctrl / Cmd + mouse wheel over a shape. Acts on the selected shapes, or on all of them when none is selected. Double-click: 0");
     rotSlider.onValueChange = [this]
     {
@@ -388,7 +377,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     guidesBtn.setTooltip ("Show or hide the pitch lines and their labels (G)");
     guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
     add ({ &bgLbl, &bgBtn, &guidesBtn });
-    initRow (effectsRow, "Effects", "On: each shape's square, fill and rotation drive its effect. Off: every buffer plays dry");
+    initRow (effectsRow, "Effects", "On: each shape's copies (its square) and its fill are heard. Off: every buffer plays dry");
     effectsRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("effectsOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (pitchRow, "Pitch", "On: down / up on the field = pitch. Off: every buffer plays as it is");
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
@@ -408,7 +397,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     for (auto& b : shapeButtons) shapeBody.push_back (b.get());
     for (Component* c : std::initializer_list<Component*> { &squareBtn, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn,
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
-                          &detuneLbl, &detuneSlider, &detuneVal, &effectLbl, &effectBox, &fillLbl, &fillSwatch })
+                          &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch })
         shapeBody.push_back (c);
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
     cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });
@@ -523,7 +512,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
         shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the square and the region show shape "
                                + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + ")");
     }
-    bool allMute = true, allReverse = true, allLock = true, sameEffect = true, anyMoves = false;
+    bool allMute = true, allReverse = true, allLock = true, anyMoves = false;
     float loudest = 0;
     for (int k : targets)
     {
@@ -531,7 +520,6 @@ void InspectorContent::syncFromModel (bool repaintShapes)
         allMute = allMute && t.mute;
         allReverse = allReverse && t.reverse;
         allLock = allLock && t.lock;
-        sameEffect = sameEffect && t.effect == s.effect;
         anyMoves = anyMoves || t.moving() || t.vertexMoving();
         loudest = std::max (loudest, t.volume);
     }
@@ -558,11 +546,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     detuneVal.setText (s.detune <= 0 ? String ("off") : String::fromUTF8 ("\xc2\xb1") + String (roundToInt (s.detune * 100.0f)) + " ct");
     speedVal.setText ("x" + String (s.moveSpeed, 2));
     rotVal.setText ((s.rotation > 0.5f ? "+" : "") + String (roundToInt (s.rotation)) + String::fromUTF8 ("\xc2\xb0"));
-    rotVal.setTooltip ("Effect speed x" + String (ShellEngine::speedFor (s.rotation), 2));
-    if (sameEffect) effectBox.setSelectedItemIndex (jlimit (0, kNumEffects - 1, s.effect), dontSendNotification);
-    else effectBox.setSelectedId (0, dontSendNotification);   // mixed: no effect shown, so any choice applies
     fillSwatch.setColour (s.fill);
-    values.setTooltip ("Each vertex's distance in from its own corner. " + QuadEditor::mappingText (s.effect));
+    values.setTooltip ("The copy of the loop that each vertex of the square is: its pitch against the shape's, and how late it comes. off: the vertex is in its corner");
     for (auto* t : { &values2, &values3, &values4 }) t->setTooltip (values.getTooltip());
     {
         const float gain = ShellEngine::gainFor (loudest);
@@ -753,14 +738,8 @@ void InspectorContent::tick()
         if (recBadge.getWidth() != bw && recBadge.getWidth() > 0)
             recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
         // the vertex values follow vertex paths, and parameters can change from the host (automation)
-        const auto v = ShellEngine::quadValues (model.quadOf (i).data());
-        auto f = [] (float x) { return String (roundToInt (x)).paddedLeft (' ', 3); };
         Txt* const each[] = { &values, &values2, &values3, &values4 };
-        for (int k = 0; k < 4; ++k)
-        {
-            const String n (k + 1);
-            each[k]->setText (n + "H " + f (v[(size_t) (2 * k)]) + "  " + n + "V " + f (v[(size_t) (2 * k + 1)]));
-        }
+        for (int k = 0; k < 4; ++k) each[k]->setText (String (k + 1) + "  " + model.copyText (i, k));
         syncFromModel (false);
         syncParams();
     }
@@ -875,15 +854,10 @@ int InspectorContent::layShape (Rectangle<int> area)
         y += bw + 2 + 6;
     }
     {
-        // Effect menu and Fill swatch on one row
         auto r = Rectangle<int> (ix, y, iw, 22);
-        effectLbl.setBounds (r.removeFromLeft (52));
+        fillLbl.setBounds (r.removeFromLeft (52));
         r.removeFromLeft (6);
-        fillSwatch.setBounds (r.removeFromRight (30).reduced (0, 1));
-        r.removeFromRight (4);
-        fillLbl.setBounds (r.removeFromRight (22));
-        r.removeFromRight (8);
-        effectBox.setBounds (r);
+        fillSwatch.setBounds (r.reduced (0, 1));
         y += 22 + 6;
     }
     // the values of the square, which is a window over the field (ShellEditor::placeSquare)

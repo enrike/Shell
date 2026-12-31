@@ -1,19 +1,19 @@
 // Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
-// its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) a flanger and
-// a tremolo. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
+// its pan, its y its pitch, its size its volume and its quad (the four vertices pulled in from the corners of a square) up to four
+// copies of the loop, later and at other pitches. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
 // it is long, records them into memory and gives each recording, once complete, to the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
 // everything works with the editor closed and when a host renders offline.
 //
 // Does not depend on JUCE: it is tested with a plain executable (plugin/tests/engine_tests.cpp).
 //
 // Control rate: every CONTROL_N samples, counted from prepare() (not from the block start), the engine moves the
-// shapes that replay a path and sets every buffer's targets (rate, gain, effects). Per sample the values glide to
+// shapes that replay a path and sets every buffer's targets (rate, gain, copies, tone). Per sample the values glide to
 // their targets. So the output does not depend on the block size.
 //
 // Threads:
-//  - audio thread: process(). Never allocates, locks or frees memory. prepare() allocates the delay lines (call it
+//  - audio thread: process(). Never allocates, locks or frees memory. prepare() allocates (call it
 //    from prepareToPlay, not from the audio callback).
 //  - message thread: writes the shape and slot tables (atomics), hands buffers and paths over through the atomics
 //    below (BufferPool owns them and frees them once the audio thread no longer uses them) and reads the Status.
@@ -25,6 +25,7 @@
 #include <memory>
 #include <vector>
 
+#include "CopyReader.h"
 #include "../ixi/source/CleanReader.h"
 #include "../ixi/source/LoopEnds.h"
 #include "Oversampler.h"
@@ -73,24 +74,14 @@ constexpr double FX_GLIDE_S = 0.100;   // effect parameters glide (the original'
 constexpr double STOP_S = 0.030;       // stop: 30 ms fade-out (ixi-juce-guide §6)
 constexpr double START_S = 0.005;      // play: fade-in
 constexpr double TAU_MASTER = 0.015;   // master volume smoothing
-constexpr double MAX_DELAY_S = 0.1;    // flanger delay line (the quad gives at most ~60 ms)
-constexpr double HISTORY_S = 2.2;      // per voice: the delay line of Filter + Delay / the grains' history (1 beat at 30 bpm)
-constexpr double STUTTER_S = 1.1;      // per voice: the slice a stutter repeats (half a beat at 30 bpm)
-constexpr int MAX_GRAINS = 12;
 constexpr float MIN_ROTATION = -180.0f, MAX_ROTATION = 180.0f;   // degrees
 constexpr float DETUNE_MAX_ST = 1.0f;     // random detune: up to +/- 100 cents (as Lauki)
 constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay: 0 (still) .. 2, 1 as recorded
 
-/** The effect a shape's quad drives: three modes, eight values each (owner, 2026-12-18). */
-enum class EffectMode { FlangerTremolo = 0, FilterDelay = 1, GranularStutter = 2 };
-constexpr int kNumEffects = 3;
-inline constexpr const char* kEffectNames[kNumEffects] = { "Flanger + Tremolo", "Filter + Delay", "Granular / Stutter" };
-inline constexpr const char* kEffectIds[kNumEffects] = { "flanger", "filterdelay", "granular" };
-/** What each of the quad's values (1H 1V 2H 2V 3H 3V 4H 4V) does in each mode. */
-inline constexpr const char* kEffectParamNames[kNumEffects][8] = {
-    { "tremolo rate", "tremolo depth", "flanger delay", "flanger feedback", "flanger depth", "flanger speed", "flanger level", "nothing (as the original)" },
-    { "low-pass", "resonance", "high-pass", "filter LFO depth", "filter LFO speed", "delay time (beats)", "delay level", "delay feedback (ping-pong)" },
-    { "stutter length (beats)", "stutter amount", "grain size", "grain density", "grain position spread", "grain pitch spread", "grain level", "reversed grains" } };
+/** What a shape's square does (owner, 2026-12-31; before, three effect modes): each vertex is a copy of the loop, louder the farther from its
+    corner; across = how late, up / down = its pitch. The rotation turns those places round the middle of the square. */
+constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
+constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
 constexpr float MIN_DB = -60.0f, MAX_DB = 6.0f;   // volumes in dB, as the other apps; MIN_DB = silence
 
@@ -145,7 +136,6 @@ struct ShapeTable
 {
     std::array<std::atomic<float>, NUM_SHAPES> x {}, y {};                  // 0..1: left -> right (pan), bottom -> top (pitch)
     std::array<std::atomic<float>, NUM_SHAPES> volume {};                   // 0..1 (drawn as the shape's size), gain = volume³
-    std::array<std::atomic<int32_t>, NUM_SHAPES> effect {};                 // EffectMode
     std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
@@ -246,7 +236,7 @@ public:
     float takeReductionDb() noexcept { return limiter.takeReductionDb(); }
 
     // --- audio thread ---
-    /** Allocates the delay lines: call from prepareToPlay. True if another sample rate cut a slot that was being recorded:
+    /** Allocates: call from prepareToPlay. True if another sample rate cut a slot that was being recorded:
         sampling then waits until it is switched off and on again. */
     bool prepare (double sampleRate);
     void process (const float* inL, const float* inR, float* outL, float* outR, int n, const Params& p) noexcept;
@@ -263,23 +253,20 @@ public:
     static void panFor (float x, float& left, float& right) noexcept;
     /** The eight values of a quad (1H 1V 2H 2V 3H 3V 4H 4V): each vertex's distance inward from its own corner. */
     static std::array<float, 8> quadValues (const float* quad) noexcept;
-    /** The flanger and tremolo settings of a quad (docs/DESIGN.md §3). */
-    struct Fx { float tremRate, tremDepth, flBaseMs, flFeedback, flDepthMs, flRate, flWet; };
-    static Fx fxFor (const std::array<float, 8>& v) noexcept;
     /** The sound of a fill colour (HSL lightness and saturation, 0..1, and its opacity): tone -1 (dark: low-pass)
         .. 0 (none or mid grey) .. +1 (light: high-pass), drive 0..1 (saturated: soft clipping). */
     static void fillSound (float lightness, float saturation, float alpha, float& tone, float& drive) noexcept;
-    /** The stereo phase of a fill colour (hue 0..1, HSL saturation, opacity), -1..1 (x pi): how far the right
-        channel's effect movement (flanger, tremolo, filter LFO) is from the left one's; in Granular, how far apart
-        the grains spread. Red = 0 (together), cyan = +-1 (opposite), yellow-green +0.5, blue-violet -0.5; the hue is
-        a circle, so the amount (saturation x opacity) scales the offset: grey or no fill = 0 (owner, 2026-12-21). */
+    /** How far a fill colour (hue 0..1, HSL saturation, opacity) spreads the copies left and right, -1..1: red = 0 (all in the middle), cyan = +-1 (the
+        two of the left corners to one side, the other two to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
+        scales it: grey or no fill = 0 (owner, 2026-12-21, then the phase of the effects). */
     static float stereoFor (float hue, float saturation, float alpha) noexcept;
-    /** How a rotation (degrees) speeds the effect's movement: x 0.25 at -180, x 1 at 0, x 4 at +180. */
-    static float speedFor (float rotation) noexcept;
-    /** Filter + Delay's delay time in beats for its value 0..1 (1/16 to 1 beat in eight steps). */
-    static double delayBeatsFor (float n) noexcept;
-    /** Granular / Stutter's slice in beats for its value 0..1 (0 = off, then 1/32 to 1/2 beat). */
-    static double stutterBeatsFor (float n) noexcept;
+    /** Where a vertex's copy is in the edit area: the vertex, turned with the shape round the middle and kept inside. */
+    static void copyPlace (const float* quad, int vertex, float rotation, float& x, float& y) noexcept;
+    /** A copy, from its place: its level 0..1 (from the vertex alone: 0 in its corner, however the shape is turned), how late in beats, and its pitch against the shape's, which
+        is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
+    static float copyLevel (const float* quad, int vertex) noexcept;
+    static double copyBeats (float x) noexcept;
+    static double copyInterval (float y, double shapeSt, const Params& p) noexcept;
     /** Samples of one slot recording at this tempo. */
     static int slotSamples (int beats, double bpm, double sampleRate, int unit = 1) noexcept;   // unit: beats in each
     /** Position (x, y) of a path at time t (seconds, looped). */
@@ -302,9 +289,21 @@ private:
         }
         void clear() noexcept { ic1 = ic2 = 0; }
     };
-    struct Grain { double pos = 0, rate = 1; int len = 0, age = 0; bool on = false; float gL = 1, gR = 1; };   // gL / gR: its place in the stereo
+    /** One more play head on the loop, tied to the main one: it starts again with every pass, `shift` of a pass later. */
+    struct Copy
+    {
+        Head head, tail;
+        bool waiting = false;           // the loop has just started: its first pass has not come yet
+        double shift = 0, last = 0;     // both 0..1 of a pass
+        double beats = 0;
+    };
     struct Voice
     {
+        std::array<Copy, 4> copies {};
+        std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
+        double copyBeats[4] {}, copySt[4] {};
+        float level[4] {}, levelT[4] {};    // glides to levelT
+        float copyNorm = 1;
         BufferData* buf = nullptr;
         Head main, tail;                // tail: the previous pass, fading out after the loop point
         BufferData* old = nullptr;      // the buffer that a recording has just replaced, while its heads fade out
@@ -323,35 +322,14 @@ private:
         double rate = 1, rateT = 1;     // rateT = baseRate with this pass's detune
         double baseRate = 1;            // the pitch on the grid; negative: reversed
         float detune = 0, detuneDraw = 0;   // semitones, and what this pass got of them (-1..1)
-        int mode = 0, modeT = 0;        // EffectMode now / wanted (the switch fades out and in)
-        float sw = 1;                   // the switch's fade
-        float fx[8] {}, fxT[8] {};      // Flanger + Tremolo: the Fx fields; the others: the quad's values 0..1
-        float tone = 0, toneT = 0, drive = 0, driveT = 0, speed = 1, speedT = 1, stereo = 0, stereoT = 0;
-        // Filter + Delay (coefficients at control rate)
-        Svf lpL, lpR, hpL, hpR;
-        float lpG = 1, lpK = 1.414f, hpG = 0.001f, hpK = 1.414f, filtMix = 0;
-        float lpGR = 1, hpGR = 0.001f;  // the right channel's (its LFO at the stereo phase)
-        double lfoPhase = 0;
-        float dTime = 1, dTimeT = 1;    // delay in samples
+        float tone = 0, toneT = 0, drive = 0, driveT = 0, stereo = 0, stereoT = 0;
         // the fill's tone filter and drive
         ixi::Oversampler overL, overR;
         bool driving = false;
         Svf toneL, toneR;
         float toneG = 1, toneK = 1.414f, toneMix = 0;
         bool toneLow = true;
-        // delay line / grain history, and the stutter's slice
-        std::vector<float> hL, hR, stL, stR;
-        int hPos = 0;
-        int64_t sliceIdx = -1;
-        bool repeating = false;
-        int sliceLen = 1, slicePhase = 0, repeats = 0, written = 0;
-        float stG = 0;
-        std::array<Grain, MAX_GRAINS> grains {};
-        int grainWait = 0;
         uint32_t rng = 1;
-        double flPhase = 0, trPhase = 0;
-        std::vector<float> dL, dR;      // flanger delay lines
-        int dPos = 0;
         uint32_t lastMove = 0;
         uint32_t lastVertex[4] {};   // their ids
         double moveT = 0, vertexT[4] {};
@@ -360,13 +338,11 @@ private:
     };
 
     void control (const Params& p) noexcept;
-    void fxTargets (Voice& v, int n) noexcept;      // the targets of v's current mode
-    void clearEffect (Voice& v) noexcept;           // effect state back to silence (mode switch)
     static double detuned (const Voice& v) noexcept;   // baseRate with this pass's detune
     void drawDetune (Voice& v) noexcept;               // a new pass: another detune, at once (no glide)
     void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
-    void effectFilterDelay (Voice& v, float& l, float& r) noexcept;
-    void effectGranular (Voice& v, float& l, float& r) noexcept;
+    void clearCopies (Voice& v) noexcept;
+    void renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& l, float& r) noexcept;   // on the main head's sample, before it goes on
     float nextRandom (Voice& v) noexcept;           // 0..1
     void takeBuffers() noexcept;
     void finishRecording() noexcept;                // the recording is complete: the next shape that is not locked gets it
@@ -374,8 +350,9 @@ private:
     void giveBack (BufferData* b) noexcept;         // a buffer that nobody plays any more: a blank again, if it is of use
     bool startRecording (const Params& p, double bpm) noexcept;
     void renderVoice (int v, float& l, float& r) noexcept;
-    void readAt (const BufferData& b, double pos, double rate, float& l, float& r) const noexcept;
+    void readAt (const BufferData& b, double pos, double rate, float& l, float& r, bool copy = false) const noexcept;
     ixi::CleanReader cleanReader;
+    CopyReader copyReader;
     void fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept;
     void wrap (Voice& v, int s0, int s1) noexcept;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;
@@ -390,12 +367,8 @@ private:
     double xfadeN = 220;
     bool stretchDone = false;   // one voice in each control period works out its stretch
     int64_t frameCounter = 0;
-    int delayLen = 0, histLen = 0, stutLen = 0;
     bool smoothLoops = true;
-    bool effectsOn = true;
-    double curBeat = 0, curBpm = DEFAULT_BPM;       // for the tempo-synced effects
-    bool beatRunning = false;
-    float swStep = 0.01f;
+    double curBpm = DEFAULT_BPM;       // for how late the copies are
 
     // clock and sampler
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen

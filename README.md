@@ -26,18 +26,14 @@ inside a DAW, on Windows, macOS and Linux.
   right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, clear it, protect it…), and dragging
   a shape with the right button (Ctrl + drag on a Mac) onto another copies its sound there. An audio file dropped
   on a shape goes into it (a selected shape: into the whole selection).
-- **The quad and the effect.** Each shape is a four-vertex polygon; pulling a vertex in from its corner sets one of
-  eight values (each vertex across and up / down). Each shape has its own **Effect**, which gives the eight values
-  their meaning: **Flanger + Tremolo** (the original's: tremolo speed and depth, flanger delay, feedback, depth,
-  speed and level), **Filter + Delay** (low-pass, resonance, high-pass, a filter LFO, a beat-synced ping-pong
-  delay) or **Granular / Stutter** (beat-repeat slices and grains). The untouched square is the dry sound in every
-  mode. Edit it in the window at the top left of the field (**Q** hides it); double-click a shape for the square again. The SHAPE card acts on the selected
+- **The square and the copies.** Each shape is a four-vertex polygon, and each vertex is a copy of the shape's loop: in its corner it is not
+  heard, and the farther from it, the louder. Up / down is its pitch, an octave each way from the shape's (on the notes of the scale, if there is one), and
+  across is how late it comes, up to two beats: chords, echoes and canons, that keep the loop's rhythm. The untouched square is the dry sound.
+  Edit it in the window at the top left of the field (**Q** hides it); double-click a shape for the square again. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
-  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue is the stereo phase of the
-  effect's movement (red: both sides together, cyan: opposite, so the tremolo pans and the flanger turns round you;
-  in Granular it spreads the grains). Turning a shape
-  (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) sets how fast its effect moves, from ×0.25 to ×4.
+  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue spreads the copies left and right
+  (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) turns the places of its copies too.
 - **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
   them; once cleared they do not come back by themselves.
 - **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
@@ -189,9 +185,8 @@ Install). Right-click > Open is no longer enough on macOS 15 (Sequoia) and later
 * The **field** is the whole window, not a fixed 800 × 600 stage: positions are relative to it.
 * **Sound**: stereo buffers and a stereo output (the original was mono); everything runs on the audio thread with
   short fades and a crossfaded loop, so there are no clicks when a loop wraps, a shape is muted or a buffer
-  changes. The Flanger + Tremolo mode keeps the original's seven mappings and ranges, with linear depth and level
-  instead of the Pd dB curves that made half of each vertex's travel silent; two new modes (Filter + Delay,
-  Granular / Stutter), the fill colour (tone and drive) and the rotation (effect speed) are new. Pitch in semitones with an adjustable range and the
+  changes. The original's flanger and tremolo are gone: each vertex
+  of the square is a copy of the loop instead, and the fill colour (tone and drive) and the rotation are new. Pitch in semitones with an adjustable range and the
   common pitch Grid, on the vertical as in the other ixi apps; left–right is now the pan, and the volume (a cubic
   curve) is the shape's size.
 * **Sampling**: the slots and the shapes go round independently, as in the original, and skip off slots and protected shapes without

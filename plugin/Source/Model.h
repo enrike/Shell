@@ -68,9 +68,8 @@ struct Shape
     int index = 0;                      // 0..7: buffer, slot and colour
     float x = 0.5f, y = 0.5f;           // 0..1: left -> right (pan), bottom -> top (pitch)
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
-    int effect = 0;                     // EffectMode: what the quad's eight values drive
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
-    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: the effect's speed (drawn rotated)
+    float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: turns the copies' places too
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
     std::array<float, 8> quad { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
@@ -200,7 +199,8 @@ public:
     bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
-    void setEffect (int i, int mode);                  // EffectMode
+    /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" in its corner. */
+    juce::String copyText (int i, int k) const;
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // clamped to MIN_ROTATION..MAX_ROTATION
     void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
@@ -282,7 +282,7 @@ public:
         toast (guide §3). */
     void copySound (int from, std::set<int> to);
     /** Copy all (guide §3): the sound and what makes it, without the place on the field nor its movement (the two shapes
-        would lie on top of each other): volume, effect, fill, rotation, the vertices and their movements. The other one
+        would lie on top of each other): volume, fill, rotation, the vertices and their movements. The other one
         keeps its place, colour, mute, lock and selection. From an empty shape: all but the sound. */
     void copyAll (int from, std::set<int> to);
     void copySound (int from, int to) { copySound (from, std::set<int> { to }); }

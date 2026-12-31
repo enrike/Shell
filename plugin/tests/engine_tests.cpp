@@ -132,11 +132,6 @@ void testHelpers()
     const auto w = ShellEngine::quadValues (q);
     check (w[0] == 10 && w[1] == 20 && w[2] == 30 && w[3] == 40 && w[4] == 50 && w[5] == 60 && w[6] == 70 && w[7] == 80,
            "quad values: each vertex inward from its own corner");
-    const auto f = ShellEngine::fxFor (w);
-    check (near (f.tremRate, 1.0, 1e-6) && near (f.tremDepth, 0.1, 1e-6) && near (f.flBaseMs, 4.5, 1e-5)
-               && near (f.flFeedback, 0.2, 1e-6) && near (f.flDepthMs, 7.5, 1e-5) && near (f.flRate, 9.0, 1e-5)
-               && near (f.flWet, 0.35, 1e-6),
-           "effect settings from the quad (the original's scales)");
 
     check (ShellEngine::slotSamples (2, 120, SR) == (int) std::lround (SR), "2 beats at 120 bpm = 1 s");
     check (ShellEngine::slotSamples (1, 60, SR) == (int) std::lround (SR), "1 beat at 60 bpm = 1 s");
@@ -612,28 +607,21 @@ void testLoopKnock()
     std::printf ("  the ends of a sound: %.0f us; a loop's stretch: %.0f us (%d)\n", std::chrono::duration<double, std::micro> (half - from).count() / 50, std::chrono::duration<double, std::micro> (end - half).count() / 50, sum);
 }
 
-void testEffects()
+void testEffectsOff()
 {
-    // tremolo: 1H = 50 -> 5 Hz, 1V = 100 -> depth 0.5: between (1 - 0.5) / 1.5 and 1
     Rig t;
-    t.shape (0, 0.5f, 1.0f, makeBuffer (t.frames (1.0), SR, [] (int) { return 0.5f; }));
+    t.shape (0, 0.5f, 1.0f, makeBuffer (t.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
     const float q[8] = { 50, 100, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
     for (int k = 0; k < 8; ++k) t.e->shapes.quad[0][(size_t) k] = q[k];
+    t.e->shapes.tone[0] = -0.8f;
+    t.e->shapes.drive[0] = 0.8f;
     t.run (t.frames (1.0));
-    const size_t from = (size_t) t.frames (0.6);
-    check (near (t.peak (from, t.L.size()), 0.25, 0.01), "tremolo peak at the dry level");
-    check (near (t.minAbs (from, t.L.size()), 0.25 / 3.0, 0.01), "tremolo depth from 1V");
+    const size_t n = (size_t) t.frames (0.2);
+    const float with = t.peak (t.L.size() - n, t.L.size());
     t.p.effectsOn = false;
-    t.run (t.frames (0.8));
-    check (near (t.minAbs (t.L.size() - (size_t) t.frames (0.2), t.L.size()), 0.25, 0.005), "Effects off: dry");
-
-    // flanger on a constant: the delayed copy with feedback adds wet / (1 - fb)
-    Rig f;
-    f.shape (0, 0.5f, 1.0f, makeBuffer (f.frames (1.0), SR, [] (int) { return 0.5f; }));
-    const float g[8] = { 0, 0, EDIT_SIZE - 40, 100, EDIT_SIZE, EDIT_SIZE, 100, EDIT_SIZE };   // 2H 40 -> 6 ms, fb 0.5, wet 0.5
-    for (int k = 0; k < 8; ++k) f.e->shapes.quad[0][(size_t) k] = g[k];
-    f.run (f.frames (1.0));
-    check (near (f.L.back(), 0.25 * (1.0 + 0.5 / (1.0 - 0.5)), 0.01), "flanger: wet level and feedback");
+    t.run (t.frames (1.5));
+    const float without = t.peak (t.L.size() - n, t.L.size());
+    check (std::abs (with - 0.25f) > 0.02f && near (without, 0.25, 0.002), "Effects off: dry, without copies nor fill (" + std::to_string (with) + ", " + std::to_string (without) + ")");
 }
 
 /** A quad from its eight values (1H 1V 2H 2V 3H 3V 4H 4V). */
@@ -652,18 +640,189 @@ float rmsOf (const std::vector<float>& x, size_t from, size_t to)
     return (float) std::sqrt (s / std::max<size_t> (1, n));
 }
 
-void testEffectModes()
+void testCopies()
 {
-    // every mode: the untouched square is the dry sound at unity
-    for (int mode = 0; mode < kNumEffects; ++mode)
+    Params p;
+    p.pitchMin = -12; p.pitchMax = 12;
+    check (ShellEngine::copyBeats (0) == 0 && ShellEngine::copyBeats (EDIT_SIZE) == 2.0 && near (ShellEngine::copyBeats (EDIT_SIZE * 0.26f), 0.5, 1e-9), "copies: across, 0 to 2 beats in quarters");
+    check (ShellEngine::copyInterval (0, 0, p) == 12.0 && ShellEngine::copyInterval (EDIT_SIZE, 0, p) == -12.0 && ShellEngine::copyInterval (EDIT_SIZE * 0.5f, 3.3, p) == 0.0, "copies: up and down, an octave each way");
+    p.pitchGrid = PitchGrid::Scale;
+    bool notes = true;
+    for (float y = 0; y <= EDIT_SIZE; y += 7.0f)
+        for (double st : { -12.0, 0.0, 12.0 })
+        {
+            const double to = st + ShellEngine::copyInterval (y, st, p);
+            notes = notes && near (quantisePitch (p.pitchGrid, p.scale, to, -40, 40), to, 1e-6);
+        }
+    check (notes, "copies: with a scale, always one of its notes");
+
+    {
+        // turned with the shape, about the middle, and never out of the area; how loud it is does not change
+        const float q[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 20, EDIT_SIZE * 0.5f };
+        float x = 0, y = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0;
+        ShellEngine::copyPlace (q, 3, 0, x, y);
+        ShellEngine::copyPlace (q, 3, 90, x2, y2);
+        ShellEngine::copyPlace (q, 0, 45, x3, y3);
+        check (x == 20 && y == EDIT_SIZE * 0.5f && near (x2, EDIT_SIZE * 0.5f, 1e-3) && near (y2, 20, 1e-3) && near (x3, EDIT_SIZE * 0.5f, 1e-3) && y3 == 0, "copies: the rotation turns their places");
+    }
+
+    // a click at the start of a loop of a beat and a half; vertex 1 to (x, y) in the area
+    const int beat = (int) std::lround (0.5 * SR), len = 3 * beat / 2;
+    auto run = [&] (float x, float y, bool reverse, double seconds, std::function<float (int)> sound, const std::function<void (Rig&)>& set = {})
+    {
+        auto r = std::make_unique<Rig>();
+        r->p.smoothLoops = false;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, std::move (sound)));
+        r->e->shapes.reverse[0] = reverse ? 1 : 0;
+        r->e->shapes.quad[0][0] = x;
+        r->e->shapes.quad[0][1] = y;
+        if (set) set (*r);
+        r->run (r->frames (seconds));
+        return r;
+    };
+    const int w = (int) (0.004 * SR), in = (int) (0.02 * SR);
+    auto blip = [&] (int i) { return i >= in && i < in + w ? 0.5f : 0.0f; };
+    const float mid = EDIT_SIZE * 0.5f;
+    {
+        // in the first pass it is heard only when its time comes; then it keeps its place in the loop
+        const auto r = run (EDIT_SIZE * 0.5f, mid, false, 6.0, blip);
+        auto at = [&] (int pass, int offset) { const size_t f = (size_t) (pass * len + offset + in); return r->peak (f, f + (size_t) w); };
+        bool place = true, only = true;
+        for (int k = 1; k < 7; ++k)
+        {
+            place = place && at (k, beat) > 0.02f && at (k, 0) > 0.05f;
+            const size_t a = (size_t) (k * len + in + 2 * w), b = (size_t) (k * len + beat + in - w);
+            only = only && r->peak (a, b) < 1e-4f;
+        }
+        check (place && only && at (0, beat) > 0.005f, "copies: a beat later, in every pass, and nothing in between");
+    }
+    {
+        // two beats in a loop of one and a half: half a beat into the next pass
+        const auto r = run (EDIT_SIZE, mid, false, 6.0, blip);
+        const size_t f = (size_t) (4 * len + beat / 2 + in);
+        check (r->peak (f, f + (size_t) w) > 0.02f, "copies: later than the loop is long, it goes round");
+    }
+    // its pitch: a tone of 300 Hz, and the copy a fifth over it, also reversed
+    auto power = [] (const std::vector<float>& x, size_t from, size_t n, double hz)
+    {
+        double re = 0, im = 0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double win = 0.5 - 0.5 * std::cos (2 * 3.14159265358979 * (double) i / (double) n), a = 2 * 3.14159265358979 * hz * (double) i / SR;
+            re += win * x[from + i] * std::cos (a);
+            im += win * x[from + i] * std::sin (a);
+        }
+        return std::hypot (re, im) * 4.0 / (double) n;
+    };
+    auto tone = [] (int i) { return 0.5f * (float) std::sin (2 * 3.14159265358979 * 300.0 * i / SR); };
+    const float fifth = EDIT_SIZE * (float) (0.5 - 7.0 / 24.0);
+    for (bool reverse : { false, true })
+    {
+        const auto r = run (0.6f * EDIT_SIZE, fifth, reverse, 4.0, tone);
+        const size_t from = (size_t) r->frames (2.0), n = (size_t) r->frames (1.5);
+        const double main = power (r->L, from, n, 300.0), high = power (r->L, from, n, 300.0 * std::exp2 (7.0 / 12.0)), other = power (r->L, from, n, 360.0);
+        check (main > 0.1 && high > 0.05 && other < 0.01, std::string ("copies: a fifth over the loop") + (reverse ? ", reversed (" : " (") + std::to_string (main) + ", " + std::to_string (high) + ", " + std::to_string (other) + ")");
+    }
+    {
+        // an octave over a loop that is 24 st up, so 8 times faster: a tone that fits in neither, against one that does
+        auto level = [&] (double hz)
+        {
+            const auto r = run (0.6f * EDIT_SIZE, 0.0f, false, 1.5, [hz] (int i) { return 0.5f * (float) std::sin (2 * 3.14159265358979 * hz * i / SR); },
+                                [] (Rig& g) { g.p.pitchMin = -36; g.p.pitchMax = 36; g.e->shapes.y[0] = 60.0f / 72.0f; });
+            double sum = 0;
+            const size_t from = (size_t) r->frames (0.4);
+            for (size_t i = from; i < r->L.size(); ++i) sum += (double) r->L[i] * r->L[i];
+            return std::sqrt (sum / (double) (r->L.size() - from));
+        };
+        const double fits = level (300.0);
+        const double none = level (SR * 0.16);
+        check (none < fits * 0.01, "copies: hardly any aliasing (" + std::to_string (20.0 * std::log10 (none / fits)) + " dB)");
+    }
+    for (bool reverse : { false, true })
+    {
+        // the region: 300 Hz inside, 1000 Hz before and after it. The copies, an octave over and an octave under, stay in it too
+        auto two = [&] (int i) { return 0.5f * (float) std::sin (2 * 3.14159265358979 * (i > len / 4 && i < 3 * len / 4 ? 300.0 : 1000.0) * i / SR); };
+        const auto r = run (0.6f * EDIT_SIZE, 0.0f, reverse, 4.0, two, [] (Rig& g)
+        {
+            g.e->shapes.regionStart[0] = 0.3f;
+            g.e->shapes.regionEnd[0] = 0.7f;
+            g.e->shapes.quad[0][4] = 0.3f * EDIT_SIZE;   // vertex 3, at the bottom
+        });
+        const size_t from = (size_t) r->frames (2.0), n = (size_t) r->frames (1.5);
+        const double in1 = power (r->L, from, n, 300.0), up = power (r->L, from, n, 600.0), down = power (r->L, from, n, 150.0);
+        const double out = std::max ({ power (r->L, from, n, 1000.0), power (r->L, from, n, 2000.0), power (r->L, from, n, 500.0) });
+        check (in1 > 0.05 && up > 0.02 && down > 0.02 && out < 0.002, std::string ("copies: only the region is read") + (reverse ? ", reversed (" : " (")
+                   + std::to_string (in1) + ", " + std::to_string (up) + ", " + std::to_string (down) + "; outside " + std::to_string (out) + ")");
+    }
+    for (bool copy : { true, false })
+    {
+        // and the region moved while it plays: no click, with copies and with the loop alone
+        auto r = run (copy ? 0.7f * EDIT_SIZE : 0.0f, copy ? 0.2f * EDIT_SIZE : 0.0f, false, 1.0, [] (int) { return 0.4f; });
+        r->run (r->frames (3.0), 256, [&] (long f)
+        {
+            r->e->shapes.regionStart[0] = 0.25f + 0.2f * (float) std::sin ((double) f / SR * 4.0);
+            r->e->shapes.regionEnd[0] = 0.75f + 0.2f * (float) std::sin ((double) f / SR * 7.0);
+        });
+        float step = 0;
+        for (size_t i = (size_t) r->frames (0.2); i < r->L.size(); ++i) step = std::max (step, std::abs (r->L[i] - r->L[i - 1]));
+        check (step < 0.004f, std::string (copy ? "copies" : "the loop alone") + ": no click while the region is dragged (" + std::to_string (step) + ")");
+    }
+    {
+        // no click: a steady level through the passes, however the copy is cut, moved or the shape's pitch glides
+        auto r = run (0.7f * EDIT_SIZE, 0.2f * EDIT_SIZE, false, 1.0, [] (int) { return 0.4f; });
+        r->run (r->frames (4.0), 256, [&] (long f)
+        {
+            r->e->shapes.y[0] = 0.5f + 0.4f * (float) std::sin ((double) f / SR * 3.0);
+            r->e->shapes.quad[0][2] = EDIT_SIZE * (0.5f + 0.5f * (float) std::sin ((double) f / SR * 2.0));
+            r->e->shapes.quad[0][3] = EDIT_SIZE * (0.5f + 0.5f * (float) std::cos ((double) f / SR * 5.0));
+        });
+        float step = 0;
+        for (size_t i = (size_t) r->frames (0.2); i < r->L.size(); ++i) step = std::max (step, std::abs (r->L[i] - r->L[i - 1]));
+        check (step < 0.004f && r->peak ((size_t) r->frames (1.0), r->L.size()) < 0.5f, "copies: no click while everything moves (" + std::to_string (step) + ")");
+    }
+    {
+        // the sound replaced by a recording: the copies fade out with it
+        auto r = run (0.7f * EDIT_SIZE, mid, false, 0.0, [] (int) { return 0.4f; });
+        r->p.sampling = true;
+        r->p.source = RecSource::Input12;
+        r->input = [] (long) { return 0.0f; };
+        r->pool.ensureBlanks (r->frames (3.0), SR);
+        for (int n = 1; n < NUM_SHAPES; ++n) r->e->shapes.locked[(size_t) n] = 1;
+        r->run (r->frames (5.0));
+        float step = 0;
+        for (size_t i = (size_t) r->frames (0.2); i < r->L.size(); ++i) step = std::max (step, std::abs (r->L[i] - r->L[i - 1]));
+        check (step < 0.004f && r->peak ((size_t) r->frames (0.9), (size_t) r->frames (1.0)) > 0.05f && r->peak (r->L.size() - 1000, r->L.size()) < 1e-4f, "copies: no click when a recording takes the shape (" + std::to_string (step) + ")");
+    }
+    {
+        // the cost at the worst: eight shapes at the top with four copies an octave over
+        Rig r;
+        r.p.pitchMin = -36; r.p.pitchMax = 36;
+        for (int n = 0; n < NUM_SHAPES; ++n)
+        {
+            r.shape (n, 1.0f, 0.5f, makeBuffer (r.frames (2.0), SR, tone));
+            const float q[8] = { 60, 0, 120, 0, 30, 0, 90, 0 };
+            for (int k = 0; k < 8; ++k) r.e->shapes.quad[(size_t) n][(size_t) k] = q[k];
+        }
+        r.run (r.frames (0.3));
+        auto load = [&r] { const auto a = std::chrono::steady_clock::now(); r.run (r.frames (1.0), 64); return 100.0 * std::chrono::duration<double> (std::chrono::steady_clock::now() - a).count(); };
+        const double worst = load();
+        for (int n = 0; n < NUM_SHAPES; ++n) r.e->shapes.y[(size_t) n] = 0.5f;
+        r.run (r.frames (0.3));
+        std::printf ("  copies, eight shapes with four each: %.0f %% of a core at +36 st and an octave over, %.0f %% at 0 st\n", worst, load());
+    }
+}
+
+void testFill()
+{
+    // the untouched square is the dry sound at unity, also turned and with a spread
     {
         Rig r;
         r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
-        r.e->shapes.effect[0] = mode;
+        r.e->shapes.rotation[0] = 70.0f;
+        r.e->shapes.stereo[0] = 1.0f;
         r.run (r.frames (0.4));
         const size_t from = (size_t) r.frames (0.2);
-        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3),
-               std::string ("untouched square, ") + kEffectNames[mode] + ": dry at unity");
+        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3) && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3), "untouched square: dry at unity, turned too");
     }
     // the fill: none or mid grey = nothing, dark = low-pass, light = high-pass, saturated = drive
     {
@@ -692,107 +851,6 @@ void testEffectModes()
     const float quiet = sineRms (200, 0, 0, 0.1f), driven = sineRms (200, 0, 1, 0.1f), loud = sineRms (200, 0, 1, 1.0f);
     check (driven > quiet * 2 && loud < 0.5f, "drive: louder when quiet, never above full scale when loud (" + std::to_string (quiet) + " -> "
                                                    + std::to_string (driven) + ", " + std::to_string (loud) + ")");
-
-    // rotation: the tremolo's speed x 4 at +180
-    auto tremMinima = [] (float rotation)
-    {
-        Rig r;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
-        const float v[8] = { 20, 199, 0, 0, 0, 0, 0, 0 };   // 2 Hz, full depth
-        setValues (r, 0, v);
-        r.e->shapes.rotation[0] = rotation;
-        r.run (r.frames (2.5));
-        int minima = 0;
-        const size_t step = (size_t) r.frames (0.002);
-        for (size_t i = (size_t) r.frames (0.5) + step; i + step < r.L.size(); i += step)
-            if (r.L[i] < r.L[i - step] && r.L[i] <= r.L[i + step] && r.L[i] < 0.02f) ++minima;
-        return minima;
-    };
-    const int m0 = tremMinima (0), m180 = tremMinima (180);
-    check (near (ShellEngine::speedFor (180), 4, 1e-5) && near (ShellEngine::speedFor (-180), 0.25, 1e-5) && m0 >= 3 && m0 <= 5
-               && m180 >= 14 && m180 <= 18,
-           "rotation speeds the effect: " + std::to_string (m0) + " -> " + std::to_string (m180) + " tremolo cycles in 2 s");
-
-    // Filter + Delay: a quarter-beat echo at 120 bpm
-    {
-        Rig r;
-        r.p.bpm = 120;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int i) { return i >= 2000 && i < 2004 ? 0.8f : 0.0f; }));
-        r.e->shapes.effect[0] = (int32_t) EffectMode::FilterDelay;
-        const float v[8] = { 0, 0, 0, 0, 0, EDIT_SIZE * 3.0f / 7.0f, EDIT_SIZE, 0 };
-        setValues (r, 0, v);
-        r.run (r.frames (0.6));   // the level glides in: listen to the second pass
-        r.L.clear();
-        r.run (r.frames (1.2));
-        size_t first = 0;
-        for (size_t i = 0; i < r.L.size(); ++i) if (std::abs (r.L[i]) > 0.1f) { first = i; break; }
-        const size_t echo = first + (size_t) r.frames (0.125);
-        check (near (ShellEngine::delayBeatsFor (3.0f / 7.0f), 0.25, 1e-9) && r.peak (echo - 8, echo + 8) > 0.1f
-                   && r.peak (first + 40, echo - 40) < 0.01f,
-               "Filter + Delay: the echo a quarter beat later");
-    }
-    // Filter + Delay: the low-pass
-    {
-        Rig r;
-        const double w = 2 * 3.141592653589793 * 6000.0 / SR;
-        r.shape (0, 0.5f, 1.0f, makeBuffer ((int) std::lround (std::round (0.5 * 6000.0) / 6000.0 * SR), SR, [w] (int i) { return 0.5f * (float) std::sin (w * i); }));
-        r.e->shapes.effect[0] = (int32_t) EffectMode::FilterDelay;
-        const float v[8] = { EDIT_SIZE, 0, 0, 0, 0, 0, 0, 0 };
-        setValues (r, 0, v);
-        r.run (r.frames (0.8));
-        check (rmsOf (r.L, (size_t) r.frames (0.5), r.L.size()) < 0.01f, "Filter + Delay: 1H all the way in = a closed low-pass");
-    }
-    // Granular / Stutter: with the stutter always on, the sound repeats every slice (1/8 beat)
-    {
-        Rig r;
-        r.p.bpm = 120;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.0123) * (float) std::sin (i * 0.00071); }));
-        r.e->shapes.effect[0] = (int32_t) EffectMode::GranularStutter;
-        const float v[8] = { EDIT_SIZE * 0.5f, EDIT_SIZE, 0, 0, 0, 0, 0, 0 };
-        setValues (r, 0, v);
-        r.run (r.frames (1.0));
-        const size_t slice = (size_t) std::lround (ShellEngine::stutterBeatsFor (0.5f) * 0.5 * SR);
-        // a beat repeat: within each beat most samples equal the ones a slice earlier (the dry sound: almost none)
-        size_t same = 0, total = 0;
-        float level = 0;
-        for (size_t i = (size_t) r.frames (0.5); i < r.L.size(); ++i)
-        {
-            if (std::abs (r.L[i] - r.L[i - slice]) < 1e-5f) ++same;
-            ++total;
-            level = std::max (level, std::abs (r.L[i]));
-        }
-        const float share = (float) same / (float) std::max<size_t> (1, total);
-        check (near (ShellEngine::stutterBeatsFor (0.5f), 0.125, 1e-9) && level > 0.05f && share > 0.6f,
-               "Granular / Stutter: the stutter repeats its slice (1/8 beat): " + std::to_string ((int) (share * 100)) + " % repeated");
-    }
-    // Granular / Stutter: grains
-    {
-        Rig r;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (1.0), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.02); }));
-        Rig d;
-        d.shape (0, 0.5f, 1.0f, makeBuffer (d.frames (1.0), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.02); }));
-        r.e->shapes.effect[0] = (int32_t) EffectMode::GranularStutter;
-        const float v[8] = { 0, 0, 100, EDIT_SIZE, 150, 120, EDIT_SIZE, 100 };
-        setValues (r, 0, v);
-        r.run (r.frames (1.5));
-        d.run (d.frames (1.5));
-        float diff = 0;
-        bool finite = true;
-        for (size_t i = (size_t) d.frames (0.5); i < d.L.size(); ++i) { diff = std::max (diff, std::abs (r.L[i] - d.L[i])); finite = finite && std::isfinite (r.L[i]); }
-        check (finite && diff > 0.05f && r.peak (0, r.L.size()) < 2.0f, "Granular / Stutter: grains add to the sound, bounded");
-    }
-    // a mode change fades out and in (no jump), then the new mode plays
-    {
-        Rig r;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
-        r.run (r.frames (0.2));
-        r.e->shapes.effect[0] = (int32_t) EffectMode::FilterDelay;
-        const size_t at = r.L.size();
-        r.run (r.frames (0.2));
-        float jump = 0, low = 1;
-        for (size_t i = at; i < r.L.size(); ++i) { jump = std::max (jump, std::abs (r.L[i] - r.L[i - 1])); low = std::min (low, std::abs (r.L[i])); }
-        check (jump < 0.01f && low < 0.01f && near (r.L.back(), 0.25, 1e-3), "a mode change fades out and in");
-    }
 }
 
 /** The numbered pitch references: at least three in view in any range (guide §3, 2026-12-22). */
@@ -816,8 +874,8 @@ void testPitchLabels()
     check (three, "pitch labels: at least three in view in every range");
 }
 
-/** The fill's hue: the stereo phase of the effect (owner, 2026-12-21). */
-void testStereoPhase()
+/** The fill's hue: how far apart the copies are, left and right. */
+void testSpread()
 {
     check (near (ShellEngine::stereoFor (0.0f, 1.0f, 1.0f), 0, 1e-6) && near (ShellEngine::stereoFor (1.0f, 1.0f, 1.0f), 0, 1e-6)
                && near (std::abs (ShellEngine::stereoFor (0.5f, 1.0f, 1.0f)), 1, 1e-6) && near (ShellEngine::stereoFor (0.25f, 1.0f, 1.0f), 0.5, 1e-6)
@@ -825,84 +883,19 @@ void testStereoPhase()
                && near (ShellEngine::stereoFor (0.3f, 1.0f, 0.0f), 0, 1e-6) && near (ShellEngine::stereoFor (0.25f, 0.5f, 0.5f), 0.125, 1e-6),
            "stereoFor: red 0, cyan +-1, yellow-green +0.5, blue-violet -0.5; saturation x opacity scale it; grey / transparent 0");
 
-    // an untouched square stays dry in every mode, with any stereo phase
-    for (int mode = 0; mode < kNumEffects; ++mode)
-    {
-        Rig r;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.5), SR, [] (int) { return 0.5f; }));
-        r.e->shapes.effect[0] = mode;
-        r.e->shapes.stereo[0] = 1.0f;
-        r.run (r.frames (0.4));
-        const size_t from = (size_t) r.frames (0.2);
-        check (near (r.peak (from, r.L.size()), 0.25, 1e-3) && near (r.minAbs (from, r.L.size()), 0.25, 1e-3)
-                   && near (rmsOf (r.R, from, r.R.size()), 0.25, 1e-3),
-               std::string ("untouched square with a stereo phase, ") + kEffectNames[mode] + ": dry at unity");
-    }
-
-    // per mode, the same effect with stereo 0 (left = right, as before) and 1 (cyan)
-    auto run = [] (int mode, const float (&v)[8], float stereo, std::function<float (int)> fn, double seconds)
+    auto run = [] (float stereo)
     {
         auto r = std::make_unique<Rig>();
-        r->p.bpm = 120;
-        r->shape (0, 0.5f, 1.0f, makeBuffer (r->frames (1.0), SR, fn));
-        r->e->shapes.effect[0] = mode;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (r->frames (1.0), SR, [] (int i) { return 0.4f * (float) std::sin (i * 0.02); }));
+        const float v[8] = { 60, 40, 0, 0, 70, 30, 0, 0 };   // vertices 1 (left) and 3 (right)
         setValues (*r, 0, v);
         r->e->shapes.stereo[0] = stereo;
-        r->run (r->frames (seconds));
-        return r;
-    };
-    auto maxDiff = [] (const Rig& r, size_t from)
-    {
+        r->run (r->frames (1.5));
         float d = 0;
-        for (size_t i = from; i < r.L.size(); ++i) d = std::max (d, std::abs (r.L[i] - r.R[i]));
+        for (size_t i = (size_t) r->frames (0.5); i < r->L.size(); ++i) d = std::max (d, std::abs (r->L[i] - r->R[i]));
         return d;
     };
-    const auto dc = [] (int) { return 0.5f; };
-    const auto tone = [] (int i) { return 0.4f * (float) std::sin (i * 0.02); };
-
-    // tremolo, 2 Hz full depth: cyan = the right side at its loudest when the left one is at its quietest
-    {
-        const float v[8] = { 20, 199, 0, 0, 0, 0, 0, 0 };
-        const auto same = run ((int) EffectMode::FlangerTremolo, v, 0.0f, dc, 1.5);
-        const auto cyan = run ((int) EffectMode::FlangerTremolo, v, 1.0f, dc, 1.5);
-        const size_t from = (size_t) same->frames (0.5);
-        double corr = 0, nL = 0, nR = 0;
-        for (size_t i = from; i < cyan->L.size(); ++i)
-        {
-            const double a = cyan->L[i] - 0.125, b = cyan->R[i] - 0.125;
-            corr += a * b; nL += a * a; nR += b * b;
-        }
-        corr /= std::sqrt (std::max (1e-12, nL * nR));
-        check (maxDiff (*same, from) <= 0.0f && corr < -0.95,
-               "stereo phase: none = left and right the same; cyan = the tremolo in opposition (correlation " + std::to_string (corr) + ")");
-    }
-    // flanger: the right delay sweeps elsewhere
-    {
-        const float v[8] = { 0, 0, 40, 60, 120, 120, 199, 0 };
-        const auto same = run ((int) EffectMode::FlangerTremolo, v, 0.0f, tone, 1.0);
-        const auto cyan = run ((int) EffectMode::FlangerTremolo, v, 1.0f, tone, 1.0);
-        const size_t from = (size_t) same->frames (0.5);
-        check (maxDiff (*same, from) <= 0.0f && maxDiff (*cyan, from) > 0.05f, "stereo phase: the flanger sweeps the two sides apart");
-    }
-    // Filter + Delay: the filter LFO
-    {
-        const float v[8] = { 120, 60, 0, 199, 120, 0, 0, 0 };
-        const auto same = run ((int) EffectMode::FilterDelay, v, 0.0f, tone, 1.5);
-        const auto cyan = run ((int) EffectMode::FilterDelay, v, 1.0f, tone, 1.5);
-        const size_t from = (size_t) same->frames (0.5);
-        check (maxDiff (*same, from) <= 0.0f && maxDiff (*cyan, from) > 0.02f, "stereo phase: the filter LFO opens one side as it closes the other");
-    }
-    // Granular: the grains spread
-    {
-        const float v[8] = { 0, 0, 100, EDIT_SIZE, 150, 120, EDIT_SIZE, 100 };
-        const auto same = run ((int) EffectMode::GranularStutter, v, 0.0f, tone, 1.5);
-        const auto cyan = run ((int) EffectMode::GranularStutter, v, 1.0f, tone, 1.5);
-        const size_t from = (size_t) same->frames (0.5);
-        bool finite = true;
-        for (size_t i = from; i < cyan->L.size(); ++i) finite = finite && std::isfinite (cyan->L[i]) && std::isfinite (cyan->R[i]);
-        check (maxDiff (*same, from) <= 0.0f && maxDiff (*cyan, from) > 0.05f && finite && cyan->peak (0, cyan->L.size()) < 2.0f,
-               "stereo phase: Granular spreads the grains across the stereo");
-    }
+    check (run (0.0f) <= 0.0f && run (1.0f) > 0.05f, "the hue spreads the copies: none = left and right the same, cyan = apart");
 }
 
 void testBlockSizeIndependence()
@@ -916,13 +909,11 @@ void testBlockSizeIndependence()
         const float q[8] = { 30, 60, EDIT_SIZE - 20, 40, EDIT_SIZE - 30, EDIT_SIZE - 50, 60, EDIT_SIZE };
         for (int k = 0; k < 8; ++k) r.e->shapes.quad[1][(size_t) k] = q[k];
         r.e->shapes.reverse[0] = 1;
-        // the other modes, a fill and a rotation: random grains and the stutter must not depend on the block size either
+        // more copies, a fill and a rotation
         r.shape (2, 0.5f, 0.8f, makeBuffer (r.frames (0.4), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.003); }));
-        r.e->shapes.effect[2] = (int32_t) EffectMode::GranularStutter;
         const float qg[8] = { 120, 199, 100, 199, 100, 100, 199, 120 };
         for (int k = 0; k < 8; ++k) r.e->shapes.quad[2][(size_t) k] = qg[k];
         r.shape (3, 0.4f, 0.8f, makeBuffer (r.frames (0.25), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.05); }));
-        r.e->shapes.effect[3] = (int32_t) EffectMode::FilterDelay;
         const float qf[8] = { 90, 60, 150, 80, 100, 120, 199, 50 };
         for (int k = 0; k < 8; ++k) r.e->shapes.quad[3][(size_t) k] = qf[k];
         r.e->shapes.tone[3] = -0.4f;
@@ -1398,7 +1389,8 @@ void testNoAllocation()
     gTrap = true;
     for (int k = 0; k < (int) (SR * 3 / 512); ++k)
     {
-        r.e->shapes.effect[0] = (k / 40) % kNumEffects;   // switching modes on the way
+        for (int n = 0; n < 8; ++n) r.e->shapes.quad[0][(size_t) n] = (float) ((k * 7 + n * 50) % 200);   // copies that come, go and jump
+        r.e->shapes.rotation[0] = (float) (k % 180);
         r.e->process (in.data(), in.data(), l.data(), rr.data(), 512, r.p);
     }
     gTrap = false;
@@ -1476,20 +1468,23 @@ void testNotANumber()
     const float nan = std::nanf ("");
     Rig r;
     r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
-    r.e->shapes.effect[0] = 1;
+    r.e->shapes.quad[0][0] = 90.0f;
     const Params good = r.p;
     r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = nan;
     r.p.syncToHost = r.p.hostValid = r.p.hostPlaying = true;
     r.p.hostBpm = r.p.hostPpq = (double) nan;
     r.e->shapes.volume[0] = nan;
     r.e->shapes.y[0] = nan;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = nan;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.rotation[0] = r.e->shapes.stereo[0] = nan;
+    r.e->shapes.quad[0][0] = r.e->shapes.quad[0][3] = nan;
     r.input = [nan] (long) { return nan; };
     r.run (r.frames (0.3));
     r.p = good;
     r.e->shapes.volume[0] = 1.0f;
     r.e->shapes.y[0] = 0.5f;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = 0.0f;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.rotation[0] = r.e->shapes.stereo[0] = 0.0f;
+    r.e->shapes.quad[0][0] = 90.0f;
+    r.e->shapes.quad[0][3] = 0.0f;
     r.run (r.frames (0.6));
     bool finite = true;
     for (float v : r.L) finite = finite && std::isfinite (v);
@@ -1565,9 +1560,10 @@ int main (int argc, char** argv)
     testLoopClick();
     testLoopKnock();
     testDetune();
-    testEffects();
-    testEffectModes();
-    testStereoPhase();
+    testEffectsOff();
+    testFill();
+    testCopies();
+    testSpread();
     testPitchLabels();
     testSamplingGain();
     testBlockSizeIndependence();

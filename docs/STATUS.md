@@ -9,12 +9,12 @@ docs/DESIGN.md.
   came after the build they tried.
 - `edit-path` (Edit Paths, DECISIONS) is merged into `main` (PR 10, 9c65ade, 2026-12-31): the owner tried the build of 4f3549a, all OK, Smooth loops too; all the tests clean. No
   second part.
-- `guide-rows` goes into `main` after it, with `field-edge` in it (2026-12-31): the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
+- **Branch `copies`** (from `main`, 2026-12-31): each vertex of the square is a copy of the loop, and the three effect modes are out (owner: DECISIONS "Only Copies", DESIGN §3). The
+  owner liked the copies in the build of ec452bb. To hear: the rotation, which turns their places, and the four new presets. Before a merge: the full tests (both compilers, asan).
+- `guide-rows` is in `main` (PR 11, 9fde674, 2026-12-31), with `field-edge` in it: the owner tried the build of 7055e78 (run 52866687261), all OK; all the tests clean. A shape goes out of
   the field a quarter at most, and its line is over it when there is no room under it (DECISIONS); the guide's rows 39, 40, 42 and 43 (SAMPLING moves but does not fold).
-- Next, both for the owner to decide: the effects, and when v0.1.0 comes out.
-- **The effects are to be thought over again** (owner, 2026-12-31): perhaps they all go. Do not work on them before the owner decides. If they stay, go through them with care first:
-  strange sounds have been heard. First thoughts in `docs/IDEAS.md`.
-- **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is not one of those: it sounds with Effects off too. It measures as a second voice: a recorded note
+- Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
+- **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note
   with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some
   28 % from the left by its pan. A sound of 2 or 3 s lasts 20 s there, mostly under what is heard. The owner confirmed it:
   there was a shape at the bottom edge. Not a bug: hence `field-edge`.

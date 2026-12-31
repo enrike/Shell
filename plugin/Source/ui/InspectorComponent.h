@@ -125,8 +125,8 @@ public:
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
     ixi::ui::ConfirmButton clearSoundBtn { "Clear sound", ixi::ui::StyledButton::danger(), 11.0f };   // enabled while a shape of the card has sound
+    juce::ComboBox recSourceBox;   // SAMPLING
     juce::ComboBox scaleBox;   // SETTINGS: on only with the Scale grid
-    juce::ComboBox effectBox;                                                              // its effect mode
     FillSwatch fillSwatch;
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
@@ -182,7 +182,7 @@ private:
     Txt detuneLbl, detuneVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt speedLbl, speedVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt rotLbl, rotVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
-    Txt effectLbl, fillLbl;
+    Txt fillLbl;
     int shownRegionShape = -1;
 
     // SAMPLING
@@ -190,7 +190,6 @@ private:
     ixi::ui::Badge recBadge;
     RecMeter recMeter;
     Txt recSourceLbl;
-    juce::ComboBox recSourceBox;
     Txt recGainLbl, recGainVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Btn recBtn { {}, Btn::danger(), 12.0f };
     ixi::ui::ConfirmButton clearBtn { "Clear all buffers", Btn::danger(), 11.0f };
