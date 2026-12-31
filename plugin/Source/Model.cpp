@@ -583,6 +583,12 @@ void Model::randomPoints (int i)
     for (int k = 0; k < n; ++k) movePoint (i, k, EDIT_SIZE * (0.05f + 0.95f * rng.nextFloat()), EDIT_SIZE * rng.nextFloat());
 }
 
+void Model::randomFill (int i)
+{
+    const float hue = rng.nextFloat(), saturation = rng.nextFloat(), lightness = 0.15f + 0.7f * rng.nextFloat(), alpha = 0.4f + 0.6f * rng.nextFloat();
+    setFill (i, Colour::fromHSL (hue, saturation, lightness, alpha));
+}
+
 void Model::setPointVolume (int i, int k, float v)
 {
     auto* s = getShape (i);

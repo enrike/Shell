@@ -939,6 +939,16 @@ struct Runner : private Timer
                 m.setSelection ({ 2, 5 });
                 m.show (2);
                 m.setFill (5, Colour (0xffff0000));
+                {
+                    const auto selWas = m.selected;
+                    const Colour were[2] = { m.shapes[2].fill, m.shapes[3].fill }, other = m.shapes[4].fill;
+                    m.setSelection ({ 2, 3 });
+                    c.randomFillBtn.onClick();
+                    check (m.shapes[2].fill != were[0] && m.shapes[3].fill != were[1] && m.shapes[2].fill != m.shapes[3].fill && m.shapes[2].fill.getFloatAlpha() > 0.39f && m.shapes[4].fill == other, "Random Colour: each selected shape its own");
+                    m.setFill (2, were[0]);
+                    m.setFill (3, were[1]);
+                    m.setSelection (selWas);
+                }
                 c.fillSwatch.mouseDown (mouseAt (c.fillSwatch, c.fillSwatch.getLocalBounds().getCentre().toFloat(), ModifierKeys::rightButtonModifier));
                 check (m.shapes[2].fill.getAlpha() == 0 && m.shapes[5].fill.getAlpha() == 0 && near (t.drive[5].load(), 0.0f),
                        "right-click the Fill swatch: no fill (every selected shape)");

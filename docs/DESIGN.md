@@ -165,7 +165,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (shape n, pitch in st, volume in dB, buffer length, fill, rotation, the effect's eight values).
 - **Side panel cards**:
   1. **SHAPE** — the selected shape (the original's edit area): eight coloured buttons to pick a shape (the
-     original's dock, for shapes that move; they show the fill); a small **Fill** swatch under the sliders
+     original's dock, for shapes that move; they show the fill); a small **Fill** swatch and **Random Colour** under the sliders
      (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);

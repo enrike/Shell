@@ -127,6 +127,7 @@ public:
     juce::ComboBox recSourceBox;   // SAMPLING
     juce::ComboBox scaleBox;   // SETTINGS: on only with the Scale grid
     FillSwatch fillSwatch;
+    ixi::ui::StyledButton randomFillBtn { "Random Colour", ixi::ui::StyledButton::normal(), 11.0f };
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },

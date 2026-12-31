@@ -200,6 +200,7 @@ public:
     void removePoint (int i, int k);                   // with its movement
     void removePoints (int i);                         // the loop alone
     void randomPoints (int i);
+    void randomFill (int i);                           // a colour and an opacity that are heard
     void setPointVolume (int i, int k, float volume);  // 0..1
     /** The points of a square with its vertices pulled in from their corners (sessions from before the points): the ones that were in theirs, none. */
     static std::array<bool, 4> pulledIn (const std::array<float, 8>& square);

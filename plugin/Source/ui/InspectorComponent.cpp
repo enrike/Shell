@@ -161,8 +161,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
-           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch });
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch, &randomFillBtn });
     fillLbl.setText ("Fill");
+    randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
+    randomFillBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomFill (k); };
     fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
                            "(high-pass), saturated = drive; the hue spreads the copies left and right (red: all in the middle, cyan: the most); "
                            "the more saturated and opaque, the stronger. Click to change it, right-click: no fill. Acts on the selected shapes, or on all of them when none is selected.");
@@ -395,7 +397,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     for (auto& b : shapeButtons) shapeBody.push_back (b.get());
     for (Component* c : std::initializer_list<Component*> { &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn,
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
-                          &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch })
+                          &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch, &randomFillBtn })
         shapeBody.push_back (c);
     cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
@@ -876,9 +878,10 @@ int InspectorContent::layShape (Rectangle<int> area)
     y += 1;
     at.labelled (speedLbl, speedSlider, &speedVal, 52, 56, 20);
     y += 3;
-    fillLbl.setBounds (ix, y, 52, 20);
-    fillSwatch.setBounds (ix + 64, y, 34, 20);
-    y += 20;
+    fillLbl.setBounds (ix, y + 2, 52, 20);
+    fillSwatch.setBounds (ix + 64, y + 2, 34, 20);
+    randomFillBtn.setBounds (ix + 64 + 34 + 8, y, iw - 64 - 34 - 8, btnH);
+    y += btnH;
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;
