@@ -177,8 +177,7 @@ void ShellEngine::reset() noexcept
         std::fill (std::begin (v.level), std::end (v.level), 0.0f);
         std::fill (std::begin (v.levelT), std::end (v.levelT), 0.0f);
         v.tone = v.toneT = v.drive = v.driveT = v.stereo = v.stereoT = 0;
-        v.toneL.clear();
-        v.toneR.clear();
+        v.fillTone.clear();
         clearCopies (v);
         v.rng = 0x9e3779b9u * (uint32_t) (&v - voice.data() + 1);
     }
@@ -414,6 +413,14 @@ void ShellEngine::readAt (const BufferData& b, double pos, double rate, float& l
 
     const int i = (int) std::floor (pos);
     const float t = (float) (pos - i);
+    if (i >= 1 && i + 2 < len)   // nearly always
+    {
+        const float *x = b.L.data() + i, *y = b.R.data() + i;
+        l = hermite (x[-1], x[0], x[1], x[2], t);
+        r = hermite (y[-1], y[0], y[1], y[2], t);
+        if (clean > 0) { l += (cl - l) * clean; r += (cr - r) * clean; }
+        return;
+    }
     float x[4], y[4];
     for (int n = 0; n < 4; ++n)
     {
@@ -487,19 +494,17 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     drawDetune (v);
 }
 
-void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
+void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
+    v.placed = true;
     const double span = (double) (s1 - s0), reach = span + v.stretch, speed = std::max (1.0e-6, std::abs (v.rate));
     const double pass = span / speed;   // samples of output
     const bool back = v.rate < 0;
     const double now = std::clamp ((back ? s1 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
-    float power = 1;
     for (int k = 0; k < 4; ++k)
     {
         auto& c = v.copies[(size_t) k];
-        const float level = v.level[k];
-        power += level * level;
-        if (level < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
+        if (v.level[k] < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
 
         // How late it is counts from the start of its own pass, so that it holds while the pitch of the shape glides
         auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };
@@ -519,7 +524,8 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
         }
 
         // Higher than the loop it gets to the end before, and begins again; lower, it is cut: either way it starts with the loop's next pass
-        const double ratio = std::exp2 (v.copySt[k] / 12.0), at = std::fmod (u * ratio, 1.0) * reach;
+        if (c.st != v.copySt[k]) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
+        const double ratio = c.ratio, turns = u * ratio, at = (turns - std::floor (turns)) * reach;
         const double target = back ? s1 - at : s0 + at, step = v.rate * reach / span * ratio;
         const double fade = std::max (1.0, std::min (xfadeN, 0.25 * pass / std::max (1.0, ratio)));
         auto& h = c.head;
@@ -536,9 +542,23 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
             h.on = true;
         }
         h.rate = step;
+    }
+}
+
+void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
+{
+    // where each one has to be is looked at every 8 samples: in between it goes on by itself
+    if (frameCounter % 8 == 0 || ! v.placed) placeCopies (v, s0, s1);
+    float power = 1;
+    for (int k = 0; k < 4; ++k)
+    {
+        auto& c = v.copies[(size_t) k];
+        const float level = v.level[k];
+        power += level * level;
+        if (! c.head.on && ! c.tail.on) continue;
         // the fill's stereo phase opens them: 1 and 3 to one side, 2 and 4 to the other
         const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
-        for (Head* p : { &h, &c.tail })
+        for (Head* p : { &c.head, &c.tail })
         {
             if (! p->on) continue;
             float l = 0, r = 0;
@@ -550,7 +570,7 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
             if (p->amp <= 0) p->on = false;
         }
     }
-    v.copyNorm = 1.0f / std::sqrt (power);   // as loud with four copies as with none
+    v.copyNorm = power > 1.0f ? 1.0f / std::sqrt (power) : 1.0f;   // as loud with four copies as with none
 }
 
 void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
@@ -586,6 +606,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.tail.on = false;
             v.started = true;
             for (auto& c : v.copies) { c = {}; c.waiting = true; }
+            v.placed = false;
         }
         wrap (v, s0, s1);
         float cL = 0, cR = 0;
@@ -639,24 +660,32 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     float yL = xL, yR = xR;
 
     // the fill colour: tone (dark = low-pass, light = high-pass) and drive (saturated = soft clipping)
-    if (v.toneMix > 0)
+    if (v.toneMix > 0 || v.drive > 1.0e-4f)
     {
-        float lo, hi;
-        v.toneL.run (yL, v.toneG, v.toneK, lo, hi);
-        yL += v.toneMix * ((v.toneLow ? lo : hi) - yL);
-        v.toneR.run (yR, v.toneG, v.toneK, lo, hi);
-        yR += v.toneMix * ((v.toneLow ? lo : hi) - yR);
+        Stereo y (yL, yR);   // both channels at once
+        if (v.toneMix > 0)
+        {
+            Stereo lo, hi;
+            v.fillTone.run (y, v.toneG, v.toneK, lo, hi);
+            y = y + Stereo (v.toneMix) * ((v.toneLow ? lo : hi) - y);
+        }
+        if (v.drive > 1.0e-4f)
+        {
+            // at four times the rate, or its harmonics fold back; it comes in over the first 2 % of the drive (it is a few samples late)
+            if (! v.driving) { v.over.clear(); v.driving = true; }
+            if (v.drive != v.bentAt)
+            {
+                v.bentAt = v.drive;
+                v.bentK = 1.0f + 5.0f * v.drive;
+                v.bentNorm = v.drive / std::tanh (v.bentK);
+            }
+            const Stereo dry (1.0f - v.drive), k (v.bentK), wet (v.bentNorm);
+            y = y + Stereo (std::min (1.0f, v.drive * 50.0f)) * (v.over.process (y, [&] (Stereo x) { return dry * x + wet * quickTanh (k * x); }) - y);
+        }
+        yL = y.left();
+        yR = y.right();
     }
-    if (v.drive > 1.0e-4f)
-    {
-        // at four times the rate, or its harmonics fold back; it comes in over the first 2 % of the drive (it is a few samples late)
-        if (! v.driving) { v.overL.clear(); v.overR.clear(); v.driving = true; }
-        const float k = 1.0f + 5.0f * v.drive, norm = 1.0f / std::tanh (k), in = std::min (1.0f, v.drive * 50.0f);
-        auto bend = [&v, k, norm] (float x) { return (1.0f - v.drive) * x + v.drive * std::tanh (k * x) * norm; };
-        yL += in * (v.overL.process (yL, bend) - yL);
-        yR += in * (v.overR.process (yR, bend) - yR);
-    }
-    else v.driving = false;
+    if (! (v.drive > 1.0e-4f)) v.driving = false;
 
     outL = yL * v.pl;
     outR = yR * v.pr;
@@ -675,8 +704,7 @@ void ShellEngine::recover (Voice& v) noexcept
 {
     clearCopies (v);
     v.driving = false;   // its filters are cleared when it comes back
-    v.toneL.clear();
-    v.toneR.clear();
+    v.fillTone.clear();
     std::copy (std::begin (v.levelT), std::end (v.levelT), std::begin (v.level));
     v.g = v.gT; v.pl = v.plT; v.pr = v.prT;
     v.tone = v.toneT; v.drive = v.driveT; v.stereo = v.stereoT;

@@ -17,7 +17,11 @@ docs/DESIGN.md.
   Quick tests only so far (g++ 13). Once merged, tell the guide's session that Shell has SAMPLING first.
 - **CPU** (owner, 2026-12-31: 100 % on their laptop, all still; their build, window size and pitch range not known yet): the whole field was drawn 30 times a second. Standalone under Xvfb + JACK
   dummy, eight shapes playing, still: drawing 13 -> 8 % of a core at 1280x960 and 27 -> 9 % at 2560x1600 (5 % when stopped); the audio 4 % without points, 7-10 % with random ones. The engine alone:
-  a fill adds some 8 %, eight shapes at +36 st 18 %, with four points each some 50 %. In `points`; **not confirmed on the laptop**.
+  a fill adds some 8 %, eight shapes at +36 st 18 %, with four points each some 50 %. In `points`.
+  The owner's laptop (ThinkPad T480) with d3ecb83: still 77 %, low notes, four points and fills, and the sound breaks up. The engine alone does not click there (looked for in 20 s loops at six pitches): it does not
+  arrive in time. So: the fill does both channels at once with a quicker tanh (`dsp/Stereo.h`), the copies' places are looked at every 8 samples, and the panel no longer lays itself out 15 times a
+  second. Their case: engine 19-24 -> 8 % of a core, its worst block of 64 samples 77 -> 45 %; drawing 8 -> 5 %, stopped 5 -> 1 %. **Not confirmed on the laptop.**
+- The test "first time: the state brings back the sounds inside by name" failed once in 16 runs (2026-12-31), cause unknown: look at it if it comes back.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note
   with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some

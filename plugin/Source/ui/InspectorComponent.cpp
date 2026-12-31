@@ -449,7 +449,13 @@ void InspectorContent::syncFoldBadges()
     // the fold state may come from the plugin state: lay out again when it differs from the layout
     cards.setOrder (model.cardOrder);
     if (laidOutOpen != std::array<bool, 3> { { model.sessionsOpen, model.settingsOpen, model.shapeOpen } }) setCardOpen (-1, true);
-    else if (getWidth() > 0) resized();   // the badges' widths
+    else if (getWidth() > 0)
+    {
+        // the badges' widths, or the order of the cards: only when they change, as it is asked 15 times a second and laying out draws the whole panel again
+        String key = model.cardOrder.joinIntoString (",") + "|" + String ((int) model.bgImage.valid()) + String ((int) model.bgImage.has()) + String (imgFit.getIdealWidth());
+        for (auto* b : { &shapeBadge, &sessionsBadge, &settingsBadge }) key << "|" << b->getIdealWidth();
+        if (key != laidOutFor) { laidOutFor = key; resized(); }
+    }
 }
 
 void InspectorContent::setCardOpen (int card, bool open)
@@ -558,7 +564,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     }
 
     const double secs = model.bufferSeconds (i);
-    if (shownRegionShape != i) { shownRegionShape = i; region.editor.setPeaks (-1, {}); }
+    if (shownRegionShape != i) { shownRegionShape = i; peaksShown = -1; region.editor.setPeaks (-1, {}); }
     region.setValues (s.regionStart, s.regionEnd, secs);
     const auto& in = model.info[(size_t) i];
     // the shape's buffer (the badge names the shape): length and name, next to Import
@@ -703,7 +709,7 @@ void InspectorContent::tick()
     const int i = model.shown;
     if (model.shapes[(size_t) i].vertexMoving()) for (auto& b : shapeButtons) b->repaint();   // the quad repaints itself
     const auto& peaks = model.peaksOf (i);
-    region.editor.setPeaks (model.info[(size_t) i].peaksKey, peaks);
+    if (const int key = model.info[(size_t) i].peaksKey; key != peaksShown) { peaksShown = key; region.editor.setPeaks (key, peaks); }   // it draws itself again each time, while it is off
     if (model.recSlot() >= 0 || model.isSampling()) for (auto& b : shapeButtons) b->repaint();
 
     if (now - lastRecTick >= 250)

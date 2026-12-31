@@ -36,19 +36,29 @@ Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<fl
     const float sx = r.getWidth() / EDIT_SIZE, sy = r.getHeight() / EDIT_SIZE;
     auto pt = [&] (float x, float y) { return Point<float> (r.getX() + x * sx, r.getY() + y * sy); };
     const auto t = AffineTransform::rotation (degreesToRadians (rotation), r.getCentreX(), r.getCentreY());
-    // from the starting point through the points, and back: one is a line, two a triangle...
-    Path p, square;
+    // a line from the starting point to the first one, and on through the others (owner); from three on they close, between themselves: a figure with a tail, as the original's
+    Path p, inside, square;
     int n = 0;
+    Point<float> first;
     p.startNewSubPath (pt (START_X, START_Y));
-    for (size_t k = 0; k < 4; ++k) if (on[k]) { p.lineTo (pt (q[2 * k], q[2 * k + 1])); ++n; }
-    if (n > 1) p.closeSubPath();
+    for (size_t k = 0; k < 4; ++k)
+    {
+        if (! on[k]) continue;
+        const auto at = pt (q[2 * k], q[2 * k + 1]);
+        p.lineTo (at);
+        if (n++ == 0) { first = at; inside.startNewSubPath (at); }
+        else inside.lineTo (at);
+    }
+    const bool closed = n > 2;
+    if (closed) { p.lineTo (first); inside.closeSubPath(); }
+    inside.applyTransform (t);
     p.applyTransform (t);
     square.addRectangle (r);
     square.applyTransform (t);
     if (fill.getAlpha() > 0)
     {
         g.setColour (fill);
-        g.fillPath (n > 1 || ! box ? p : square);   // it is heard without points too, so it is seen
+        g.fillPath (closed ? inside : square);   // it is heard without a figure too, so it is seen
     }
     if (box)
     {
@@ -56,7 +66,7 @@ Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<fl
         g.strokePath (square, PathStrokeType (1.0f));
     }
     g.setColour (c);
-    if (n > 0) g.strokePath (p, PathStrokeType (thickness, PathStrokeType::mitered, PathStrokeType::rounded));
+    if (n > 0) g.strokePath (p, PathStrokeType (thickness, PathStrokeType::curved, PathStrokeType::rounded));
     const float dot = jlimit (1.5f, 3.0f, r.getWidth() * 0.06f);
     const auto start = pt (START_X, START_Y).transformedBy (t);
     if (box) g.fillEllipse (Rectangle<float> (2 * dot, 2 * dot).withCentre (start));

@@ -29,6 +29,7 @@
 #include "../ixi/source/CleanReader.h"
 #include "../ixi/source/LoopEnds.h"
 #include "Oversampler.h"
+#include "Stereo.h"
 #include "../ixi/snippets/PitchGrid.h"
 #include "../ixi/source/Limiter.h"
 
@@ -274,17 +275,17 @@ private:
     /** State-variable filter (TPT): low-pass and high-pass outputs. */
     struct Svf
     {
-        float ic1 = 0, ic2 = 0;
-        void run (float x, float g, float k, float& lp, float& hp) noexcept
+        Stereo ic1, ic2;
+        void run (Stereo x, float g, float k, Stereo& lp, Stereo& hp) noexcept
         {
             const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
-            const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-            ic1 = 2.0f * v1 - ic1;
-            ic2 = 2.0f * v2 - ic2;
+            const Stereo v3 = x - ic2, v1 = Stereo (a1) * ic1 + Stereo (a2) * v3, v2 = ic2 + Stereo (a2) * ic1 + Stereo (a3) * v3;
+            ic1 = v1 + v1 - ic1;
+            ic2 = v2 + v2 - ic2;
             lp = v2;
-            hp = x - k * v1 - v2;
+            hp = x - Stereo (k) * v1 - v2;
         }
-        void clear() noexcept { ic1 = ic2 = 0; }
+        void clear() noexcept { ic1 = ic2 = Stereo(); }
     };
     /** One more play head on the loop, tied to the main one: it starts again with every pass, `shift` of a pass later. */
     struct Copy
@@ -293,12 +294,16 @@ private:
         bool waiting = false;           // the loop has just started: its first pass has not come yet
         double shift = 0, last = 0;     // both 0..1 of a pass
         double beats = 0;
+        double st = 0;                  // the interval of `ratio`
+        double ratio = 1;
     };
     struct Voice
     {
         std::array<Copy, 4> copies {};
         std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
         double copyBeats[4] {}, copySt[4] {};
+        bool placed = false;            // the copies, since the loop started
+
         float level[4] {}, levelT[4] {};    // glides to levelT
         float copyNorm = 1;
         BufferData* buf = nullptr;
@@ -321,9 +326,10 @@ private:
         float detune = 0, detuneDraw = 0;   // semitones, and what this pass got of them (-1..1)
         float tone = 0, toneT = 0, drive = 0, driveT = 0, stereo = 0, stereoT = 0;
         // the fill's tone filter and drive
-        ixi::Oversampler overL, overR;
+        ixi::OversamplerOf<Stereo> over;
         bool driving = false;
-        Svf toneL, toneR;
+        float bentAt = -1, bentK = 1, bentNorm = 1;   // the curve of a drive of `bentAt`
+        Svf fillTone;
         float toneG = 1, toneK = 1.414f, toneMix = 0;
         bool toneLow = true;
         uint32_t rng = 1;
@@ -339,6 +345,7 @@ private:
     void drawDetune (Voice& v) noexcept;               // a new pass: another detune, at once (no glide)
     void recover (Voice& v) noexcept;               // after a NaN or an infinite: back to silence, or it would stay for ever
     void clearCopies (Voice& v) noexcept;
+    void placeCopies (Voice&, int s0, int s1) noexcept;
     void renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& l, float& r) noexcept;   // on the main head's sample, before it goes on
     float nextRandom (Voice& v) noexcept;           // 0..1
     void takeBuffers() noexcept;

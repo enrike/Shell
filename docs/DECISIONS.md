@@ -313,8 +313,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   0.25 s nothing is dragged, however far the pointer goes; held longer and moved 4 px, it is a drag, and the shape or vertex comes to the pointer.
   What is still is dragged from 2 px on, as before, and M + drag records at once (`ui/ClickOrDrag.h`).
 - **Shapes of 0 to 4 points, tried** (2026-12-31, owner's idea, branch `points`, to compare with the square before deciding): the copies only make sense if a shape says how many it has. A
-  shape starts with none, the loop alone; each point is pulled out of the starting point (the middle of the left edge), where a copy would be the loop itself: no delay, no pitch change. One is a
-  line, two a triangle, four a pentagon. Its box is always drawn, faint, so that one without points can be clicked and dragged. Where a point is no longer says how loud it is: all are as loud
+  shape starts with none, the loop alone; each point is pulled out of the starting point (the middle of the left edge), where a copy would be the loop itself: no delay, no pitch change. Drawn as
+  the owner asked after seeing it: a line from the starting point to the first one and on through the others, closed between themselves from three on (a figure with a tail, as the original's). Its box is always drawn, faint, so that one without points can be clicked and dragged. Where a point is no longer says how loud it is: all are as loud
   as the loop, and the mouse wheel over one changes it. Sessions from before: the vertices that were pulled in are points in the same place, the ones in their corners none. The presets were made again.
 - **No Hide Square button, and a small Fill** (2026-12-31, owner): a click on the background already puts the window away, so the button was one too many (`Q` stays, and says how to bring it
   back); Fill was far too wide for its height: now a small swatch after Speed.

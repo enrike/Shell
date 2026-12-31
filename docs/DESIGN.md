@@ -25,7 +25,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   field's height (600 = the original stage height).
   Not more than a quarter of a shape goes out of it (owner, 2026-12-31): 0 and 1 are at a margin inside the field (`FieldComponent::stage`), and the pitch ruler and guides with them.
 - **Eight shapes**, fixed, as the original (decision 2; configurable maybe later). A shape is drawn as a line from its starting point (the middle of the
-  left edge) through its points and back (`drawShape`), in a faint box, its square, that is clicked and dragged (without points it is all there is);
+  left edge) to its first point and on through the others, that close between themselves from three on: a figure with a tail, as the original's (owner; `drawShape`). In a faint box, its square, that is clicked and dragged;
   1.5 px lines in its colour (black, red, green,
   blue, grey, orange, sea green, violet), **32 units** wide (the original's 24 px, a little larger). Muted: faint
   (25 %). Protected (`lock`): a small umbrella. Selected: the guide's selection frame. While its buffer records: the original's

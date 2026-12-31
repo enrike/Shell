@@ -201,6 +201,8 @@ private:
     ixi::ui::ConfirmButton resetDefaultsBtn { "reset to default", Btn::danger(), 10.0f };   // the last row of SETTINGS
     juce::Rectangle<int> sessionsFold, settingsFold, shapeFold;   // the title lines
     std::array<bool, 3> laidOutOpen { { false, false, true } };   // as setCardOpen's numbers
+    juce::String laidOutFor;   // the badges' widths and the cards' order of the last layout
+    int peaksShown = -1;
     void foldHead (ixi::ui::Heading&, ixi::ui::Badge&, bool open, juce::Rectangle<int>& line, juce::Rectangle<int> card);
     int layShape (juce::Rectangle<int>), laySampling (juce::Rectangle<int>), laySessions (juce::Rectangle<int>), laySettings (juce::Rectangle<int>);   // each card's bottom
     void syncFoldBadges();
