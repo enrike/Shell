@@ -24,8 +24,8 @@ docs/DESIGN.md.
 - The test "first time: the state brings back the sounds inside by name" failed once in 16 runs (2026-12-31), cause unknown: look at it if it comes back.
 - In `points` after the build of f5f1921 : Rotation from 0 to 360 degrees, that turns the points and with them what they sound like (DECISIONS).
 - `points` pushed up to 4747512 (Linux build 52961165370), **the owner has it to try**: CPU and breaks in the sound on their laptop, the rotation, the figures.
-- **The fill's hue as a resonance** (2026-12-31, a trial, the owner has it to hear): red = low, violet = high. They heard no difference between pure red and pure green when the hue only spread the copies.
-  To decide after hearing it: how strong (`PEAK_*` in ShellEngine.cpp), and whether the spread stays.
+- **The fill's hue as a resonance** (2026-12-31, heard by the owner in the build of ea13085: its strength is right): red = low, violet = high. They heard no difference between pure red and pure green when the hue only spread the copies.
+  Its strength: `PEAK_*` in ShellEngine.cpp. The spread stays with it.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
 - **For later** (owner, 2026-12-31): muted shapes are hard to see. `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
