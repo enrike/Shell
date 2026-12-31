@@ -711,6 +711,7 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     const double span = (double) (s1 - s0), pos = v.main.pos;
     const double lo = v.rate < 0 ? s0 - v.stretch : s0, hi = v.rate < 0 ? s1 : s1 + v.stretch;
     if (pos >= lo && pos < hi) return;
+    if (v.tail.on && v.main.amp < 1.0f) return;   // the region dragged over it twice in 5 ms: the first crossfade ends before, or it is cut with a click
     // The end of a pass (or the region or the buffer changed). The next one starts exactly there, so a pass lasts the region
     // divided by the rate; the one that ends fades out under it over what comes after its end (readAt).
     double fade = std::min (xfadeN, 0.5 * span / std::max (1.0e-6, std::abs (v.rate)));   // over before the next end

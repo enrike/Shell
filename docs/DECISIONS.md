@@ -297,6 +297,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   (in it: none, so an untouched square is dry); across = how late, 0 to 2 beats in quarters; up / down = its pitch, an octave each way in semitones, or on the Scale grid's notes.
   A copy starts again with each pass of the loop, so it never runs away from it. One rule for any number of vertices. It covers two of the ideas of `docs/IDEAS.md`: an echo is
   a copy that comes later. The fill's hue spreads the copies; the rotation does nothing yet.
+  First heard by the owner on 2026-12-31: they like it a good deal. They asked whether it minds the region: it does, and now a test says so. That test found a click of the loop itself
+  (older than the copies) while the region is dragged: a second jump cut the crossfade of the first.
 - **Open: the effects** (2026-12-31, owner): that part has to be thought over again, and perhaps they are all taken out. If they stay, they are checked well first, because strange
   sounds have been heard (STATUS).
 - **A shape does not go out of the field more than a quarter** (2026-12-31, owner, who had one half out at the bottom and did not see where a low sound came from): the centres move

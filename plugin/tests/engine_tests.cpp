@@ -741,6 +741,35 @@ void testCopies()
         const double none = level (SR * 0.16);
         check (none < fits * 0.01, "copies: hardly any aliasing (" + std::to_string (20.0 * std::log10 (none / fits)) + " dB)");
     }
+    for (bool reverse : { false, true })
+    {
+        // the region: 300 Hz inside, 1000 Hz before and after it. The copies, an octave over and an octave under, stay in it too
+        auto two = [&] (int i) { return 0.5f * (float) std::sin (2 * 3.14159265358979 * (i > len / 4 && i < 3 * len / 4 ? 300.0 : 1000.0) * i / SR); };
+        const auto r = run (0.6f * EDIT_SIZE, 0.0f, reverse, 4.0, two, [] (Rig& g)
+        {
+            g.e->shapes.regionStart[0] = 0.3f;
+            g.e->shapes.regionEnd[0] = 0.7f;
+            g.e->shapes.quad[0][4] = 0.3f * EDIT_SIZE;   // vertex 3, at the bottom
+        });
+        const size_t from = (size_t) r->frames (2.0), n = (size_t) r->frames (1.5);
+        const double in1 = power (r->L, from, n, 300.0), up = power (r->L, from, n, 600.0), down = power (r->L, from, n, 150.0);
+        const double out = std::max ({ power (r->L, from, n, 1000.0), power (r->L, from, n, 2000.0), power (r->L, from, n, 500.0) });
+        check (in1 > 0.05 && up > 0.02 && down > 0.02 && out < 0.002, std::string ("copies: only the region is read") + (reverse ? ", reversed (" : " (")
+                   + std::to_string (in1) + ", " + std::to_string (up) + ", " + std::to_string (down) + "; outside " + std::to_string (out) + ")");
+    }
+    for (int mode : { (int) EffectMode::Copies, (int) EffectMode::FlangerTremolo })
+    {
+        // and the region moved while it plays: no click, with copies and with the loop alone
+        auto r = run (mode == (int) EffectMode::Copies ? 0.7f * EDIT_SIZE : 0.0f, mode == (int) EffectMode::Copies ? 0.2f * EDIT_SIZE : 0.0f, false, 1.0, [] (int) { return 0.4f; }, [mode] (Rig& g) { g.e->shapes.effect[0] = mode; });
+        r->run (r->frames (3.0), 256, [&] (long f)
+        {
+            r->e->shapes.regionStart[0] = 0.25f + 0.2f * (float) std::sin ((double) f / SR * 4.0);
+            r->e->shapes.regionEnd[0] = 0.75f + 0.2f * (float) std::sin ((double) f / SR * 7.0);
+        });
+        float step = 0;
+        for (size_t i = (size_t) r->frames (0.2); i < r->L.size(); ++i) step = std::max (step, std::abs (r->L[i] - r->L[i - 1]));
+        check (step < 0.004f, std::string (mode == (int) EffectMode::Copies ? "copies" : "the loop alone") + ": no click while the region is dragged (" + std::to_string (step) + ")");
+    }
     {
         // no click: a steady level through the passes, however the copy is cut, moved or the shape's pitch glides
         auto r = run (0.7f * EDIT_SIZE, 0.2f * EDIT_SIZE, false, 1.0, [] (int) { return 0.4f; });
