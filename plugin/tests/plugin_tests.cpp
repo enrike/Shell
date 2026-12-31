@@ -926,16 +926,16 @@ struct Runner : private Timer
                 m.setFill (2, Colour (0x80000000));
                 check (near (t.tone[2].load(), -128.0f / 255.0f) && near (t.drive[2].load(), 0.0f), "black fill at half alpha: half the low-pass tone");
                 m.setFill (2, Colour (0xffff0000));
-                check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f) && near (t.stereo[2].load(), 0.0f),
-                       "pure red fill: no tone, full drive, no spread");
+                check (near (t.tone[2].load(), 0.0f) && near (t.drive[2].load(), 1.0f) && near (t.stereo[2].load(), 0.0f) && near (t.peak[2].load(), 1.0f) && near (t.peakAt[2].load(), 0.0f),
+                       "pure red fill: no tone, full drive, no spread, the lows forward");
                 m.setFill (2, Colour (0xff00ffff));
                 check (near (std::abs (t.stereo[2].load()), 1.0f) && near (t.drive[2].load(), 1.0f), "cyan fill: the most spread");
                 m.setFill (2, Colour (0x8080ff00));   // chartreuse (hue 0.25) at half alpha
                 check (near (t.stereo[2].load(), 0.25f), "chartreuse at half alpha: a quarter of the spread");
                 field.mouseMove (mouseAt (field, field.toPx (m.positionOf (2))));
-                check (field.getTooltip().contains ("spreads the copies 25 %"), "the shape's tooltip shows the spread of the copies");
+                check (field.getTooltip().contains ("spreads the copies 25 %") && field.getTooltip().contains (" (resonance at "), "the shape's tooltip shows what the hue does");
                 m.setFill (2, Colour (0xff808080));
-                check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f) && near (t.stereo[2].load(), 0.0f), "mid grey: neutral");
+                check (std::abs (t.tone[2].load()) < 0.01f && near (t.drive[2].load(), 0.0f) && near (t.stereo[2].load(), 0.0f) && near (t.peak[2].load(), 0.0f), "mid grey: neutral");
                 m.setSelection ({ 2, 5 });
                 m.show (2);
                 m.setFill (5, Colour (0xffff0000));

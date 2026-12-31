@@ -31,8 +31,8 @@ inside a DAW, on Windows, macOS and Linux.
   All in the window at the top left of the field (**Q** hides it); double-click a shape to remove its points. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
-  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue spreads the copies left and right
-  (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) moves its points round the middle, and each one sounds as
+  (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue chooses the frequencies
+  that stand out, from red = low to violet = high, and spreads the copies left and right (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) moves its points round the middle, and each one sounds as
   where it gets to.
 - **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
   them; once cleared they do not come back by themselves.

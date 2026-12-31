@@ -876,6 +876,31 @@ void testFill()
                                                    + std::to_string (driven) + ", " + std::to_string (loud) + ")");
 }
 
+/** The fill's hue: a resonance, low at red and high at violet. */
+void testHue()
+{
+    auto of = [] (float hue, float s, float a) { float amount = 0, at = 0; ShellEngine::fillPeak (hue, s, a, amount, at); return std::pair<float, float> { amount, at }; };
+    check (near (of (0, 1, 1).second, 0, 1e-6) && near (of (0.75f, 1, 1).second, 1, 1e-6) && of (1 / 3.0f, 1, 1).second > 0.4f && of (0.999f, 1, 1).second < 0.01f
+               && near (of (0.3f, 0, 1).first, 0, 1e-6) && near (of (0.3f, 0.5f, 0.5f).first, 0.25, 1e-6),
+           "hue: red low, violet high, no jump round the circle; saturation x opacity scale it");
+    auto level = [] (double hz, float amount, float at)
+    {
+        Rig r;
+        const double w = 2 * 3.141592653589793 * hz / SR;
+        const int len = (int) std::lround (std::round (0.5 * hz) / hz * SR);
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [w] (int i) { return 0.2f * (float) std::sin (w * i); }));
+        r.e->shapes.peak[0] = amount;
+        r.e->shapes.peakAt[0] = at;
+        r.run (r.frames (0.6));
+        return rmsOf (r.L, (size_t) r.frames (0.3), r.L.size());
+    };
+    const float at = of (1 / 3.0f, 1, 1).second;   // green
+    const float mid = ShellEngine::peakHz (at), low = 180, dryLow = level (low, 0, 0), dryMid = level (mid, 0, 0);
+    const float redLow = level (low, 1, 0) / dryLow, redMid = level (mid, 1, 0) / dryMid, greenLow = level (low, 1, at) / dryLow, greenMid = level (mid, 1, at) / dryMid;
+    check (redLow > 1.6f && redMid < 0.5f && greenMid > 1.6f && greenLow < 0.5f,
+           "hue: red brings the lows forward, green the middle (red " + std::to_string (redLow) + ", " + std::to_string (redMid) + "; green " + std::to_string (greenLow) + ", " + std::to_string (greenMid) + ")");
+}
+
 /** The numbered pitch references: at least three in view in any range (guide §3, 2026-12-22). */
 void testPitchLabels()
 {
@@ -941,6 +966,8 @@ void testBlockSizeIndependence()
         setPoints (r, 3, qf);
         r.e->shapes.tone[3] = -0.4f;
         r.e->shapes.drive[3] = 0.5f;
+        r.e->shapes.peak[3] = 0.5f;
+        r.e->shapes.peakAt[3] = 0.6f;
         r.p.sampling = true;
         r.input = [] (long f) { return 0.3f * (float) std::sin ((double) f * 0.02); };
         r.pool.ensureBlanks (ShellEngine::slotSamples (DEFAULT_BEATS, 120, SR), SR);
@@ -1499,14 +1526,14 @@ void testNotANumber()
     r.p.hostBpm = r.p.hostPpq = (double) nan;
     r.e->shapes.volume[0] = nan;
     r.e->shapes.y[0] = nan;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = nan;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = r.e->shapes.peak[0] = r.e->shapes.peakAt[0] = nan;
     r.e->shapes.quad[0][0] = r.e->shapes.quad[0][3] = r.e->shapes.pointVolume[0][1] = nan;
     r.input = [nan] (long) { return nan; };
     r.run (r.frames (0.3));
     r.p = good;
     r.e->shapes.volume[0] = 1.0f;
     r.e->shapes.y[0] = 0.5f;
-    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = 0.0f;
+    r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = r.e->shapes.peak[0] = r.e->shapes.peakAt[0] = 0.0f;
     r.e->shapes.quad[0][0] = 90.0f;
     r.e->shapes.quad[0][3] = 0.0f;
     r.e->shapes.pointVolume[0][1] = 0.0f;
@@ -1588,6 +1615,7 @@ int main (int argc, char** argv)
     testDetune();
     testEffectsOff();
     testFill();
+    testHue();
     testRotation();
     testCopies();
     testSpread();

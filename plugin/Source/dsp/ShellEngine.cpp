@@ -12,6 +12,7 @@ namespace
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.141592653589793;
 
+constexpr float PEAK_WIDTH = 0.5f, PEAK_REST = 0.78f, PEAK_GAIN = 1.5f;   // the fill's resonance: 1 / Q, what the rest loses, what the band gets
 float clampf (float v, float lo, float hi) noexcept { return ! (v >= lo) ? lo   /* also NaN */ : (v > hi ? hi : v); }
 
 float hermite (float xm1, float x0, float x1, float x2, float t) noexcept
@@ -101,6 +102,16 @@ float ShellEngine::stereoFor (float hue, float saturation, float alpha) noexcept
     return clampf (2.0f * h, -1.0f, 1.0f) * clampf (saturation, 0.0f, 1.0f) * clampf (alpha, 0.0f, 1.0f);
 }
 
+void ShellEngine::fillPeak (float hue, float saturation, float alpha, float& amount, float& at) noexcept
+{
+    constexpr float violet = 0.75f;
+    const float h = hue - std::floor (hue);
+    amount = clampf (saturation, 0.0f, 1.0f) * clampf (alpha, 0.0f, 1.0f);
+    at = clampf (h <= violet ? h / violet : (1.0f - h) / (1.0f - violet), 0.0f, 1.0f);
+}
+
+float ShellEngine::peakHz (float at) noexcept { return 180.0f * std::pow (4500.0f / 180.0f, clampf (at, 0.0f, 1.0f)); }
+
 int ShellEngine::slotSamples (int beats, double bpm, double sampleRate, int unit) noexcept
 {
     beats = std::clamp (beats, MIN_BEATS, MAX_BEATS);
@@ -187,7 +198,9 @@ void ShellEngine::reset() noexcept
         std::fill (std::begin (v.level), std::end (v.level), 0.0f);
         std::fill (std::begin (v.levelT), std::end (v.levelT), 0.0f);
         v.tone = v.toneT = v.drive = v.driveT = v.stereo = v.stereoT = 0;
+        v.peak = v.peakT = v.peakAt = v.peakAtT = 0;
         v.fillTone.clear();
+        v.fillPeak.clear();
         clearCopies (v);
         v.rng = 0x9e3779b9u * (uint32_t) (&v - voice.data() + 1);
     }
@@ -394,6 +407,10 @@ void ShellEngine::control (const Params& p) noexcept
         v.toneLow = v.tone < 0;
         v.toneG = gOf (v.toneLow ? 20000.0f * std::pow (300.0f / 20000.0f, -v.tone) : 20.0f * std::pow (3000.0f / 20.0f, v.tone));
         v.toneK = 1.414f;
+        v.peakT = p.effectsOn ? clampf (shapes.peak[i].load (std::memory_order_relaxed), 0.0f, 1.0f) : 0.0f;
+        if (v.peakT > 0) v.peakAtT = clampf (shapes.peakAt[i].load (std::memory_order_relaxed), 0.0f, 1.0f);   // while it goes away it stays where it is
+        if (v.peak <= 1.0e-4f) v.peakAt = v.peakAtT;
+        v.peakG = gOf (peakHz (v.peakAt));
         v.toneMix = clampf (std::abs (v.tone) * 50.0f, 0.0f, 1.0f);
     }
 }
@@ -670,10 +687,12 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     v.tone += (v.toneT - v.tone) * kFx;
     v.drive += (v.driveT - v.drive) * kFx;
     v.stereo += (v.stereoT - v.stereo) * kFx;
+    v.peak += (v.peakT - v.peak) * kFx;
+    v.peakAt += (v.peakAtT - v.peakAt) * kFx;
     float yL = xL, yR = xR;
 
-    // the fill colour: tone (dark = low-pass, light = high-pass) and drive (saturated = soft clipping)
-    if (v.toneMix > 0 || v.drive > 1.0e-4f)
+    // the fill colour: tone (dark = low-pass, light = high-pass) drive (saturated = soft clipping) and a resonance (hue: red = low, violet = high)
+    if (v.toneMix > 0 || v.drive > 1.0e-4f || v.peak > 1.0e-4f)
     {
         Stereo y (yL, yR);   // both channels at once
         if (v.toneMix > 0)
@@ -695,6 +714,14 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             const Stereo dry (1.0f - v.drive), k (v.bentK), wet (v.bentNorm);
             y = y + Stereo (std::min (1.0f, v.drive * 50.0f)) * (v.over.process (y, [&] (Stereo x) { return dry * x + wet * quickTanh (k * x); }) - y);
         }
+        if (v.peak > 1.0e-4f)
+        {
+            // after the drive, whose harmonics it chooses from: the band comes forward and the rest goes back, so that the whole stays about as loud
+            Stereo lo, hi, band;
+            v.fillPeak.run (y, v.peakG, PEAK_WIDTH, lo, hi, &band);
+            y = Stereo (1.0f - PEAK_REST * v.peak) * y + Stereo (PEAK_GAIN * v.peak) * band;
+        }
+        else v.fillPeak.clear();
         yL = y.left();
         yR = y.right();
     }
@@ -718,9 +745,10 @@ void ShellEngine::recover (Voice& v) noexcept
     clearCopies (v);
     v.driving = false;   // its filters are cleared when it comes back
     v.fillTone.clear();
+    v.fillPeak.clear();
     std::copy (std::begin (v.levelT), std::end (v.levelT), std::begin (v.level));
     v.g = v.gT; v.pl = v.plT; v.pr = v.prT;
-    v.tone = v.toneT; v.drive = v.driveT; v.stereo = v.stereoT;
+    v.tone = v.toneT; v.drive = v.driveT; v.stereo = v.stereoT; v.peak = v.peakT; v.peakAt = v.peakAtT;
     v.started = false;   // it starts again at its pitch
 }
 

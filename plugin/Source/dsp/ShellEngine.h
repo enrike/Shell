@@ -140,6 +140,7 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> volume {};                   // 0..1 (drawn as the shape's size), gain = volume³
     std::array<std::atomic<float>, NUM_SHAPES> tone {}, drive {};           // from the fill colour (fillSound)
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
+    std::array<std::atomic<float>, NUM_SHAPES> peak {}, peakAt {};          // from the fill's hue (fillPeak): how much of its resonance, and where (0..1)
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
     std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees: its points, turned round the middle of the square (turnPoint)
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
@@ -261,6 +262,10 @@ public:
         1 and 3 to one side, 2 and 4 to the other), yellow-green +0.5, blue-violet -0.5 (the sides swapped); saturation x opacity
         scales it: grey or no fill = 0 (owner, 2026-12-21, then the phase of the effects). */
     static float stereoFor (float hue, float saturation, float alpha) noexcept;
+    /** The fill's resonance: how much (0..1, saturation x opacity) and where, 0..1 on a logarithmic scale: red = 0 (low), up through yellow, green and blue to violet = 1 (high);
+        the magentas come back down to red, so that there is no jump round the circle. */
+    static void fillPeak (float hue, float saturation, float alpha, float& amount, float& at) noexcept;
+    static float peakHz (float at) noexcept;
     /** Where a point is once its shape is turned (clockwise), round the middle of the edit square. It keeps to a square round the middle, not to a circle, so that it
         never leaves the edit area: a quarter of a turn, or two, are exact. By -degrees, back. */
     static void turnPoint (float& x, float& y, float degrees) noexcept;
@@ -276,11 +281,11 @@ public:
 
 private:
     struct Head { double pos = 0, rate = 0; float amp = 0, step = 0; bool on = false; };
-    /** State-variable filter (TPT): low-pass and high-pass outputs. */
+    /** State-variable filter (TPT): low-pass, high-pass and band-pass outputs. */
     struct Svf
     {
         Stereo ic1, ic2;
-        void run (Stereo x, float g, float k, Stereo& lp, Stereo& hp) noexcept
+        void run (Stereo x, float g, float k, Stereo& lp, Stereo& hp, Stereo* bp = nullptr) noexcept
         {
             const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
             const Stereo v3 = x - ic2, v1 = Stereo (a1) * ic1 + Stereo (a2) * v3, v2 = ic2 + Stereo (a2) * ic1 + Stereo (a3) * v3;
@@ -288,6 +293,7 @@ private:
             ic2 = v2 + v2 - ic2;
             lp = v2;
             hp = x - Stereo (k) * v1 - v2;
+            if (bp != nullptr) *bp = Stereo (k) * v1;   // 1 at its middle
         }
         void clear() noexcept { ic1 = ic2 = Stereo(); }
     };
@@ -329,6 +335,8 @@ private:
         double baseRate = 1;            // the pitch on the grid; negative: reversed
         float detune = 0, detuneDraw = 0;   // semitones, and what this pass got of them (-1..1)
         float tone = 0, toneT = 0, drive = 0, driveT = 0, stereo = 0, stereoT = 0;
+        float peak = 0, peakT = 0, peakAt = 0, peakAtT = 0, peakG = 0.01f;   // the fill's resonance
+        Svf fillPeak;
         // the fill's tone filter and drive
         ixi::OversamplerOf<Stereo> over;
         bool driving = false;

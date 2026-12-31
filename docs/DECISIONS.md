@@ -321,6 +321,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **The rotation moves the points** (2026-12-31, owner): "either it is good for something or we take it out". Turning the points changes where they are, so each sounds as where it gets to, as if
   dragged there by hand; the starting point, the line of reference and the box stay. 0 to 360 degrees, 0 at the left as the other sliders. Not kept: the rotation as the place where the loop starts
   (Claude's; the owner doubted that it could be heard), and a window that turned whole, with nothing changing in the sound.
+- **The fill's hue is a resonance, a trial** (2026-12-31, owner agreed): from pure red to pure green nothing was heard, as the hue only spread the copies and a shape without points has none. Now it
+  chooses the frequencies that stand out, low at red to high at violet. The spread stays meanwhile.
 - **The rotation only turns the drawing** (2026-12-31, owner): turning the places of the copies too (Claude's), with rings in the square to show them, was hard to understand. One rule: the
   vertices place the copies, and nothing else does.
 - **SAMPLING is the first card** (2026-12-31, owner's idea): SAMPLING, SHAPE, SESSIONS, SETTINGS. In Shell one samples first, and at the top its button never moves, as SHAPE is the one

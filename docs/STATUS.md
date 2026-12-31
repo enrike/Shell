@@ -23,9 +23,10 @@ docs/DESIGN.md.
   second. Their case: engine 19-24 -> 8 % of a core, its worst block of 64 samples 77 -> 45 %; drawing 8 -> 5 %, stopped 5 -> 1 %. **Not confirmed on the laptop.**
 - The test "first time: the state brings back the sounds inside by name" failed once in 16 runs (2026-12-31), cause unknown: look at it if it comes back.
 - In `points` after the build of f5f1921 : Rotation from 0 to 360 degrees, that turns the points and with them what they sound like (DECISIONS).
-- `points` pushed up to 254bf2d (Linux build 52959791318), **the owner has it to try**: CPU and breaks in the sound on their laptop, the rotation, the figures. Random Colour next to Fill came after, not pushed.
-- **Open question** (owner: no difference heard from pure red to pure green; true, the hue only spreads the copies, and one without points has none). Proposed, not answered: the hue as a resonance, from red
-  = low to violet = high. The points' order in the drawing could also avoid crossings (proposed, not answered).
+- `points` pushed up to 4747512 (Linux build 52961165370), **the owner has it to try**: CPU and breaks in the sound on their laptop, the rotation, the figures.
+- **The fill's hue as a resonance** (2026-12-31, a trial, the owner has it to hear): red = low, violet = high. They heard no difference between pure red and pure green when the hue only spread the copies.
+  To decide after hearing it: how strong (`PEAK_*` in ShellEngine.cpp), and whether the spread stays.
+- Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
 - **For later** (owner, 2026-12-31): muted shapes are hard to see. `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.

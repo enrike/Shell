@@ -166,7 +166,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
     randomFillBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomFill (k); };
     fillSwatch.setTooltip ("The colour inside the shape, with its opacity: dark = darker sound (low-pass), light = brighter "
-                           "(high-pass), saturated = drive; the hue spreads the copies left and right (red: all in the middle, cyan: the most); "
+                           "(high-pass), saturated = drive; the hue chooses what stands out, from red = low to violet = high, and spreads the copies left and right (cyan: the most); "
                            "the more saturated and opaque, the stronger. Click to change it, right-click: no fill. Acts on the selected shapes, or on all of them when none is selected.");
     fillSwatch.setMouseCursor (MouseCursor::PointingHandCursor);
     fillSwatch.onClick = [this] { openFillPicker(); };

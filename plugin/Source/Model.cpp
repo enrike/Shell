@@ -431,6 +431,10 @@ void Model::pushShape (int i)
     t.tone[n].store (tone, relaxed);
     t.drive[n].store (drive, relaxed);
     t.stereo[n].store (ShellEngine::stereoFor (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha()), relaxed);
+    float peak = 0, peakAt = 0;
+    ShellEngine::fillPeak (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), peak, peakAt);
+    t.peak[n].store (peak, relaxed);
+    t.peakAt[n].store (peakAt, relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.rotation[n].store (s.rotation, relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);

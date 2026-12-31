@@ -23,12 +23,15 @@ static const Colour REC_GREEN { 0xff00c000 };
 static constexpr float SCOPE_GAIN = 115.0f;   // the oscilloscope: pixels for a sound of 1, before it is held at the line's height
 static constexpr double FINISHED_MS = 400.0;   // a slot that has just recorded is green this long
 
-/** " (stereo phase n°)" for a fill whose hue moves the right channel's effect, else empty. */
-static String stereoText (Colour fill)
+/** What a fill's hue does, for the tooltip: " (resonance at n Hz, spreads the copies n %)", else empty. */
+static String hueText (Colour fill)
 {
+    float amount = 0, at = 0;
+    ShellEngine::fillPeak (fill.getHue(), fill.getSaturationHSL(), fill.getFloatAlpha(), amount, at);
+    if (amount < 0.005f) return {};
     const float st = ShellEngine::stereoFor (fill.getHue(), fill.getSaturationHSL(), fill.getFloatAlpha());
-    if (std::abs (st) < 0.005f) return {};
-    return " (spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %)";
+    return " (resonance at " + String (roundToInt (ShellEngine::peakHz (at) / 10.0f) * 10) + " Hz"
+           + (std::abs (st) < 0.005f ? String() : ", spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %") + ")";
 }   // the original's record frame / line / just-recorded slot
 
 Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, const std::array<bool, 4>& on, Colour c, float thickness, Colour fill, bool box)
@@ -1243,7 +1246,7 @@ String FieldComponent::getTooltip()
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
                                                     : String ("empty")) << "\n"
       << "fill: " << (s.fill.getAlpha() == 0 ? String ("none") : "#" + s.fill.toDisplayString (true).toLowerCase())
-      << stereoText (s.fill) << "\n"
+      << hueText (s.fill) << "\n"
       << "rotation: " << String (roundToInt (s.rotation)) << String::fromUTF8 ("\xc2\xb0") << " (Ctrl / Cmd + wheel)\n"
       << (s.moving() || s.vertexMoving() ? "movement: x" + String (s.moveSpeed, 2) + "\n" : String())
       << "copies: ";

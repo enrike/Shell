@@ -107,7 +107,8 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ gain². Read by
   `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
 - **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at
-  four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha. The **hue** spreads the copies (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1): red = all in the middle, cyan
+  four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha. The **hue** is a resonance after the drive (`ShellEngine::fillPeak`, `peakHz`): 180 Hz at red to 4500 Hz at violet, logarithmic, and back down through the
+  magentas; the band comes forward and the rest goes back, by saturation × alpha. It also spreads the copies (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1): red = all in the middle, cyan
   = points 1 and 3 to one side, 2 and 4 to the other; saturation × alpha scales it, grey or no fill = 0.
 - **Effects** off (SETTINGS): neither copies nor fill.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
