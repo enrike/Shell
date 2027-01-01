@@ -2376,13 +2376,9 @@ struct Runner : private Timer
                         off["settings"].getDynamicObject()->removeProperty ("smoothLoops");
                         pm.applySessionJson (off, File());
                         auto& ins = editor->getInspector().content;
-                        const int plain = (m.setParam ("overdub", 0.0f), m.ensureCapacities(), proc->engine.buffers.blankSize.load());
+                        m.setParam ("overdub", 0.0f);
                         ins.overdubBtn.onClick();
-                        m.ensureCapacities();
-                        double longest = 0;
-                        for (const auto& s : m.shapes) if (! s.lock) longest = std::max (longest, std::min (OVERDUB_MAX_S, (double) m.bufferSeconds (s.index)));
-                        const int room = proc->engine.buffers.blankSize.load();
-                        check (m.engineParams().overdub && room >= plain && room >= (int) (longest * proc->engine.sampleRate()), "overdub: its button, and recordings with room for the sounds under them (" + String (plain) + " -> " + String (room) + ")");
+                        check (m.engineParams().overdub, "overdub: its button");
                         ins.overdubBtn.onClick();
                         check (! m.engineParams().overdub, "overdub: off again");
                         check (toEngine && kept && pm.flag ("smoothLoops"), "session: Smooth loops is saved; an older one opens with it on");

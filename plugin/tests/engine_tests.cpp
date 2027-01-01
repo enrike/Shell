@@ -1120,17 +1120,17 @@ void testOverdub()
         r.p.sampling = true;
         r.run (r.e->latency() + 10 + beat * c.beats, 256, [&] (long) { r.pool.collect(); });
         const auto* b = r.pool.bufferOf (0);
-        const int slot = beat * c.beats, was = (int) (c.oldBeats * beat), want = std::max (slot, was), len = b->len.load(), edge = (int) (0.0032 * SR);
-        bool sums = std::abs (len - want) <= 2;
+        const int slot = beat * c.beats, was = (int) (c.oldBeats * beat), want = slot, len = b->len.load(), edge = (int) (0.0032 * SR);
+        bool sums = len == want;
         float step = 0;
-        for (int i = 0; i < std::min (len, want - 2); ++i)
+        for (int i = 0; i < len; ++i)
         {
-            const bool seam = (was < slot && (i % was < edge || i % was > was - edge)) || (was > slot && std::abs (i - slot) < edge);
-            const float expect = OVERDUB_KEEP * 0.4f + (i < slot ? 0.1f : 0.0f);
+            const bool seam = was < slot && (i % was < edge || i % was > was - edge);
+            const float expect = OVERDUB_KEEP * 0.4f + 0.1f;
             if (! seam && std::abs (b->L[(size_t) i] - expect) > 1e-4f) sums = false;
             if (i > 0) step = std::max (step, std::abs (b->L[(size_t) i] - b->L[(size_t) i - 1]));
         }
-        check (sums && step < 0.02f && r.e->status.placed[0].load() == 1, std::string ("overdub, ") + c.name + ": the new one on top of the old one, as long as the longer (" + std::to_string (len) + ", wanted " + std::to_string (want) + "; step " + std::to_string (step) + ")");
+        check (sums && step < 0.02f && r.e->status.placed[0].load() == 1, std::string ("overdub, ") + c.name + ": the new one on top of the old one, as long as the slot (" + std::to_string (len) + ", wanted " + std::to_string (want) + "; step " + std::to_string (step) + ")");
     }
     {   // round after round it builds up, and stays bounded; off, it replaces; an empty shape is a plain recording
         SamplerRig r;

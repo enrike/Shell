@@ -276,7 +276,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
     overdubBtn.setTooltip ("Sampling adds to the sound that each shape has, instead of replacing it: it builds up round after round, and what was there goes down a little each time. "
-                           "The longer of the two is kept whole (up to 30 s). Protect a shape to keep its sound as it is");
+                           "The slot says how long it is: a longer sound is cut, a shorter one goes round. Protect a shape to keep its sound as it is");
     overdubBtn.onClick = [this] { model.toggleParam ("overdub"); syncParams(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
     clearBtn.onConfirm = [this] { model.clearAllBuffers(); };

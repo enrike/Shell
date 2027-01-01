@@ -306,7 +306,6 @@ public:
     void takePeaks (float& l, float& r);
     void takeInputPeaks (float& l, float& r);
     double bufferSeconds (int i) const;            // 0 = empty
-    void ensureCapacities();                       // blank buffers with room for the next recordings
     const std::vector<float>& peaksOf (int i);     // for the Region editor (updated while it records)
 
     // ---- buffers ----
@@ -370,6 +369,7 @@ private:
     bool copyBuffer (int from, const std::set<int>& to);   // the buffer, region and reverse; false: no memory
     void timerCallback() override;
     void pushSequence();
+    void ensureCapacities();
     void resetShapes (bool randomPlaces);
     std::unique_ptr<BufferData> readAudio (juce::AudioFormatReader& reader, const juce::String& name, juce::String& error) const;
     std::unique_ptr<BufferData> readBuiltIn (const juce::String& name, juce::String& error) const;   // nullptr: no such sound

@@ -169,9 +169,8 @@ struct BufferSlots
     std::atomic<uint32_t> blockSeq { 0 };                           // odd while the audio thread is in process()
 };
 
-/** Overdub: what was there goes down this much at every recording over it, so that it can go on for ever without ending up too loud; and the longest sound that it keeps whole. */
+/** Overdub: what was there goes down this much at every recording over it, so that it can go on for ever without ending up too loud. */
 constexpr float OVERDUB_KEEP = 0.85f;
-constexpr double OVERDUB_MAX_S = 30.0;
 
 struct Params
 {
@@ -417,11 +416,11 @@ private:
     SamplerState sState = SamplerState::Idle;
     int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...
     int nextShape = 0;                   // ...and the shapes that are not locked
-    // Overdub: the sound under the recording is added to it sample by sample as it goes, so that nothing big is left for the moment in which it ends
+    // Overdub: the sound under the recording is added to it sample by sample as it goes, not all at once when it ends. The slot says how long the result is
     int overShape = -1;                 // whose sound it is, and who gets the recording
     const BufferData* over = nullptr;   // nullptr: a plain recording, or the sound was changed meanwhile
     double overRate = 1;                // of that sound, in samples of it per sample here
-    int overLen = 0, overDone = 0;      // its length here; and how far what comes after the slot is copied
+    int overLen = 0;                    // its length here
     void overAt (int k, float& l, float& r) const noexcept;
     int recPos = 0, recLen = 0;
     int scopeCount = 0, scopeEvery = 4;  // samples in the scope's next point, and how many make one

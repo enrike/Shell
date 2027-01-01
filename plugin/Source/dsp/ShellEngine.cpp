@@ -278,7 +278,7 @@ bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
         if (const int s = (nextSlot + k) % NUM_SHAPES; shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) != 0) slot = s;
     if (slot < 0) return false;
     const int slotBeats = shapes.beats[(size_t) slot].load (std::memory_order_relaxed);
-    const int slotLen = slotSamples (slotBeats, bpm, srD, shapes.slotUnit.load (std::memory_order_relaxed));
+    const int need = slotSamples (slotBeats, bpm, srD, shapes.slotUnit.load (std::memory_order_relaxed));
     over = nullptr;
     overShape = -1;
     overLen = 0;
@@ -292,7 +292,6 @@ bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
             overRate = sameRate (was->sr, srD) ? 1.0 : was->sr / srD;
             overLen = std::max (2, (int) ((double) was->len.load (std::memory_order_relaxed) / overRate));
         }
-    const int need = std::max (slotLen, overLen);   // the longer of the two is kept whole
     // a blank buffer: one with room, else the biggest (the sound is cut, the slot still lasts what it says)
     int best = -1, room = 1;
     for (int k = 0; k < BufferSlots::NUM_BLANKS; ++k)
@@ -306,9 +305,7 @@ bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
     recBuf = b;
     recSlot = slot;
     recPos = 0;
-    recLen = slotLen;
-    overDone = slotLen;
-    overLen = std::min (overLen, b->capacity);
+    recLen = need;
     status.recBeats.store (slotBeats, std::memory_order_relaxed);
     sState = SamplerState::Recording;
     return true;
@@ -321,7 +318,7 @@ void ShellEngine::finishRecording() noexcept
     recBuf = nullptr;
     recSlot = -1;
     nextSlot = (slot + 1) % NUM_SHAPES;
-    b->len.store (std::min (over != nullptr ? std::max (recLen, overDone) : recLen, b->capacity), std::memory_order_relaxed);
+    b->len.store (std::min (recLen, b->capacity), std::memory_order_relaxed);
     b->ends.make (b->L.data(), b->R.data(), b->len.load (std::memory_order_relaxed), b->sr);
     b->version.fetch_add (1, std::memory_order_relaxed);
     status.lastRecorded.store (slot, std::memory_order_relaxed);
@@ -967,20 +964,10 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         {
             if (recPos < recBuf->capacity)
             {
-                float oL2 = 0, oR2 = 0, g = 1;
-                if (over != nullptr)
-                {
-                    overAt (recPos, oL2, oR2);
-                    if (overLen > recLen) g = std::min (1.0f, (float) (recLen - recPos) / (float) (0.003 * srD));   // the new one ends in the middle of the old one
-                }
-                recBuf->L[(size_t) recPos] = g * sL + oL2;
-                recBuf->R[(size_t) recPos] = g * sR + oR2;
-            }
-            if (over != nullptr && overLen > recLen)
-            {
-                // and what comes after the slot, a little at a time, to be ready when it ends
-                const int upTo = recLen + (int) ((int64_t) (overLen - recLen) * (recPos + 1) / recLen);
-                for (; overDone < upTo; ++overDone) overAt (overDone, recBuf->L[(size_t) overDone], recBuf->R[(size_t) overDone]);
+                float wasL = 0, wasR = 0;
+                if (over != nullptr) overAt (recPos, wasL, wasR);
+                recBuf->L[(size_t) recPos] = sL + wasL;
+                recBuf->R[(size_t) recPos] = sR + wasR;
             }
             if (++recPos >= recLen)
             {
