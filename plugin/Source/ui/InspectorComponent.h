@@ -117,6 +117,7 @@ public:
     std::vector<std::unique_ptr<SceneButton>> sceneButtons;
     ixi::ui::StyledButton loadSceneBtn { "Load", ixi::ui::StyledButton::dark(), 11.0f };
     ixi::ui::ConfirmButton saveSceneBtn { "Save", ixi::ui::StyledButton::normal(), 11.0f };   // asks before it writes over one
+    juce::ComboBox sceneBarsBox;   // by hand, or every so many bars
     juce::Slider sceneTime { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     ixi::SessionRow sessionRow { "Shell" };
     QuadEditor quad;   // the shape's square: ShellEditor puts it over the field, not in the panel
@@ -223,7 +224,7 @@ private:
     // the cards that fold: all but SAMPLING (sampling is Shell's centre)
     ixi::ui::Heading scenesHead { "Scenes" };
     ixi::ui::Badge scenesBadge;                        // closed: the one chosen
-    Txt sceneTimeLbl, sceneTimeVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt sceneBarsLbl, sceneTimeLbl, sceneTimeVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     bool sceneMoving = false;
     int armedScene = 0;   // the one chosen at the last sync
     ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };

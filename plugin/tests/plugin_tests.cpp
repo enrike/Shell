@@ -2526,6 +2526,70 @@ struct Runner : private Timer
                             m.selectOnly (2);
                         }
                         {
+                            // scenes by themselves, every so many bars
+                            const auto spPtr = std::make_unique<ShellProcessor>();
+                            auto& sp = *spPtr;
+                            sp.setRateAndBufferSizeDetails (48000.0, 512);
+                            sp.prepareToPlay (48000.0, 512);
+                            auto& sm = sp.model;
+                            sm.newSession();
+                            sm.setParam ("syncToHost", 0.0f);
+                            sm.setParam ("bpm", 120.0f);   // a bar: 2 s
+                            check (sm.sceneBars == 0 && ! sm.toSessionJson().hasProperty ("sceneBars"), "scenes alone: by hand at first");
+                            for (int n : { 1, 2, 5 }) { sm.setVolume (0, 0.1f * (float) n); sm.saveScene (n); }
+                            sm.setSceneSeconds (0.0f);
+                            sm.chooseScene (7);   // it stays
+                            sm.setSceneBars (2);
+                            std::vector<int> went;
+                            std::vector<double> when;
+                            AudioBuffer<float> b (2, 512);
+                            MidiBuffer midi;
+                            auto run = [&] (double seconds)
+                            {
+                                for (int k = 0; k < (int) (seconds * 48000.0 / 512.0); ++k)
+                                {
+                                    b.clear();
+                                    sp.processBlock (b, midi);
+                                    const int at = sm.sceneAt;
+                                    sm.watchBars();
+                                    sm.stepScene();
+                                    if (sm.sceneAt != at) { went.push_back (sm.sceneAt); when.push_back (sm.beatNow()); }
+                                }
+                            };
+                            run (5.0);
+                            const bool still = went.empty();   // stopped
+                            sm.setParam ("play", 1.0f);
+                            run (17.0);
+                            bool onBars = when.size() == 4;
+                            for (size_t k = 0; k < when.size(); ++k) onBars = onBars && when[k] - 8.0 * (double) (k + 1) > -1e-6 && when[k] - 8.0 * (double) (k + 1) < 0.05;
+                            String seen;
+                            for (size_t k = 0; k < when.size(); ++k) seen << (k > 0 ? ", " : "") << went[k] + 1 << " at " << String (when[k], 3);
+                            seen << "; volume " << sm.shapes[0].volume << (still ? "" : "; before Play");
+                            check (still && onBars && went == std::vector<int> ({ 1, 2, 5, 1 }) && sm.scene == 7 && std::abs (sm.shapes[0].volume - 0.1f) < 1e-4f,
+                                   "scenes alone: on the bars, the full ones only, round and round; the one chosen stays (" + seen + ")");
+                            sm.setSceneSeconds (60.0f);
+                            went.clear();
+                            run (4.0);   // in real time it is an instant: what matters is how long it was going to take
+                            check (went.size() == 1 && sm.sceneLength() < 4.01 && sm.sceneLength() > 3.9, "scenes alone: on the way no longer than its bars");
+                            const var js = sm.toSessionJson();
+                            sm.setSceneBars (0);
+                            went.clear();
+                            run (9.0);
+                            check (went.empty(), "scenes alone: by hand again, nothing changes");
+                            sm.applySessionJson (js, {});
+                            check ((int) js["sceneBars"] == 2 && sm.sceneBars == 2 && sm.sceneAt == -1, "scenes alone: in the session");
+                            auto& lc = editor->getInspector().content;
+                            m.saveScene (0);
+                            m.chooseScene (3);
+                            lc.sceneBarsBox.setSelectedId (5, sendNotificationSync);
+                            check (m.sceneBars == 4 && lc.sceneBarsBox.getText() == "every 4 bars", "scenes alone: the menu of the card");
+                            snapshot ("scenes_alone.png");
+                            lc.sceneBarsBox.setSelectedId (1, sendNotificationSync);
+                            check (m.sceneBars == 0, "scenes alone: the menu back to by hand");
+                            m.emptyScene (0);
+                            m.chooseScene (0);
+                        }
+                        {
                             // scenes, in an app of their own
                             const auto spPtr = std::make_unique<ShellProcessor>();
                             auto& sp = *spPtr;

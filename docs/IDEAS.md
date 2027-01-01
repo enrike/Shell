@@ -25,5 +25,5 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 
 ## Scenes: what may follow
 
-The scenes are done (DECISIONS). Perhaps: keys, MIDI notes or the host to call them; going from one to the next by themselves every so many bars. The guide's session has been told how they
+The scenes are done (DECISIONS). Perhaps: keys, MIDI notes or the host to call them. The guide's session has been told how they
 are, to evaluate for the owner in which other apps they are worth having (2027-01-01).

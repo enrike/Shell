@@ -108,6 +108,7 @@ struct BufferInfo
 };
 
 constexpr int NUM_SCENES = 8;
+constexpr int MAX_SCENE_BARS = 32;
 constexpr float MAX_SCENE_SECONDS = 300.0f, DEFAULT_SCENE_SECONDS = 2.0f;
 juce::String formatSceneTime (float seconds);   // "at once", "2.5 s", "45 s", "2m 30s"
 
@@ -357,8 +358,15 @@ public:
     /** The shapes go to scene n in sceneSeconds. What moves the same way in it goes on moving; the other movements stop now, and the scene's start together at the end.
         What the user changes on the way stays as the user puts it. */
     void loadScene (int n);
+    /** The scenes by themselves: every so many bars the shapes go to the next full one, round and round; 0 = only by hand. By the position in the song, on its bars, while it plays.
+        The one chosen for Load and Save stays, so that it does not change under the user's hand. */
+    void setSceneBars (int bars);
+    int sceneBars = 0;
+    int sceneAt = -1;                              // the last one loaded or saved; -1: none yet
+    void watchBars();                              // the timer does it, 60 times a second
     /** 0..1 while the shapes are on their way; < 0: they are not. */
     float sceneProgress() const;
+    double sceneLength() const { return sceneMs / 1000.0; }   // in seconds
     int sceneBound() const { return sceneGoal; }   // for which
     void stepScene();                              // the timer does it, 30 times a second, or 15 in the long ones
 
@@ -424,10 +432,13 @@ private:
     /** One thing of a shape on its way to a scene: another value than the last one written is the user's, and it is left alone. */
     struct SceneGlide { Shape from, to, last; bool place = false, volume = false, fill = false, rotation = false, detune = false, chance = false, speed = false, region = false; std::array<bool, 4> point {}; };
     std::array<SceneGlide, NUM_SHAPES> sceneGlides;
+    void goToScene (int n, double seconds);
     double sceneStart = 0.0, sceneMs = 0.0;
+    bool barsSeen = false;     // the position below is from this time playing
+    double lastSeenBeat = 0.0;
     bool sceneOn = false;
     int sceneGoal = 0;
-    struct SceneTimer : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } } sceneTimer;
+    struct SceneTimer : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } } sceneTimer, barTimer;
     void applyLook (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
 
     ShellEngine& engine;

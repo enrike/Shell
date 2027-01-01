@@ -334,6 +334,7 @@ Model::~Model()
 {
     stopTimer();
     sceneTimer.stopTimer();
+    barTimer.stopTimer();
     for (int k = 0; k < 2000 && writer.getNumJobs() > 0; ++k) Thread::sleep (5);   // a state that has been handed over names these files
     writer.removeAllJobs (true, 10000);
     loader.removeAllJobs (true, 10000);
@@ -1495,7 +1496,7 @@ void Model::saveScene (int n)
 {
     if (n < 0 || n >= NUM_SCENES) return;
     scenes[(size_t) n] = { true, shapes };
-    scene = n;
+    scene = sceneAt = n;
     notifyScenes();
     notifyToast ("Saved in scene " + String (n + 1) + ".");
 }
@@ -1524,6 +1525,40 @@ void Model::loadScene (int n)
     if (n < 0 || n >= NUM_SCENES) return;
     chooseScene (n);
     if (! scenes[(size_t) n].used) { notifyToast ("Scene " + String (n + 1) + " is empty: Save writes the shapes in it.", true); return; }
+    goToScene (n, sceneSeconds);
+}
+
+void Model::setSceneBars (int bars)
+{
+    sceneBars = jlimit (0, MAX_SCENE_BARS, bars);
+    barsSeen = false;
+    barTimer.tick = [this] { watchBars(); };
+    if (sceneBars > 0) barTimer.startTimerHz (60); else barTimer.stopTimer();
+    notifyScenes();
+}
+
+void Model::watchBars()
+{
+    if (sceneBars <= 0 || ! isPlaying()) { barsSeen = false; return; }
+    const double every = sceneBars * (double) BEATS_PER_BAR, beat = beatNow();
+    const double part = std::floor (beat / every + 1e-9), before = std::floor (lastSeenBeat / every + 1e-9);
+    // a host that goes round a loop comes back from its end, which is a bar too; any other jump only moves the position
+    const bool round = beat < lastSeenBeat && (before + 1.0) * every - lastSeenBeat < 1.0;
+    const bool due = barsSeen && (round || exactlyEqual (part, before + 1.0));
+    barsSeen = true;
+    lastSeenBeat = beat;
+    if (! due) return;
+    for (int k = 1; k <= NUM_SCENES; ++k)
+    {
+        const int n = (sceneAt + k + NUM_SCENES) % NUM_SCENES;
+        if (! scenes[(size_t) n].used) continue;
+        if (n != sceneAt) goToScene (n, std::min ((double) sceneSeconds, every * 60.0 / std::max (1.0, (double) bpmNow())));   // it gets there before the next one
+        return;
+    }
+}
+
+void Model::goToScene (int n, double seconds)
+{
     sceneOn = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
@@ -1559,12 +1594,13 @@ void Model::loadScene (int n)
         g.from = g.last = s;
         pushShape (i);
     }
-    sceneGoal = n;
+    sceneGoal = sceneAt = n;
     sceneStart = Time::getMillisecondCounterHiRes();
-    sceneMs = sceneSeconds * 1000.0;
+    sceneMs = seconds * 1000.0;
     sceneOn = true;
     sceneTimer.tick = [this] { stepScene(); };
-    sceneTimer.startTimerHz (sceneSeconds > 10.0f ? 15 : 30);   // each step is small in a long one: half the drawing
+    sceneTimer.startTimerHz (seconds > 10.0 ? 15 : 30);   // each step is small in a long one: half the drawing
+    notifyScenes();
     stepScene();
 }
 
@@ -1658,6 +1694,8 @@ void Model::scenesFromJson (const var& data)
     scenes = {};
     scene = (int) num (data["scene"], 0, NUM_SCENES - 1, 0);
     sceneSeconds = (float) num (data["sceneSeconds"], 0, MAX_SCENE_SECONDS, DEFAULT_SCENE_SECONDS);
+    sceneAt = -1;
+    setSceneBars ((int) num (data["sceneBars"], 0, MAX_SCENE_BARS, 0));
     if (const auto* arr = data["scenes"].getArray())
         for (int n = 0; n < std::min (NUM_SCENES, arr->size()); ++n)
             if (const auto* each = (*arr)[n].getArray(); each != nullptr && each->size() == NUM_SHAPES)
@@ -1777,6 +1815,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         root->setProperty ("scene", scene);
     }
     if (! exactlyEqual (sceneSeconds, DEFAULT_SCENE_SECONDS)) root->setProperty ("sceneSeconds", r4 (sceneSeconds));
+    if (sceneBars > 0) root->setProperty ("sceneBars", sceneBars);
     root->setProperty ("selected", sel);
     root->setProperty ("shown", shown);
     return var (root.release());

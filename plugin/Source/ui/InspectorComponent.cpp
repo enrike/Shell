@@ -94,6 +94,11 @@ void SceneButton::paint (Graphics& g)
     }
     g.setColour (chosen ? Colour (0xff2563eb) : full ? slate700 : slate200);
     g.drawRoundedRectangle (chosen ? r.reduced (0.5f) : r, 3.0f, chosen ? 2.0f : 1.0f);
+    if (model.sceneBars > 0 && model.sceneAt == index)   // by themselves: the one they are in, which need not be the one chosen
+    {
+        g.setColour (Colour (0xff60a5fa));
+        g.fillRoundedRectangle (r.reduced (4.0f, 3.0f).removeFromBottom (3.0f), 1.5f);
+    }
     g.setColour (full ? Colours::white : muted);
     g.setFont (sans (11.0f, full));
     g.drawText (String (index + 1), getLocalBounds(), Justification::centred);
@@ -347,7 +352,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
 
     // ---------------- SCENES
-    add ({ &scenesHead, &scenesBadge, &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal });
+    add ({ &scenesHead, &scenesBadge, &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal, &sceneBarsLbl, &sceneBarsBox });
     for (int i = 0; i < NUM_SCENES; ++i)
     {
         sceneButtons.push_back (std::make_unique<SceneButton> (model, i));
@@ -359,6 +364,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     saveSceneBtn.setTooltip ("Writes how the shapes are now in the scene chosen (click twice if there is one there). The scenes are saved with the session");
     saveSceneBtn.asks = [this] { return model.scenes[(size_t) model.scene].used; };
     saveSceneBtn.onConfirm = [this] { model.saveScene (model.scene); };
+    sceneBarsLbl.setText ("Change");
+    for (const int bars : { 0, 1, 2, 4, 8, 16, 32 }) sceneBarsBox.addItem (bars == 0 ? String ("by hand") : bars == 1 ? String ("every bar") : "every " + String (bars) + " bars", bars + 1);
+    sceneBarsBox.setTooltip ("By themselves: every so many bars of 4 beats, while it plays, the shapes go to the next scene that is full, and after the last one to the first. The line under a number says which one they are in");
+    sceneBarsBox.onChange = [this] { if (! updating && sceneBarsBox.getSelectedId() > 0) model.setSceneBars (sceneBarsBox.getSelectedId() - 1); };
     sceneTimeLbl.setText ("Time");
     {
         // exponential: a quarter of the way is 1.6 s, half 10 s, three quarters 56 s, and the end 5 min
@@ -483,7 +492,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         shapeBody.push_back (c);
     cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
-    std::vector<Component*> scenesBody { &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal };
+    std::vector<Component*> scenesBody { &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal, &sceneBarsLbl, &sceneBarsBox };
     for (auto& b : sceneButtons) scenesBody.push_back (b.get());
     cards.add ("scenes", scenesBody, [this] (Rectangle<int> r) { return layScenes (r); });
     cards.add ("sessions", {}, [this] (Rectangle<int> r) { return laySessions (r); });
@@ -528,6 +537,7 @@ void InspectorContent::syncScenes()
     armedScene = model.scene;
     sceneTime.setValue (model.sceneSeconds, dontSendNotification);
     sceneTimeVal.setText (formatSceneTime (model.sceneSeconds));
+    sceneBarsBox.setSelectedId (model.sceneBars + 1, dontSendNotification);
     for (auto& b : sceneButtons) b->repaint();
     syncFoldBadges();
 }
@@ -1077,6 +1087,7 @@ int InspectorContent::layScenes (Rectangle<int> area)
     at.rowOf ({ &loadSceneBtn, &saveSceneBtn }, btnH);
     y += 4;
     at.labelled (sceneTimeLbl, sceneTime, &sceneTimeVal, 52, 56, 20);
+    at.labelled (sceneBarsLbl, sceneBarsBox, nullptr, 52, 0, 22);
     y += cardPad;
     return y;
 }
