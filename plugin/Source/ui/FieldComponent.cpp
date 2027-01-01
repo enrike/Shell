@@ -1156,6 +1156,10 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     ways.addItem (20, "forward", true, s.way() == Shape::Way::Forward);
     ways.addItem (21, "reverse", true, s.way() == Shape::Way::Back);
     ways.addItem (22, "mirror (there and back)", true, s.way() == Shape::Way::Mirror);
+    ways.addSeparator();
+    ways.addItem (23, "free", true, s.start == Shape::Start::Free);
+    ways.addItem (24, "begins on a beat", true, s.start == Shape::Start::Beat);
+    ways.addItem (25, "begins on a bar", true, s.start == Shape::Start::Bar);
     m.addSubMenu ("loop", ways);
     m.addItem (3, String::fromUTF8 ("import sound\xe2\x80\xa6"));
     for (int k = 0; k < NUM_SHAPES; ++k)
@@ -1201,6 +1205,7 @@ void FieldComponent::showShapeMenu (int index)
         {
             case 1: for (int k : targets) md.setMute (k, mute); break;
             case 20: case 21: case 22: for (int k : targets) md.setWay (k, (Shape::Way) (r - 20)); break;
+            case 23: case 24: case 25: for (int k : targets) md.setLoopStart (k, (Shape::Start) (r - 23)); break;
             case 3: if (safe->onImport) safe->onImport (targets); break;
             case 13: md.clearSound (targets); break;
             case 4: md.setLocks (targets, lock); break;

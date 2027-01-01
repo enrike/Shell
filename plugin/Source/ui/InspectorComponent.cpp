@@ -200,7 +200,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn });
     fillLbl.setText ("Fill");
     randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
@@ -273,6 +273,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     soloBtn.onClick = [this] { model.setSolo (! model.solo); };
     reverseBtn.setTooltip ("How the loop plays; a click goes to the next: Forward, Reverse (backwards), Mirror (there and back). Acts on the selected shapes, or on all of them when none is selected.");
     reverseBtn.onClick = [this] { nextWay(); };
+    startBtn.setTooltip ("When each repetition of the loop begins; a click goes to the next: Free (as soon as the one before ends), Beat (on a beat, with silence until it comes), Bar (on a bar of 4 beats). Acts on the selected shapes, or on all of them when none is selected.");
+    startBtn.onClick = [this] { nextStart(); };
     lockBtn.setTooltip ("Protect the sound: sampling does not record over it, it goes on to the next shape (one at least always stays unprotected); lit when every one is protected. Acts on the selected shapes, or on all of them when none is selected.");
     lockBtn.onClick = [this] { toggleOnCard (2); };
     importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is protected (Protect). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
@@ -470,7 +472,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- the cards (guide §3): they move, and all but SAMPLING fold (owner)
     std::vector<Component*> shapeBody;
     for (auto& b : shapeButtons) shapeBody.push_back (b.get());
-    for (Component* c : std::initializer_list<Component*> { &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn,
+    for (Component* c : std::initializer_list<Component*> { &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn,
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
                           &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn })
         shapeBody.push_back (c);
@@ -634,6 +636,13 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     soloBtn.setStyle (model.solo ? Btn::play() : Btn::normal());
     reverseBtn.setButtonText (! sameWay ? "Mixed" : way == Shape::Way::Mirror ? "Mirror" : way == Shape::Way::Back ? "Reverse" : "Forward");
     reverseBtn.setStyle (togglesLit[1] ? Btn::active() : Btn::normal());
+    {
+        const auto start = model.shapes[(size_t) *targets.begin()].start;
+        bool same = true;
+        for (int k : targets) same = same && model.shapes[(size_t) k].start == start;
+        startBtn.setButtonText (! same ? "Mixed" : start == Shape::Start::Bar ? "Bar" : start == Shape::Start::Beat ? "Beat" : "Free");
+        startBtn.setStyle (same && start != Shape::Start::Free ? Btn::active() : Btn::normal());
+    }
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
     for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &values3, (Component*) &values4, (Component*) &bufferInfo })
@@ -714,6 +723,18 @@ void InspectorContent::toggleOnCard (int which)
     for (int k : targets) all = all && isOn (k);
     if (which == 2) { model.setLocks (targets, ! all); return; }
     for (int k : targets) model.setMute (k, ! all);
+}
+
+void InspectorContent::nextStart()
+{
+    // Free, Beat, Bar, and round again; from different ones, all Free
+    using Start = Shape::Start;
+    const auto targets = model.cardTargets();
+    const auto first = model.shapes[(size_t) *targets.begin()].start;
+    bool same = true;
+    for (int k : targets) same = same && model.shapes[(size_t) k].start == first;
+    const auto next = ! same || first == Start::Bar ? Start::Free : first == Start::Free ? Start::Beat : Start::Bar;
+    for (int k : targets) model.setLoopStart (k, next);
 }
 
 void InspectorContent::nextWay()
@@ -976,7 +997,7 @@ int InspectorContent::layShape (Rectangle<int> area)
     y += 13 + 5;
     at.rowOf ({ &editPathsBtn, &clearMoveBtn }, btnH);
     y += 4;
-    at.rowOf ({ &muteBtn, &soloBtn, &reverseBtn }, btnH);
+    at.rowOf ({ &muteBtn, &soloBtn, &reverseBtn, &startBtn }, btnH);
     y += 4;
     at.rowOf ({ &lockBtn, &resetBtn, &randomBtn }, btnH);
     y += 4;

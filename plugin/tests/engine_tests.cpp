@@ -1203,6 +1203,93 @@ void testUndo()
     }
 }
 
+/** Loops in time: each pass begins on a beat or a bar, once, and there is silence until the next. */
+void testLoopsInTime()
+{
+    const int beat = (int) std::lround (SR * 0.5);   // 120
+    auto level = [] (const Rig& r, double at) { return r.peak ((size_t) (at - SR * 0.004), (size_t) (at + SR * 0.004)); };
+    auto lat = [] (const Rig& r) { return (double) r.e->latency(); };
+    for (const int grid : { 1, 4 })
+        for (const double length : { 0.5, 1.0, 1.05, 1.5 })   // in beats
+        {
+            Rig r;
+            r.p.bpm = 120;
+            r.e->shapes.loopStart[0] = (uint8_t) grid;
+            r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * length), SR, [] (int) { return 0.4f; }));
+            r.run (beat * 12);
+            const int every = grid == 4 ? 4 : length > 1.1 ? 2 : 1;
+            bool right = true;
+            for (int q = 1; q < 48; ++q)   // in the middle of each quarter of a beat
+            {
+                const double at = (q + 0.5) * 0.25, in = std::fmod (at, (double) every);
+                right = right && (level (r, at * beat + lat (r)) > 0.1f) == (in < length);
+            }
+            check (right, "in time: " + std::to_string (length) + " beats every " + std::to_string (every));
+            if (length < 1.0) check (r.peak ((size_t) (every * beat + lat (r) - SR * 0.01), (size_t) (every * beat + lat (r) - 2)) < 1e-4f && level (r, every * beat + lat (r) + SR * 0.005) > 0.1f, "in time: it begins on the beat");
+        }
+    {
+        // clicks: reverse, mirror, a copy late and higher, chance and the switches while it plays
+        Rig r;
+        r.p.bpm = 120;
+        r.e->shapes.loopStart[0] = 1;
+        r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.7), SR, [] (int i) { return 0.3f * (float) std::cos (2.0 * 3.14159265358979 * 50.0 * i / SR); }));
+        r.e->shapes.quad[0][0] = 150.0f;
+        r.e->shapes.quad[0][1] = 60.0f;
+        r.e->shapes.pointVolume[0][0] = 1.0f;
+        const int part = beat * 3 + 1234;
+        for (int k = 0; k < 9; ++k)
+        {
+            r.e->shapes.reverse[0] = k % 3 == 1;
+            r.e->shapes.mirror[0] = k % 3 == 2;
+            r.e->shapes.loopStart[0] = (uint8_t) (k == 4 ? 0 : k == 6 ? 4 : 1);
+            r.e->shapes.chance[0] = k == 7 ? 0.5f : 1.0f;
+            r.run (part);
+        }
+        const float step = maxStep (r, 0.05);
+        check (step < 0.02f, "in time: no clicks (" + std::to_string (step) + ")");
+    }
+    {
+        // a point three quarters of a beat late sounds once in each pass, also over the next one
+        Rig r;
+        r.p.bpm = 120;
+        r.e->shapes.loopStart[0] = 1;
+        r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.2), SR, [] (int) { return 0.4f; }));
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.625f;   // 1 1/4 beats
+        r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
+        r.e->shapes.pointVolume[0][0] = 1.0f;
+        r.run (beat * 8);
+        auto on = [&] (double at) { return level (r, at * beat + lat (r)) > 0.05f; };
+        check (on (0.1) && ! on (0.35) && on (1.1) && on (1.35) && ! on (1.7) && on (5.1) && on (5.35) && ! on (5.6), "in time: a point comes late, once in each pass");
+    }
+    {
+        // chance: whole passes, each on its beat
+        Rig r;
+        r.p.bpm = 120;
+        r.e->shapes.loopStart[0] = 1;
+        r.e->shapes.chance[0] = 0.5f;
+        r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.5), SR, [] (int) { return 0.4f; }));
+        r.run (beat * 60);
+        int on = 0;
+        for (int k = 0; k < 60; ++k) on += level (r, (k + 0.25) * beat + lat (r)) > 0.1f;
+        check (on > 15 && on < 45, "in time: chance leaves passes out (" + std::to_string (on) + " of 60)");
+    }
+    {
+        // what is sampled goes on at once from its beat, without a hole
+        SamplerRig r;
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = 1; r.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
+        r.e->shapes.loopStart[0] = 1;
+        r.shape (0, 0.5f, 1.0f, nullptr);
+        r.prepareBuffers();
+        r.input = [] (long) { return 0.3f; };
+        r.p.sampling = true;
+        r.run (beat + r.e->latency() + r.frames (0.02));
+        r.p.sampling = false;
+        r.run (beat * 4);
+        const size_t from = (size_t) (beat + 2 * r.e->latency() + r.frames (0.01));
+        check (r.minAbs (from, from + (size_t) (beat * 3)) > 0.05f, "in time: a slot of one beat goes on without holes (" + std::to_string (r.minAbs (from, from + (size_t) (beat * 3))) + ")");
+    }
+}
+
 /** Chance: each pass sounds whole or not at all, as often as it says. */
 void testChance()
 {
@@ -1815,6 +1902,7 @@ int main (int argc, char** argv)
     testOverdub();
     testUndo();
     testChance();
+    testLoopsInTime();
     testHostSync();
     testPaths();
     testAliasing();

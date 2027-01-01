@@ -27,8 +27,3 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 
 The scenes are done (DECISIONS). Perhaps: keys, MIDI notes or the host to call them; going from one to the next by themselves every so many bars. The guide's session has been told how they
 are, to evaluate for the owner in which other apps they are worth having (2027-01-01).
-
-## Loops in time (proposed 2027-01-01, the owner likes it)
-
-- **Loops in time**: a switch for each shape so that every pass begins on a beat or a bar. Today the pitch changes the length, so the shapes drift from each other, which is often what is nice: off at
-  first. To settle: what fills the time when the pass is shorter than the beat (silence, or it goes round), and that a longer one is cut or waits for the next.

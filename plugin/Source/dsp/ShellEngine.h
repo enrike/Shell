@@ -151,6 +151,7 @@ struct ShapeTable
     std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, mirror {}, locked {};   // mirror: there and back (reverse does not count then)
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
     std::array<std::atomic<int32_t>, NUM_SHAPES> beats {};                  // slot length, MIN_BEATS..MAX_BEATS
+    std::array<std::atomic<uint8_t>, NUM_SHAPES> loopStart {};               // 0: one pass after the other; else each begins on a beat (1) or a bar (BEATS_PER_BAR), in beats
     std::atomic<int32_t> slotUnit { 1 };                                    // what `beats` counts, in beats: 1, or BEATS_PER_BAR
     std::array<std::atomic<uint8_t>, NUM_SHAPES> slotOn {};
     std::array<std::atomic<const PathData*>, NUM_SHAPES> movePath {};       // nullptr = stays at x, y
@@ -330,7 +331,9 @@ private:
         double beats = 0;
         double st = 0;                  // the interval of `ratio`
         double ratio = 1;
+        std::array<double, 4> due {};   // loops in time: the beats where its next plays begin (NOT_DUE: none)
     };
+    static constexpr double NOT_DUE = 1.0e18;
     struct Voice
     {
         std::array<Copy, 4> copies {};
@@ -352,6 +355,8 @@ private:
         bool keepOld = false;           // a recording took its place: it can come back (Undo)
         bool fadeIn = false;            // the new one starts under it
         float chanceG = 1, chanceT = 1; // this pass sounds, or it is left out (chance); glides to chanceT
+        bool timed = false;             // its passes wait for the beat (loopStart)
+        bool resting = false;           // and now it does
         bool started = false;           // positioned at the start of the region
         float scopeSum = 0;             // the samples of the scope's next point
         int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
@@ -403,6 +408,12 @@ private:
     CopyReader copyReader;
     void fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept;
     void wrap (Voice& v, int s0, int s1) noexcept;
+    /** Loops in time: a pass begins only on a beat or a bar, sounds once, and there is silence until the next. One that would end less than EARLY_BEATS after the beat is cut there, so that a
+        sound of one beat goes on every beat although its detune or its rounding makes it a little longer. True while there is something to play. */
+    bool timeVoice (Voice& v, int s0, int s1, const Fold& fold, int grid) noexcept;
+    void timeCopies (Voice& v, int s0, int s1) noexcept;
+    bool onGrid (int grid) const noexcept { return grid <= 1 || ! (std::abs (lastBeat - (double) grid * std::floor (lastBeat / (double) grid)) > 0.5); }   // the last beat seen
+    static constexpr double EARLY_BEATS = 1.0 / 16.0;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;
 
     std::array<Voice, NUM_SHAPES> voice {};
@@ -420,6 +431,8 @@ private:
 
     // clock and sampler
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen
+    bool beatEdge = false;               // this sample is the first one of a beat
+    double beatNow = 0, beatStep = 0;    // where this sample is, in beats, and how far to the next one
     bool wasSyncedPlaying = false;
     SamplerState sState = SamplerState::Idle;
     int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...

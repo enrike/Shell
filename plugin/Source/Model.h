@@ -81,6 +81,8 @@ struct Shape
     bool mute = false, reverse = false, mirror = false, lock = false;   // reverse, mirror (there and back): one at most
     enum class Way { Forward, Back, Mirror };
     Way way() const { return mirror ? Way::Mirror : reverse ? Way::Back : Way::Forward; }
+    enum class Start { Free, Beat, Bar };
+    Start start = Start::Free;          // when each pass of the loop begins: as the one before ends, or on a beat or a bar (silence until then)
     float regionStart = 0.0f, regionEnd = 1.0f;
     PathData movePath;                  // empty = still
     std::array<PathData, 4> vertexPaths;
@@ -232,6 +234,7 @@ public:
     static std::array<bool, 4> pulledIn (const std::array<float, 8>& square);
     void setMute (int i, bool on);
     void setWay (int i, Shape::Way w);
+    void setLoopStart (int i, Shape::Start s);
     void setReverse (int i, bool on) { setWay (i, on ? Shape::Way::Back : Shape::Way::Forward); }
     void setLock (int i, bool on) { setLocks ({ i }, on); }
     /** Protect in the UI: sampling skips these shapes. One always stays without it, or sampling would have nowhere to go: false (and a toast) if not. */

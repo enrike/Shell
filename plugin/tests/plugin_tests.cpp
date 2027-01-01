@@ -2439,6 +2439,35 @@ struct Runner : private Timer
                             up.releaseResources();
                         }
                         {
+                            // loops in time: the button, the engine, the session and a scene
+                            auto& lc = editor->getInspector().content;
+                            m.selectOnly (2);
+                            const String at0 = lc.startBtn.getButtonText();
+                            lc.startBtn.onClick();
+                            const String at1 = lc.startBtn.getButtonText();
+                            const int grid1 = proc->engine.shapes.loopStart[2].load();
+                            lc.startBtn.onClick();
+                            const String at2 = lc.startBtn.getButtonText();
+                            const int grid2 = proc->engine.shapes.loopStart[2].load();
+                            const var js = m.toSessionJson();
+                            snapshot ("in_time.png");
+                            m.setSelection ({ 2, 3 });
+                            const String mixed = lc.startBtn.getButtonText();
+                            lc.startBtn.onClick();
+                            check (at0 == "Free" && at1 == "Beat" && at2 == "Bar" && mixed == "Mixed" && lc.startBtn.getButtonText() == "Free" && grid1 == 1 && grid2 == 4 && proc->engine.shapes.loopStart[2].load() == 0,
+                                   "in time: the button goes Free, Beat, Bar, and from different ones to Free (" + at0 + ", " + at1 + ", " + at2 + ", " + mixed + ")");
+                            ShellProcessor other;
+                            other.model.applySessionJson (js, {});
+                            check (js["shapes"][2]["loopStart"].toString() == "bar" && js["shapes"][3]["loopStart"].isVoid() && other.model.shapes[2].start == Shape::Start::Bar && other.model.shapes[3].start == Shape::Start::Free
+                                       && other.engine.shapes.loopStart[2].load() == 4, "in time: in the session, only when it is on");
+                            other.model.setSceneSeconds (0.0f);
+                            other.model.saveScene (0);
+                            other.model.setLoopStart (2, Shape::Start::Free);
+                            other.model.loadScene (0);
+                            check (other.model.shapes[2].start == Shape::Start::Bar, "in time: in the scenes");
+                            m.selectOnly (2);
+                        }
+                        {
                             // scenes, in an app of their own
                             ShellProcessor sp;
                             sp.setRateAndBufferSizeDetails (48000.0, 512);

@@ -616,6 +616,106 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     drawChance (v);
 }
 
+bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int grid) noexcept
+{
+    if (! v.timed)
+    {
+        v.timed = true;
+        v.resting = false;
+        v.chanceG = v.chanceT = 1.0f;   // a pass that is left out does not begin: nothing to turn down
+        for (auto& c : v.copies) { c.waiting = false; c.due.fill (NOT_DUE); }
+    }
+    const double speed = std::max (1.0e-6, std::abs (v.rate));
+    auto endMain = [&]
+    {
+        v.tail = v.main;
+        v.tail.rate = v.rate;
+        v.tail.step = -v.tail.amp / (float) xfadeN;
+        v.tail.on = v.tail.amp > 0;
+        v.main.amp = 0;
+        v.main.pos = v.rate >= 0 ? (double) s0 : (double) s1 - 1.0;   // the playhead waits at the beginning
+        v.resting = true;
+    };
+    const double left = v.rate < 0 ? v.main.pos - s0 : s1 - v.main.pos;
+    const bool inside = v.main.pos >= s0 && v.main.pos < s1;
+    if (v.started && ! v.resting && ! inside && ! (v.tail.on && v.main.amp < 1.0f)) endMain();
+
+    bool begin = beatEdge && onGrid (grid);
+    double ahead = 0;
+    if (! v.started)
+    {
+        // a recording comes `latency` after its beat
+        if (! begin && v.startAhead > 0 && onGrid (grid)) { begin = true; ahead = (double) v.startAhead; }
+        v.startAhead = 0;
+    }
+    else if (! v.resting) begin = begin && left / speed * beatStep < EARLY_BEATS;
+    if (! begin) return v.started;
+
+    if (! v.started)
+    {
+        v.rate = v.rateT;
+        v.copies = {};
+        for (auto& c : v.copies) c.due.fill (NOT_DUE);
+        v.tail.on = false;
+        v.main = {};
+        v.resting = true;
+        v.started = true;
+        v.fadeIn = false;
+    }
+    else if (! v.resting) endMain();
+
+    const float chance = shapes.chance[(size_t) (&v - voice.data())].load (std::memory_order_relaxed);
+    if (chance < 1.0f && nextRandom (v) >= chance) return true;
+    drawDetune (v);
+    const double late = ahead * std::abs (v.rate);
+    for (int k = 0; k < 4; ++k)
+        for (auto& due : v.copies[(size_t) k].due)
+            if (due >= NOT_DUE) { due = beatNow - ahead * beatStep + v.copyBeats[k]; break; }
+    if (late >= (double) (s1 - s0)) return true;
+    v.main = {};
+    v.main.fold = fold;
+    v.main.pos = v.rate >= 0 ? (double) s0 + late : (double) s1 - 1.0 - late;
+    v.main.step = (float) (1.0 / (v.tail.on ? xfadeN : 0.4 * xfadeN));   // out of silence: 2 ms, for what strikes
+    v.main.on = true;
+    v.resting = false;
+    return true;
+}
+
+void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
+{
+    for (int k = 0; k < 4; ++k)
+    {
+        auto& c = v.copies[(size_t) k];
+        const bool there = v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f;
+        auto& h = c.head;
+        auto end = [&] { c.tail = h; c.tail.step = (float) (-1.0 / xfadeN); h.on = false; };
+        if (! there) h.on = c.tail.on = false;
+        if (h.on)
+        {
+            if (c.st != v.copySt[k]) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
+            h.rate = v.rate * c.ratio;
+            if (h.pos < s0 || h.pos >= s1) end();   // once in each pass, as the loop
+        }
+        for (auto& due : c.due)
+        {
+            if (due >= NOT_DUE) continue;
+            if (due - beatNow > COPY_MAX_BEATS + 0.01) { due = NOT_DUE; continue; }   // the host has gone back
+            if (due - beatNow > 0.5 * beatStep) continue;
+            due = NOT_DUE;
+            if (! there) continue;
+            if (h.on) end();   // lower than the loop, it may not have ended
+            c.st = v.copySt[k];
+            c.ratio = std::exp2 (c.st / 12.0);
+            h = {};
+            h.fold = v.main.fold;
+            h.rate = v.rate * c.ratio;
+            h.pos = v.rate >= 0 ? (double) s0 : (double) s1 - 1.0;
+            h.step = (float) (1.0 / (c.tail.on ? xfadeN : 0.4 * xfadeN));
+            h.on = true;
+        }
+    }
+}
+
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
     v.placed = true;
@@ -671,7 +771,8 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
 {
     // where each one has to be is looked at every 8 samples: in between it goes on by itself
-    if (frameCounter % 8 == 0 || ! v.placed) placeCopies (v, s0, s1);
+    if (v.timed) timeCopies (v, s0, s1);
+    else if (frameCounter % 8 == 0 || ! v.placed) placeCopies (v, s0, s1);
     float power = 1;
     for (int k = 0; k < 4; ++k)
     {
@@ -712,6 +813,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     {
         int s0 = 0, s1 = len;
         region (v, len, s0, s1);
+        const int grid = (int) shapes.loopStart[(size_t) n].load (std::memory_order_relaxed);
         Fold fold;
         if (shapes.mirror[(size_t) n].load (std::memory_order_relaxed) != 0) fold = { (double) s0, (double) (s1 - 1 - s0) };
         if (v.started && ! (v.main.fold == fold)) refold (v, fold, s0, s1);
@@ -724,12 +826,29 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.stretch = 0;
             v.stretchOf = nullptr;
         }
+        else if (grid > 0) { v.stretch = 0; v.stretchOf = nullptr; }   // nothing follows its end
         else
         {
             if (v.stretchOf != b) v.stretch = 0;
             fitLoop (v, *b, s0, s1);
         }
-        if (! v.started)
+        const bool playing = grid <= 0 || timeVoice (v, s0, s1, fold, grid);
+        if (grid <= 0 && v.timed)
+        {
+            // in time no more: if it was waiting, it begins now
+            v.timed = false;
+            v.placed = false;
+            if (v.started && v.resting)
+            {
+                v.main = {};
+                v.main.fold = fold;
+                v.main.pos = v.rate >= 0 ? (double) s0 : (double) s1 - 1.0;
+                v.main.step = (float) (1.0 / xfadeN);
+                v.main.on = true;
+            }
+            v.resting = false;
+        }
+        if (! v.started && grid <= 0)
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             drawDetune (v);
@@ -749,16 +868,19 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             for (auto& c : v.copies) { c = {}; c.waiting = true; }
             v.placed = false;
         }
-        wrap (v, s0, s1);
+        if (grid <= 0) wrap (v, s0, s1);
         float cL = 0, cR = 0;
-        renderCopies (v, *b, s0, s1, cL, cR);
+        if (playing) renderCopies (v, *b, s0, s1, cL, cR);
 
         float aL = 0, aR = 0, l = 0, r = 0;
-        readHead (*b, v.main, v.rate, aL, aR);
-        aL *= v.main.amp;
-        aR *= v.main.amp;
-        if (v.main.amp < 1.0f) v.main.amp = std::min (1.0f, v.main.amp + v.main.step);
-        v.main.pos += v.rate * (double) (s1 - s0 + v.stretch) / (double) (s1 - s0);
+        if (playing && ! v.resting)
+        {
+            readHead (*b, v.main, v.rate, aL, aR);
+            aL *= v.main.amp;
+            aR *= v.main.amp;
+            if (v.main.amp < 1.0f) v.main.amp = std::min (1.0f, v.main.amp + v.main.step);
+            v.main.pos += v.rate * (double) (s1 - s0 + v.stretch) / (double) (s1 - s0);
+        }
         if (v.tail.on)
         {
             readHead (*b, v.tail, v.tail.rate, l, r);
@@ -923,8 +1045,11 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         {
             const double fb = std::floor (beatPos + 1e-9);
             if (fb > lastBeat) { edge = true; lastBeat = fb; }
+            beatNow = beatPos;
             beatPos += bps;
         }
+        beatEdge = edge;
+        beatStep = bps;
 
         float l = 0, r = 0;
         for (int v = 0; v < NUM_SHAPES; ++v)
