@@ -27,6 +27,7 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 
 - **Scenes**: how the shapes are now (place, points, volume) kept in a button, and then in another; pressing one, the shapes glide there in some seconds. To settle: how many, how long the glide
   lasts, and what happens to recorded movements (a shape that moves has no single place).
+  The owner's idea of it: a row of buttons, or a menu, with N slots, and Load and Save: choose the scene, then load it or write how things are now over it. Kept in the sessions.
   The owner wants this one next (2027-01-01) and sees it in the other apps too: once it is approved here, propose it for the common guide (the guide's session was archived that day and has not been told).
 - **Loops in time**: a switch for each shape so that every pass begins on a beat or a bar. Today the pitch changes the length, so the shapes drift from each other, which is often what is nice: off at
   first. To settle: what fills the time when the pass is shorter than the beat (silence, or it goes round), and that a longer one is cut or waits for the next.
