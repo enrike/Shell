@@ -46,8 +46,7 @@ docs/DESIGN.md.
   The state of every second, with long movements, eight scenes and four such sessions in the list (12 MB): 550 -> 4 ms; the first one after the list changes still takes those 550.
   To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
 - **`shape-card`** (branch, 2027-01-01; `window-line` and `window-beats` are in it): the points' window measures the sound in beats, with a playhead; its middle line is seen on any background; a point that begins to
-  sound is a square on its corner there too; the SHAPE card in parts, POINTS and MOVEMENT (DECISIONS). Quick tests clean (g++ 13); to be tried by the owner. Asked: another name for POINTS ("Point echoes" proposed; not "sequencer",
-  which is the bar at the top).
+  sound is a square on its corner there too; the SHAPE card in parts, POINT ECHOES and MOVEMENT (DECISIONS). Quick tests clean (g++ 13); to be tried by the owner.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
 - Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed

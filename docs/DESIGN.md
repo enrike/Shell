@@ -171,7 +171,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      original's dock, for shapes that move; they show the fill); a small **Fill** swatch and **Random Colour** under the sliders
      (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
-     with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves); in parts, POINTS (with Chance and Rotation) and MOVEMENT (with Speed) after the shape's own (DECISIONS, 2027-01-01);
+     with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves); in parts, POINT ECHOES (with Chance and Rotation) and MOVEMENT (with Speed) after the shape's own (DECISIONS, 2027-01-01);
      Mute / Forward, Reverse or Mirror / Free, Beat or Bar / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Chance**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
      `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
