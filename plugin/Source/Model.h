@@ -105,6 +105,9 @@ struct BufferInfo
     uint32_t peaksVersion = 0xffffffffu;
 };
 
+constexpr int NUM_SCENES = 8;
+constexpr float MAX_SCENE_SECONDS = 10.0f, DEFAULT_SCENE_SECONDS = 2.0f;
+
 class Model : private juce::Timer
 {
 public:
@@ -121,6 +124,7 @@ public:
         virtual void settingsChanged() {}
         virtual void sessionsChanged() {}
         virtual void samplingChanged() {}       // source, Gain
+        virtual void scenesChanged() {}         // one written or emptied, another chosen, the time
         virtual void toast (const juce::String&, bool /*isError*/) {}
     };
     void addListener (Listener* l) { listeners.add (l); }
@@ -168,7 +172,7 @@ public:
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
         SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
-    bool sessionsOpen = false, settingsOpen = false, shapeOpen = true;
+    bool sessionsOpen = false, settingsOpen = false, shapeOpen = true, scenesOpen = true;
     static constexpr juce::Point<float> OWN_PLACE { -1.0f, -1.0f };
     juce::Point<float> squareAt = OWN_PLACE; // where the user has put the points' window, 0..1 of the room in the field (plugin state)
     struct NoteGlide { float given = -1.0f, from = 0.0f, to = 0.0f; double start = 0.0; };
@@ -336,6 +340,24 @@ public:
     bool bufferIsBuiltIn (int i) const;            // its sound is one of those inside the app, not recorded over
     bool isLoading() const { return loadingJobs > 0; }
 
+    // ---- scenes ----
+    /** How the eight shapes are: place, points, volume, mute, colour, region, movements... Not their sounds, nor Protect, which is about sampling. */
+    struct Scene { bool used = false; std::array<Shape, NUM_SHAPES> shapes; };
+    std::array<Scene, NUM_SCENES> scenes;          // in the sessions
+    int scene = 0;                                 // the one chosen, that Load and Save act on
+    float sceneSeconds = DEFAULT_SCENE_SECONDS;    // how long the shapes take to get there; 0 = at once
+    void chooseScene (int n);
+    void saveScene (int n);                        // writes how the shapes are now over it
+    void emptyScene (int n);
+    void setSceneSeconds (float seconds);
+    /** The shapes go to scene n in sceneSeconds. What moves the same way in it goes on moving; the other movements stop now, and the scene's start together at the end.
+        What the user changes on the way stays as the user puts it. */
+    void loadScene (int n);
+    /** 0..1 while the shapes are on their way; < 0: they are not. */
+    float sceneProgress() const;
+    int sceneBound() const { return sceneGoal; }   // for which
+    void stepScene();                              // the timer does it, 30 times a second
+
     // ---- sessions (ixi::SessionStore) and plugin state ----
     ixi::SessionStore store { "Shell" };
     juce::var toSessionJson (const juce::File& bufferDir = {}, const juce::String& bufferPrefix = {}, bool background = false);
@@ -364,6 +386,7 @@ public:
     void notifyBuffers()   { listeners.call ([] (Listener& l) { l.buffersChanged(); }); }
     void notifySettings()  { listeners.call ([] (Listener& l) { l.settingsChanged(); }); }
     void notifySessions()  { listeners.call ([] (Listener& l) { l.sessionsChanged(); }); }
+    void notifyScenes()    { listeners.call ([] (Listener& l) { l.scenesChanged(); }); }
     void notifySampling()  { listeners.call ([] (Listener& l) { l.samplingChanged(); }); }
     /** isError: something could not be done or found (a red toast for 5 s, guide §3). */
     void notifyToast (const juce::String& s, bool isError = false) { listeners.call ([&] (Listener& l) { l.toast (s, isError); }); }
@@ -392,6 +415,15 @@ private:
     std::array<uint32_t, NUM_SHAPES> seenPlaced {};
     bool writeWav (const BufferData& b, int len, const juce::File& f) const;
     void applySettingsJson (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
+    void scenesFromJson (const juce::var& data);
+    void stopScene();                              // the shapes stay where they are on the way
+    /** One thing of a shape on its way to a scene: another value than the last one written is the user's, and it is left alone. */
+    struct SceneGlide { Shape from, to, last; bool place = false, volume = false, fill = false, rotation = false, detune = false, chance = false, speed = false, region = false; std::array<bool, 4> point {}; };
+    std::array<SceneGlide, NUM_SHAPES> sceneGlides;
+    double sceneStart = 0.0, sceneMs = 0.0;
+    bool sceneOn = false;
+    int sceneGoal = 0;
+    struct SceneTimer : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } } sceneTimer;
     void applyLook (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
 
     ShellEngine& engine;

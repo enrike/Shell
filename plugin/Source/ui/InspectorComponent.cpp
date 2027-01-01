@@ -78,6 +78,46 @@ void ShapeButton::paint (Graphics& g)
     }
 }
 
+// ---------------------------------------------------------------- SceneButton
+void SceneButton::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    const bool full = model.scenes[(size_t) index].used, chosen = model.scene == index;
+    g.setColour (full ? slate700 : slate50);
+    g.fillRoundedRectangle (r, 3.0f);
+    if (const float p = model.sceneProgress(); p >= 0.0f && model.sceneBound() == index)   // on their way
+    {
+        Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (r.withWidth (r.getWidth() * p).toNearestInt());
+        g.setColour (Colour (0xff2563eb));
+        g.fillRoundedRectangle (r, 3.0f);
+    }
+    g.setColour (chosen ? Colour (0xff2563eb) : full ? slate700 : slate200);
+    g.drawRoundedRectangle (chosen ? r.reduced (0.5f) : r, 3.0f, chosen ? 2.0f : 1.0f);
+    g.setColour (full ? Colours::white : muted);
+    g.setFont (sans (11.0f, full));
+    g.drawText (String (index + 1), getLocalBounds(), Justification::centred);
+}
+
+void SceneButton::mouseDown (const MouseEvent& e)
+{
+    model.chooseScene (index);
+    if (! e.mods.isPopupMenu()) return;
+    PopupMenu m;
+    const bool full = model.scenes[(size_t) index].used;
+    m.addItem (1, "Load scene " + String (index + 1), full);
+    m.addItem (2, full ? "Save over it" : "Save in it");
+    m.addItem (3, "Empty it", full);
+    m.setLookAndFeel (&getLookAndFeel());
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe = SafePointer<SceneButton> (this)] (int id)
+    {
+        if (safe == nullptr) return;
+        if (id == 1) safe->model.loadScene (safe->index);
+        if (id == 2) safe->model.saveScene (safe->index);
+        if (id == 3) safe->model.emptyScene (safe->index);
+    });
+}
+
 // ---------------------------------------------------------------- FillSwatch
 void FillSwatch::paint (Graphics& g)
 {
@@ -298,6 +338,26 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sessionRow.setNewSessionTooltip ("Start from scratch: empty buffers, shapes at random places, the default settings");
     resetDefaultsBtn.setTooltip ("Back to the default settings (keeps the buffers and the session list). Click twice");
     resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
+
+    // ---------------- SCENES
+    add ({ &scenesHead, &scenesBadge, &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal });
+    for (int i = 0; i < NUM_SCENES; ++i)
+    {
+        sceneButtons.push_back (std::make_unique<SceneButton> (model, i));
+        sceneButtons.back()->setTooltip ("Scene " + String (i + 1) + ": how the eight shapes are (place, points, volume, colour, movements...), without their sounds. Click to choose it, double-click to load it. Right-click: load, save, empty");
+        addAndMakeVisible (*sceneButtons.back());
+    }
+    loadSceneBtn.setTooltip ("The shapes go to the scene chosen, in the time below. Sounds and sampling go on as they are");
+    loadSceneBtn.onClick = [this] { model.loadScene (model.scene); };
+    saveSceneBtn.setTooltip ("Writes how the shapes are now in the scene chosen (click twice if there is one there). The scenes are saved with the session");
+    saveSceneBtn.asks = [this] { return model.scenes[(size_t) model.scene].used; };
+    saveSceneBtn.onConfirm = [this] { model.saveScene (model.scene); };
+    sceneTimeLbl.setText ("Time");
+    sceneTime.setRange (0.0, MAX_SCENE_SECONDS, 0.0);   // pixel by pixel; shown to 0.1 s
+    sceneTime.setSkewFactorFromMidPoint (2.0);
+    sceneTime.setDoubleClickReturnValue (true, DEFAULT_SCENE_SECONDS);
+    sceneTime.setTooltip ("How long the shapes take to get to the scene: 0 = at once. Double-click: 2 s");
+    sceneTime.onValueChange = [this] { if (! updating) model.setSceneSeconds ((float) sceneTime.getValue()); };
     imgLbl.setText ("Image");
     imgLbl.setTooltip ("A picture behind the field: a score, a graphic score, a map or a photo to play over. Only seen: it does not change the sound");
     imgBtn.onClick = [this] { if (onLoadImage) onLoadImage(); };
@@ -409,12 +469,16 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         shapeBody.push_back (c);
     cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
+    std::vector<Component*> scenesBody { &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal };
+    for (auto& b : sceneButtons) scenesBody.push_back (b.get());
+    cards.add ("scenes", scenesBody, [this] (Rectangle<int> r) { return layScenes (r); });
     cards.add ("sessions", {}, [this] (Rectangle<int> r) { return laySessions (r); });
     cards.add ("settings", {}, [this] (Rectangle<int> r) { return laySettings (r); });
     cards.onHeight = [this] { model.cardOrder = cards.getOrder(); setCardOpen (-1, true); };   // the order first, or the next sync puts the old one back
     cards.onFold = [this] (const String& name)
     {
         if (name == "shape") setCardOpen (2, ! model.shapeOpen);
+        else if (name == "scenes") setCardOpen (3, ! model.scenesOpen);
         else if (name == "sessions") setCardOpen (0, ! model.sessionsOpen);
         else if (name == "settings") setCardOpen (1, ! model.settingsOpen);
     };
@@ -425,6 +489,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     model.addListener (this);
     rebuildSessions();
     syncSampling();
+    syncScenes();
     setSize (300, 900);
     syncFromModel();
     syncParams();
@@ -438,6 +503,18 @@ void InspectorContent::rebuildSessions()
         const ScopedLock sl (model.store.lock);
         sessionRow.setSessions (model.store.displayNames(), model.store.selectedIndex());
     }
+    syncFoldBadges();
+}
+
+void InspectorContent::syncScenes()
+{
+    const ScopedValueSetter<bool> svs (updating, true);
+    loadSceneBtn.setEnabled (model.scenes[(size_t) model.scene].used);
+    if (saveSceneBtn.isArmed() && armedScene != model.scene) saveSceneBtn.disarm();   // Sure? was about another one
+    armedScene = model.scene;
+    sceneTime.setValue (model.sceneSeconds, dontSendNotification);
+    sceneTimeVal.setText (model.sceneSeconds < 0.05f ? String ("at once") : String (model.sceneSeconds, 1) + " s");
+    for (auto& b : sceneButtons) b->repaint();
     syncFoldBadges();
 }
 
@@ -456,14 +533,15 @@ void InspectorContent::syncFoldBadges()
     const String grid = g == (int) PitchGrid::Scale ? String (kScales[clampScale ((int) std::lround (model.param ("scale")))].name)
                       : g > 0 && g < kNumPitchGrids ? String (kPitchGridNames[g]) : String();
     settingsBadge.set (grid, Badge::Tone::neutral, false);
+    scenesBadge.set ("Scene " + String (model.scene + 1), Badge::Tone::neutral, false);
     // the fold state may come from the plugin state: lay out again when it differs from the layout
     cards.setOrder (model.cardOrder);
-    if (laidOutOpen != std::array<bool, 3> { { model.sessionsOpen, model.settingsOpen, model.shapeOpen } }) setCardOpen (-1, true);
+    if (laidOutOpen != std::array<bool, 4> { { model.sessionsOpen, model.settingsOpen, model.shapeOpen, model.scenesOpen } }) setCardOpen (-1, true);
     else if (getWidth() > 0)
     {
         // the badges' widths, or the order of the cards: only when they change, as it is asked 15 times a second and laying out draws the whole panel again
         String key = model.cardOrder.joinIntoString (",") + "|" + String ((int) model.bgImage.valid()) + String ((int) model.bgImage.has()) + String (imgFit.getIdealWidth());
-        for (auto* b : { &shapeBadge, &sessionsBadge, &settingsBadge }) key << "|" << b->getIdealWidth();
+        for (auto* b : { &shapeBadge, &scenesBadge, &sessionsBadge, &settingsBadge }) key << "|" << b->getIdealWidth();
         if (key != laidOutFor) { laidOutFor = key; resized(); }
     }
 }
@@ -473,6 +551,7 @@ void InspectorContent::setCardOpen (int card, bool open)
     if (card == 0) model.sessionsOpen = open;
     if (card == 1) model.settingsOpen = open;
     if (card == 2) model.shapeOpen = open;
+    if (card == 3) model.scenesOpen = open;
     resized();
     if (auto* ic = findParentComponentOfClass<InspectorComponent>()) ic->resized();
 }
@@ -485,6 +564,7 @@ void InspectorContent::mouseUp (const MouseEvent& e)
     if (sessionsFold.contains (e.getPosition())) setCardOpen (0, ! model.sessionsOpen);
     else if (settingsFold.contains (e.getPosition())) setCardOpen (1, ! model.settingsOpen);
     else if (shapeFold.contains (e.getPosition())) setCardOpen (2, ! model.shapeOpen);
+    else if (scenesFold.contains (e.getPosition())) setCardOpen (3, ! model.scenesOpen);
 }
 
 void InspectorContent::placeShapeHead()
@@ -727,6 +807,7 @@ void InspectorContent::tick()
     recMeter.update (l, r, stereo, 1.0 / 15.0);
 
     updateLimiterBadge (model.takeReductionDb(), now);
+    if (const bool on = model.sceneProgress() >= 0.0f; on || sceneMoving) { sceneMoving = on; sceneButtons[(size_t) model.sceneBound()]->repaint(); }
 
     // the shown shape moves (paths) and its buffer fills while it records
     const int i = model.shown;
@@ -774,9 +855,9 @@ void InspectorContent::paint (Graphics& g)
 {
     cards.paint (g);
     // the folding cards' triangles: closed ▸, open ▾ (8 px, before the title)
-    for (int card = 0; card < 3; ++card)
+    for (int card = 0; card < 4; ++card)
     {
-        const bool open = card == 0 ? model.sessionsOpen : card == 1 ? model.settingsOpen : model.shapeOpen;
+        const bool open = card == 0 ? model.sessionsOpen : card == 1 ? model.settingsOpen : card == 2 ? model.shapeOpen : model.scenesOpen;
         const auto c = Rectangle<float> ((float) foldLine (card).getX() + 10.0f, (float) foldLine (card).getY() + (float) FoldHead::kPad + 3.0f, 8.0f, 8.0f);
         Path tri;
         if (open) tri.addTriangle (c.getX(), c.getY() + 1.0f, c.getRight(), c.getY() + 1.0f, c.getCentreX(), c.getBottom() - 0.5f);
@@ -837,8 +918,9 @@ struct Column
 
 void InspectorContent::resized()
 {
-    laidOutOpen = { { model.sessionsOpen, model.settingsOpen, model.shapeOpen } };
+    laidOutOpen = { { model.sessionsOpen, model.settingsOpen, model.shapeOpen, model.scenesOpen } };
     cards.setOpen ("shape", model.shapeOpen);
+    cards.setOpen ("scenes", model.scenesOpen);
     cards.setOpen ("sessions", model.sessionsOpen);
     cards.setOpen ("settings", model.settingsOpen);
     contentHeight = cards.layOut (8, 6, getWidth() - 16);
@@ -944,6 +1026,24 @@ int InspectorContent::laySampling (Rectangle<int> area)
     y += 24;
     sep();
     at.rowOf ({ &clearBtn, &seqBtn }, btnH);
+    y += cardPad;
+    return y;
+}
+
+int InspectorContent::layScenes (Rectangle<int> area)
+{
+    Column at (area);
+    auto& y = at.y;
+    const int ix = at.ix, iw = at.iw;
+    foldHead (scenesHead, scenesBadge, model.scenesOpen, scenesFold, area);
+    y += cardPad + 14 + 6;
+    const int gap = 3, bw = (iw - gap * (NUM_SCENES - 1)) / NUM_SCENES;
+    for (int i = 0; i < NUM_SCENES; ++i)
+        sceneButtons[(size_t) i]->setBounds (ix + i * (bw + gap), y, i == NUM_SCENES - 1 ? iw - i * (bw + gap) : bw, btnH);
+    y += btnH + 4;
+    at.rowOf ({ &loadSceneBtn, &saveSceneBtn }, btnH);
+    y += 4;
+    at.labelled (sceneTimeLbl, sceneTime, &sceneTimeVal, 52, 56, 20);
     y += cardPad;
     return y;
 }

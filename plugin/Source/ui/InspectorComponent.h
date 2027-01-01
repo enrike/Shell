@@ -72,6 +72,19 @@ public:
     }
 };
 
+/** One of the eight scenes of the SCENES card: full or empty, the one chosen, and how far the shapes have got on their way to it. */
+class SceneButton : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SceneButton (Model& m, int i) : model (m), index (i) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) model.loadScene (index); }
+private:
+    Model& model;
+    int index;
+};
+
 class InspectorContent : public juce::Component, private Model::Listener
 {
 public:
@@ -90,9 +103,9 @@ public:
     void resized() override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;   // a click on the title line of a card folds it
-    void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS, 2 SHAPE (guide §3, "Cards that fold")
-    juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : card == 1 ? settingsFold : shapeFold; }
-    ixi::ui::CardStack cards { *this };                // "sampling", "shape", "sessions", "settings", in the user's order
+    void setCardOpen (int card, bool open);            // 0 SESSIONS, 1 SETTINGS, 2 SHAPE, 3 SCENES (guide §3, "Cards that fold")
+    juce::Rectangle<int> foldLine (int card) const { return card == 0 ? sessionsFold : card == 1 ? settingsFold : card == 2 ? shapeFold : scenesFold; }
+    ixi::ui::CardStack cards { *this };                // "sampling", "shape", "scenes", "sessions", "settings", in the user's order
     // for the tests
     const ixi::ui::Badge& foldBadge (int card) const { return card == 0 ? sessionsBadge : settingsBadge; }
     const juce::Component& resetDefaultsButton() const { return resetDefaultsBtn; }
@@ -101,6 +114,10 @@ public:
     // for the tests
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
     std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
+    std::vector<std::unique_ptr<SceneButton>> sceneButtons;
+    ixi::ui::StyledButton loadSceneBtn { "Load", ixi::ui::StyledButton::dark(), 11.0f };
+    ixi::ui::ConfirmButton saveSceneBtn { "Save", ixi::ui::StyledButton::normal(), 11.0f };   // asks before it writes over one
+    juce::Slider sceneTime { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     ixi::SessionRow sessionRow { "Shell" };
     QuadEditor quad;   // the shape's square: ShellEditor puts it over the field, not in the panel
     std::function<void()> onToggleEditPaths;
@@ -156,9 +173,11 @@ private:
     void settingsChanged() override { syncFromModel(); syncParams(); }
     void sessionsChanged() override { rebuildSessions(); }
     void samplingChanged() override { syncSampling(); }
+    void scenesChanged() override { syncScenes(); }
 
     void rebuildSessions();
     void syncSampling();
+    void syncScenes();
     void setParam (const char* id, float v) { model.setParam (id, v); }
 
     Model& model;
@@ -201,15 +220,20 @@ private:
     bool recBlink = false;
 
     // the cards that fold: all but SAMPLING (sampling is Shell's centre)
+    ixi::ui::Heading scenesHead { "Scenes" };
+    ixi::ui::Badge scenesBadge;                        // closed: the one chosen
+    Txt sceneTimeLbl, sceneTimeVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    bool sceneMoving = false;
+    int armedScene = 0;   // the one chosen at the last sync
     ixi::ui::Heading sessionsHead { "Sessions" }, settingsHead { "Settings" };
     ixi::ui::Badge sessionsBadge, settingsBadge;       // closed: the session's name; the scale or the grid
     ixi::ui::ConfirmButton resetDefaultsBtn { "reset to default", Btn::danger(), 10.0f };   // the last row of SETTINGS
-    juce::Rectangle<int> sessionsFold, settingsFold, shapeFold;   // the title lines
-    std::array<bool, 3> laidOutOpen { { false, false, true } };   // as setCardOpen's numbers
+    juce::Rectangle<int> sessionsFold, settingsFold, shapeFold, scenesFold;   // the title lines
+    std::array<bool, 4> laidOutOpen { { false, false, true, true } };   // as setCardOpen's numbers
     juce::String laidOutFor;   // the badges' widths and the cards' order of the last layout
     int peaksShown = -1;
     void foldHead (ixi::ui::Heading&, ixi::ui::Badge&, bool open, juce::Rectangle<int>& line, juce::Rectangle<int> card);
-    int layShape (juce::Rectangle<int>), laySampling (juce::Rectangle<int>), laySessions (juce::Rectangle<int>), laySettings (juce::Rectangle<int>);   // each card's bottom
+    int layShape (juce::Rectangle<int>), layScenes (juce::Rectangle<int>), laySampling (juce::Rectangle<int>), laySessions (juce::Rectangle<int>), laySettings (juce::Rectangle<int>);   // each card's bottom
     void syncFoldBadges();
     // SHAPE: the colours of the selected shapes before its title (one: 14 x 14; two or three: 9 wide each)
     juce::Rectangle<int> shapeHeadRow;

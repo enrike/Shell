@@ -1480,10 +1480,10 @@ struct Runner : private Timer
                             bar->mouseDrag (dragAt (*bar, { 36.0f, 8.0f }, { 36.0f, 60.0f }));
                             if (drop) { bar->mouseUp (dragAt (*bar, { 36.0f, 8.0f }, { 36.0f, 60.0f })); c.cards.pointerY = nullptr; }
                         };
-                        check (shown() == "sampling shape sessions settings" && m.cardOrder.isEmpty(), "cards: the app's order at first");
+                        check (shown() == "sampling shape scenes sessions settings" && m.cardOrder.isEmpty(), "cards: the app's order at first");
                         dragBar ("shape", 2, true);
                         c.syncFromModel();   // the order must not jump back with the next sync
-                        check (shown() == "shape sampling sessions settings" && m.cardOrder.size() == 4 && c.cards.getBounds ("shape").getY() < c.cards.getBounds ("sampling").getY()
+                        check (shown() == "shape sampling scenes sessions settings" && m.cardOrder.size() == 5 && c.cards.getBounds ("shape").getY() < c.cards.getBounds ("sampling").getY()
                                    && c.volSlider.getY() < c.recGain.getY() && c.idealHeight() == h0, "cards: SHAPE dragged over SAMPLING stays there");
                         snapshot ("cards_moved.png");
                         c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
@@ -1494,7 +1494,7 @@ struct Runner : private Timer
                         editor->keyStateChanged (false);
                         c.cards.getGrip ("sampling")->mouseUp (dragAt (*c.cards.getGrip ("sampling"), { 36.0f, 8.0f }, { 36.0f, 60.0f }));
                         c.cards.pointerY = nullptr;
-                        check (shown() == "shape sampling sessions settings", "cards: Esc cancels the drag");
+                        check (shown() == "shape sampling scenes sessions settings", "cards: Esc cancels the drag");
                         c.cards.onFold ("sampling");
                         check (c.cards.isOpen ("sampling") && c.recGain.getHeight() > 0, "cards: SAMPLING does not fold (owner)");
                         c.cards.onFold ("shape");
@@ -1502,7 +1502,7 @@ struct Runner : private Timer
                         m.cardOrder.clear();
                         m.shapeOpen = true;
                         m.notifySettings();
-                        check (shown() == "sampling shape sessions settings" && c.idealHeight() == h0, "cards: back to the app's order, as reset to default does");
+                        check (shown() == "sampling shape scenes sessions settings" && c.idealHeight() == h0, "cards: back to the app's order, as reset to default does");
                     }
                     const float gridWas = m.param ("pitchGrid");
                     m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
@@ -2425,6 +2425,145 @@ struct Runner : private Timer
                             up.releaseResources();
                         }
                         {
+                            // scenes, in an app of their own
+                            ShellProcessor sp;
+                            sp.setRateAndBufferSizeDetails (48000.0, 512);
+                            sp.prepareToPlay (48000.0, 512);
+                            auto& sm = sp.model;
+                            auto blocks = [&sp] (int count) { AudioBuffer<float> b (2, 512); MidiBuffer midi; for (int k = 0; k < count; ++k) { b.clear(); sp.processBlock (b, midi); } };
+                            auto wait = [&] (int ms) { const auto until = Time::getMillisecondCounter() + (uint32) ms; while (Time::getMillisecondCounter() < until) { Thread::sleep (4); sm.stepScene(); blocks (1); } };
+                            auto arrive = [&] { for (int k = 0; k < 400 && sm.sceneProgress() >= 0.0f; ++k) wait (10); };
+                            auto near1 = [] (float a, float b) { return std::abs (a - b) < 1e-4f; };
+                            sm.newSession();
+                            sm.setParam ("syncToHost", 0.0f);
+                            check (! sm.toSessionJson().hasProperty ("scenes") && ! sm.scenes[0].used, "scenes: none at first, and the session says nothing of them");
+                            PathData going;
+                            going.t = { 0.0f, 0.5f }; going.x = { 0.2f, 0.4f }; going.y = { 0.3f, 0.5f }; going.duration = 1.0;
+                            PathData turn = going;
+                            turn.x = { 60.0f, 90.0f }; turn.y = { 20.0f, 30.0f };
+                            sm.moveShapes ({ { 0, { 0.1f, 0.2f } }, { 1, { 0.1f, 0.2f } } }, true);
+                            sm.setRotation (0, 350.0f);
+                            sm.setVolume (3, 0.5f);
+                            sm.setMovePath (2, going);
+                            sm.saveScene (0);
+                            sm.moveShapes ({ { 0, { 0.9f, 0.6f } }, { 1, { 0.9f, 0.6f } } }, true);
+                            sm.setRotation (0, 10.0f);
+                            sm.movePoint (0, 1, 80.0f, 30.0f);
+                            sm.setMute (3, true);
+                            sm.setMovePath (4, going);
+                            sm.setVertexPath (5, 0, turn);
+                            sm.setFill (0, Colour (0xff00ff00));
+                            sm.setChance (0, 0.5f);
+                            sm.saveScene (1);
+                            check (sm.scenes[0].used && sm.scenes[1].used && sm.scene == 1, "scenes: two saved");
+                            sm.setLock (6, true);
+                            const auto sound = sm.bufferId (0);
+
+                            sm.setSceneSeconds (0.0f);
+                            sm.loadScene (0);
+                            check (sm.sceneProgress() < 0 && near1 (sm.shapes[0].x, 0.1f) && near1 (sm.shapes[0].rotation, 350.0f) && ! sm.shapes[0].on[1] && ! sm.shapes[3].mute && ! sm.shapes[4].moving()
+                                       && ! sm.shapes[5].on[0] && sm.shapes[2].moving() && sm.shapes[0].fill == Colour (0x00000000) && near1 (sm.shapes[0].chance, 1.0f),
+                                   "scenes: at once with a time of 0");
+                            check (sm.shapes[6].lock && sm.bufferId (0) == sound, "scenes: Protect and the sounds stay as they are");
+
+                            sm.setSceneSeconds (0.5f);
+                            const auto kept = sp.engine.shapes.movePath[2].load();
+                            sm.loadScene (1);
+                            float mostJump = 0, lastX = sm.shapes[0].x;
+                            bool round = true, fades = true;
+                            float between = 0;
+                            while (sm.sceneProgress() >= 0.0f)
+                            {
+                                const float p = sm.sceneProgress();
+                                const float rot = sm.shapes[0].rotation;
+                                round = round && (rot >= 349.9f || rot <= 10.1f);
+                                if (p > 0.05f && p < 0.9f) fades = fades && ! sm.shapes[3].mute && sm.shapes[3].volume < 0.5f && sm.shapes[0].on[1];
+                                if (p > 0.3f && p < 0.7f) between = sm.shapes[0].x;
+                                wait (4);
+                                mostJump = std::max (mostJump, std::abs (sm.shapes[0].x - lastX));
+                                lastX = sm.shapes[0].x;
+                            }
+                            check (between > 0.15f && between < 0.85f && near1 (sm.shapes[0].x, 0.9f) && near1 (sm.shapes[0].y, 0.6f), "scenes: the shapes glide there (" + String (between, 2) + " on the way, steps of " + String (mostJump, 2) + ")");
+                            check (round && near1 (sm.shapes[0].rotation, 10.0f), "scenes: the rotation takes the short way round");
+                            check (fades && sm.shapes[3].mute && near1 (sm.shapes[3].volume, 0.5f), "scenes: a shape that is muted in it fades out first, and keeps its volume");
+                            check (sm.shapes[0].on[1] && sm.shapes[0].quad == sm.scenes[1].shapes[0].quad && sm.shapes[0].quad[2] > 40.0f && near1 (sm.shapes[0].pointVolume[1], sm.scenes[1].shapes[0].pointVolume[1]) && sm.shapes[0].fill == Colour (0xff00ff00) && near1 (sm.shapes[0].chance, 0.5f),
+                                   "scenes: the points, the colour and the chance get there");
+                            check (sm.shapes[4].moving() && sm.shapes[5].vertexPaths[0].valid() && sp.engine.shapes.movePath[4].load() != nullptr && sp.engine.shapes.vertexPath[5][0].load() != nullptr, "scenes: its movements start at the end");
+                            check (sm.shapes[2].moving() && sp.engine.shapes.movePath[2].load() == kept, "scenes: a movement that is in both goes on without a break");
+
+                            // the user's hand comes first
+                            sm.loadScene (0);
+                            wait (100);
+                            sm.moveShapes ({ { 0, { 0.77f, 0.11f } } }, true);
+                            sm.setMute (3, true);
+                            arrive();
+                            check (near1 (sm.shapes[0].x, 0.77f) && near1 (sm.shapes[0].y, 0.11f) && near1 (sm.shapes[0].rotation, 350.0f) && near1 (sm.shapes[1].x, 0.1f), "scenes: a shape dragged on the way stays where it is put; the rest goes on");
+                            check (sm.shapes[3].mute && near1 (sm.shapes[3].volume, 0.5f), "scenes: and Mute, without leaving the volume half way");
+
+                            // another one in the middle, and a session
+                            sm.loadScene (1);
+                            wait (100);
+                            sm.loadScene (0);
+                            arrive();
+                            check (near1 (sm.shapes[0].x, 0.1f) && ! sm.shapes[0].on[1] && ! sm.shapes[4].moving() && ! sm.shapes[3].mute, "scenes: another one in the middle of the way");
+                            const var js = JSON::parse (JSON::toString (sm.toSessionJson()));
+                            check (js["scenes"].size() == 8 && js["scenes"][0].size() == 8 && js["scenes"][2].isVoid() && js["scenes"][0][0]["lock"].isVoid() && js["scenes"][0][0]["buffer"].isVoid(), "scenes: in the session");
+                            ShellProcessor sp2;
+                            auto& s2 = sp2.model;
+                            s2.applySessionJson (js, {});
+                            check (s2.scenes[0].used && s2.scenes[1].used && ! s2.scenes[2].used && s2.scene == 0 && near1 (s2.sceneSeconds, 0.5f) && near1 (s2.scenes[1].shapes[0].x, 0.9f) && s2.scenes[1].shapes[4].moving()
+                                       && s2.scenes[1].shapes[3].mute, "scenes: and back from it");
+                            MemoryBlock mb;
+                            sm.scenesOpen = false;
+                            sp.getStateInformation (mb);
+                            ShellProcessor sp3;
+                            sp3.setStateInformation (mb.getData(), (int) mb.getSize());
+                            check (sp3.model.scenes[1].used && ! sp3.model.scenesOpen, "scenes: in the plugin state, the card folded");
+                            var preset = JSON::parse (JSON::toString (js));
+                            preset.getDynamicObject()->removeProperty ("scenes");
+                            for (auto& each : *preset["shapes"].getArray()) each.getDynamicObject()->removeProperty ("buffer");
+                            sm.loadScene (1);
+                            sm.applySessionJson (preset, {});
+                            check (sm.scenes[0].used && sm.scenes[1].used && sm.sceneProgress() < 0, "scenes: a preset keeps them, and nothing is on its way any more");
+                            sm.emptyScene (0);
+                            sm.loadScene (0);
+                            check (! sm.scenes[0].used && sm.sceneProgress() < 0 && sm.scene == 0, "scenes: an empty one cannot be loaded");
+                            sm.newSession();
+                            check (! sm.scenes[1].used && near1 (sm.sceneSeconds, DEFAULT_SCENE_SECONDS), "scenes: a new session has none");
+                            sp.releaseResources();
+                        }
+                        {
+                            // the card
+                            auto& sc = editor->getInspector().content;
+                            const auto was = m.toSessionJson();
+                            check (! sc.loadSceneBtn.isEnabled(), "scenes card: nothing to load at first");
+                            sc.sceneButtons[2]->mouseDown (mouseAt (*sc.sceneButtons[2], { 5.0f, 5.0f }));
+                            sc.saveSceneBtn.onClick();
+                            check (m.scene == 2 && m.scenes[2].used && sc.loadSceneBtn.isEnabled(), "scenes card: an empty one is written with one click");
+                            m.setSceneSeconds (0.0f);
+                            m.moveShapes ({ { 0, { 0.33f, 0.33f } } }, true);
+                            sc.saveSceneBtn.onClick();
+                            check (sc.saveSceneBtn.isArmed() && ! juce::approximatelyEqual (m.scenes[2].shapes[0].x, 0.33f), "scenes card: over a full one, it asks");
+                            sc.sceneButtons[3]->mouseDown (mouseAt (*sc.sceneButtons[3], { 5.0f, 5.0f }));
+                            check (! sc.saveSceneBtn.isArmed() && m.scene == 3, "scenes card: and choosing another one calls it off");
+                            sc.saveSceneBtn.onClick();
+                            sc.sceneButtons[2]->mouseDown (mouseAt (*sc.sceneButtons[2], { 5.0f, 5.0f }));
+                            sc.loadSceneBtn.onClick();
+                            const float back = m.shapes[0].x;
+                            sc.sceneButtons[3]->mouseDoubleClick (mouseAt (*sc.sceneButtons[3], { 5.0f, 5.0f }));
+                            check (std::abs (back - 0.33f) > 1e-3f && std::abs (m.shapes[0].x - 0.33f) < 1e-4f, "scenes card: Load, and a double-click on its number");
+                            m.setSceneSeconds (DEFAULT_SCENE_SECONDS);
+                            snapshot ("scenes.png");
+                            const int open = sc.idealHeight();
+                            sc.mouseUp (mouseAt (sc, sc.foldLine (3).getCentre().toFloat()));
+                            check (! m.scenesOpen && sc.idealHeight() < open - 60, "scenes card: it folds");
+                            sc.mouseUp (mouseAt (sc, sc.foldLine (3).getCentre().toFloat()));
+                            m.emptyScene (2);
+                            m.emptyScene (3);
+                            m.chooseScene (0);
+                            m.moveShapes ({ { 0, { (float) (double) was["shapes"][0]["x"], (float) (double) was["shapes"][0]["y"] } } }, true);
+                        }
+                        {
                             auto& uc = editor->getInspector().content;
                             m.selectOnly (2);
                             uc.chanceSlider.setValue (40.0, sendNotificationSync);
@@ -2741,7 +2880,7 @@ struct Runner : private Timer
                 Point<int> empty (-1, -1);
                 for (int y = 2; y < c.getHeight() && empty.x < 0; y += 2)
                     for (int x = 2; x < c.getWidth() && empty.x < 0; x += 2)
-                        if (c.getComponentAt (x, y) == &c && ! c.foldLine (0).contains (x, y) && ! c.foldLine (1).contains (x, y) && ! c.foldLine (2).contains (x, y)) empty = { x, y };
+                        if (c.getComponentAt (x, y) == &c && ! c.foldLine (0).contains (x, y) && ! c.foldLine (1).contains (x, y) && ! c.foldLine (2).contains (x, y) && ! c.foldLine (3).contains (x, y)) empty = { x, y };
                 check (empty.x >= 0, "panel: an empty part to click");
                 click (c, empty);
                 check (arrowsMove(), "panel: after a click on an empty part the arrows still move the shape");
