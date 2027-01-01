@@ -48,8 +48,8 @@ docs/DESIGN.md.
 - `window-modes` is merged into `main` (PR 23, 9fa0690, 2027-01-01), with `window-line`, `window-beats`, `shape-card` and `voices-once` in it: the points' window measures the sound in beats, with a playhead, and follows Mirror, Beat and
   Bar; a point sounds once as the loop goes by it; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS, DESIGN). The owner tried the build of 5fb7dc9: all OK; all the tests clean (g++ 13, g++ 11, asan).
   macOS and Windows not built since `after-loops` (Windows) and `points` (macOS).
-- **`help-scenes`** (branch, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Build of 2b1ce07: run 53183408030. Waits for the owner's word to
-  merge. Quick tests only.
+- `help-scenes` is merged into `main` (PR 24, fcca69f, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Tests clean (g++ 13, g++ 11, asan).
+- To do when the owner has time: the guide's b131953 (a full disk said when a session is saved, names with a dot: `SessionStore.h`) comes with `.ixisession`, which waits for them.
 - Not decided: whether the recorded movements of the points are needed, or only up and down (owner's doubt; they stay meanwhile).
 - The sanitizers' engine tests take some 10 minutes for each sample rate since `testVoicesRegion`: run the three at once.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
