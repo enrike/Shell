@@ -79,7 +79,22 @@ float ShellEngine::copyLevel (float x, float y, float volume) noexcept
     return gainFor (volume) * clampf (std::hypot (x - START_X, y - START_Y) / (EDIT_SIZE * 0.06f), 0.0f, 1.0f);
 }
 
-double ShellEngine::copyBeats (float x) noexcept { return std::round (clampf (x / EDIT_SIZE, 0.0f, 1.0f) * COPY_MAX_BEATS * 4.0) / 4.0; }
+double ShellEngine::copyShift (float x) noexcept { return ! std::isfinite (x) ? 0.0 : (double) clampf (x / EDIT_SIZE, 0.0f, 1.0f); }
+
+double ShellEngine::stepFor (double beats) noexcept
+{
+    double step = 0.25;
+    while (beats < 3.9 * step && step > 1.0e-3) step *= 0.5;   // four places at least
+    return step;
+}
+
+float ShellEngine::snapAcross (float x, double beats) noexcept
+{
+    const double at = copyShift (x);
+    if (! (beats > 0)) return (float) at * EDIT_SIZE;
+    const double step = stepFor (beats) / beats, near = std::round (at / step) * step;
+    return (float) (near > 1.0 - 1.0e-3 || 1.0 - at < std::abs (at - near) ? 1.0 : near) * EDIT_SIZE;
+}
 
 double ShellEngine::copyInterval (float y, double shapeSt, const Params& p) noexcept
 {
@@ -468,13 +483,22 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
+        double soundBeats = 0;
+        if (v.buf != nullptr)
+        {
+            int s0 = 0, s1 = 0;
+            region (v, v.buf->len.load (std::memory_order_relaxed), s0, s1);
+            soundBeats = (s1 - s0) * (shapes.mirror[i].load (std::memory_order_relaxed) != 0 ? 2.0 : 1.0) / v.buf->sr * curBpm / 60.0;
+        }
         const float turned = shapes.rotation[i].load (std::memory_order_relaxed);
         for (int k = 0; k < 4; ++k)
         {
             float x = v.quad[2 * k], y = v.quad[2 * k + 1];
             if (std::isfinite (turned)) turnPoint (x, y, turned);
             keepInside (x, y);
-            v.copyBeats[k] = copyBeats (x);
+            // what moves, or is turned, goes from one place of the beat to the next; what stands still is where it was put, also at another tempo
+            const PathData* vp = shapes.vertexPath[i][(size_t) k].load (std::memory_order_acquire);
+            v.copyAt[k] = copyShift ((vp != nullptr && vp->valid()) || std::abs (turned) > 1.0e-3f ? snapAcross (x, soundBeats) : x);
             v.copySt[k] = copyInterval (y, st, p);
             v.levelT[k] = copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed));
         }
@@ -692,7 +716,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     const double late = ahead * std::abs (v.rate);
     for (int k = 0; k < 4; ++k)
         for (auto& due : v.copies[(size_t) k].due)
-            if (due >= NOT_DUE) { due = beatNow - ahead * beatStep + v.copyBeats[k]; break; }
+            if (due >= NOT_DUE) { due = beatNow - ahead * beatStep + v.copyAt[k] * (double) (s1 - s0) / speed * beatStep; break; }
     if (late >= (double) (s1 - s0)) return true;
     v.main = {};
     v.main.fold = fold;
@@ -721,7 +745,6 @@ void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
         for (auto& due : c.due)
         {
             if (due >= NOT_DUE) continue;
-            if (due - beatNow > COPY_MAX_BEATS + 0.01) { due = NOT_DUE; continue; }   // the host has gone back
             if (due - beatNow > 0.5 * beatStep) continue;
             due = NOT_DUE;
             if (! there || ! drawChance (v)) continue;   // left out, it does not begin: the one before goes on to its end
@@ -754,13 +777,12 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
         if (v.level[k] < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
 
         // How late it is counts from the start of its own pass, so that it holds while the pitch of the shape glides
-        auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };
+        auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };   // the whole pass late: with the next one
         double u = phase();
         const bool again = u < c.last - 0.5;
-        if (again || c.beats != v.copyBeats[k] || ! c.head.on)
+        if (again || ! (std::abs (c.shift - v.copyAt[k]) <= 1.0e-9) || ! c.head.on)
         {
-            c.beats = v.copyBeats[k];
-            c.shift = std::fmod (c.beats * 60.0 / std::max (1.0, curBpm) * srD / pass, 1.0);
+            c.shift = v.copyAt[k];
             u = phase();
         }
         c.last = u;
@@ -865,6 +887,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             fitLoop (v, *b, s0, s1);
         }
         const bool playing = grid <= 0 || timeVoice (v, s0, s1, fold, grid);
+        if (frameCounter % CONTROL_N == 0)
+            v.passAt = ! playing || (grid > 0 && v.resting) ? -1.0 : std::clamp ((v.rate < 0 ? s1 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0 + v.stretch), 0.0, 1.0);
         if (grid <= 0 && v.timed)
         {
             // in time no more: if it was waiting, it begins now
@@ -1047,6 +1071,11 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         if (! synced) beatPos = 0;
         for (auto& v : voice) if (env <= 0) v.started = false;
     }
+    if (playing)
+    {
+        if (beatPos < blockBeat - 1.0e-6) for (auto& v : voice) for (auto& c : v.copies) c.due.fill (NOT_DUE);
+        blockBeat = beatPos;
+    }
     // beat edges: on the first sample if Play starts on a beat; a host that jumps back starts counting again
     if (playing && (! wasPlaying || beatPos < lastBeat)) lastBeat = std::ceil (beatPos - 1e-9) - 1.0;
     wasPlaying = playing;
@@ -1191,6 +1220,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         status.level[i].store (vo.g * env, std::memory_order_relaxed);
         const int len = vo.buf != nullptr ? vo.buf->len.load (std::memory_order_relaxed) : 0;
         status.playPos[i].store (len > 0 && vo.started ? clampf ((float) (vo.main.fold.at (vo.main.pos) / len), 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
+        status.passPos[i].store (len > 0 && vo.started && env > 0 ? (float) vo.passAt : -1.0f, std::memory_order_relaxed);
         buffers.current[i].store (vo.buf, std::memory_order_release);
         buffers.fading[i].store (vo.old, std::memory_order_release);
     }

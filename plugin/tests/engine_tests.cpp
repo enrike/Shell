@@ -723,7 +723,7 @@ void testRotation()
         Rig r;
         r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.5), SR, tone));
         float q[4] = { 60, 30, 150, 140 };
-        if (byHand) for (int k = 0; k < 2; ++k) { ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees); ShellEngine::keepInside (q[2 * k], q[2 * k + 1]); }
+        if (byHand) for (int k = 0; k < 2; ++k) { ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees); ShellEngine::keepInside (q[2 * k], q[2 * k + 1]); q[2 * k] = ShellEngine::snapAcross (q[2 * k], 3.0); }   // what is turned goes on the quarters of a beat
         else r.e->shapes.rotation[0] = degrees;
         setPoints (r, 0, q, 2);
         r.run (r.frames (3.0));
@@ -739,7 +739,9 @@ void testCopies()
 {
     Params p;
     p.pitchMin = -12; p.pitchMax = 12;
-    check (ShellEngine::copyBeats (0) == 0 && ShellEngine::copyBeats (EDIT_SIZE) == 2.0 && near (ShellEngine::copyBeats (EDIT_SIZE * 0.26f), 0.5, 1e-9), "copies: across, 0 to 2 beats in quarters");
+    auto snap = [] (double part, double beats) { return ShellEngine::snapAcross ((float) part * EDIT_SIZE, beats) / EDIT_SIZE * beats; };
+    check (ShellEngine::copyShift (0) == 0 && ShellEngine::copyShift (EDIT_SIZE) == 1.0 && near (snap (0.26, 2), 0.5, 1e-5) && near (snap (0.51, 4), 2, 1e-5) && near (snap (0.5, 3.5), 1.75, 1e-5)
+               && near (snap (0.99, 3.4), 3.4, 1e-5) && near (snap (0.95, 3.4), 3.25, 1e-5) && near (snap (0.3, 0.5), 0.125, 1e-5), "copies: across, a part of the sound, on the quarters of its beats or at its end");
     check (ShellEngine::copyInterval (0, 0, p) == 12.0 && ShellEngine::copyInterval (EDIT_SIZE, 0, p) == -12.0 && ShellEngine::copyInterval (EDIT_SIZE * 0.5f, 3.3, p) == 0.0, "copies: up and down, an octave each way");
     p.pitchGrid = PitchGrid::Scale;
     bool notes = true;
@@ -771,7 +773,7 @@ void testCopies()
     const float mid = EDIT_SIZE * 0.5f;
     {
         // in the first pass it is heard only when its time comes; then it keeps its place in the loop
-        const auto r = run (EDIT_SIZE * 0.5f, mid, false, 6.0, blip);
+        const auto r = run (EDIT_SIZE * 2.0f / 3.0f, mid, false, 6.0, blip);
         auto at = [&] (int pass, int offset) { const size_t f = (size_t) (pass * len + offset + in); return r->peak (f, f + (size_t) w); };
         bool place = true, only = true;
         for (int k = 1; k < 7; ++k)
@@ -783,10 +785,17 @@ void testCopies()
         check (place && only && at (0, beat) > 0.005f, "copies: a beat later, in every pass, and nothing in between");
     }
     {
-        // two beats in a loop of one and a half: half a beat into the next pass
-        const auto r = run (EDIT_SIZE, mid, false, 6.0, blip);
-        const size_t f = (size_t) (4 * len + beat / 2 + in);
-        check (r->peak (f, f + (size_t) w) > 0.02f, "copies: later than the loop is long, it goes round");
+        // in the middle: half the sound, at any pitch and tempo; and at the end, with the next pass
+        for (const float y : { 0.5f, 0.75f, 0.3f })
+            for (const float bpm : { 120.0f, 77.0f })
+            {
+                const auto r = run (EDIT_SIZE * 0.5f, mid, false, 6.0, blip, [&] (Rig& g) { g.p.bpm = bpm; g.e->shapes.y[0] = y; });
+                const double speed = std::exp2 (ShellEngine::pitchFor (y, r->p) / 12.0), pass = len / speed, at = 4.5 * pass + in / speed + r->e->latency();
+                check (r->peak ((size_t) at, (size_t) (at + w / speed)) > 0.02f && r->peak ((size_t) (at + 2 * w / speed), (size_t) (at + 4 * w / speed)) < 1e-3f, "copies: in the middle, half the sound later (at " + std::to_string (y) + ", " + std::to_string (bpm) + " bpm)");
+            }
+        const auto r = run (EDIT_SIZE, mid, false, 6.0, blip), dry = run (0, 0, false, 6.0, blip);
+        const size_t f = (size_t) (4 * len + in + r->e->latency());
+        check (r->peak (f, f + (size_t) w) > 0.1f && r->peak (f + (size_t) (3 * w), f + (size_t) (len - 2 * w)) < 1e-3f, "copies: at the end of the sound, with the loop");
     }
     // its pitch: a tone of 300 Hz, and the copy a fifth over it, also reversed
     auto power = [] (const std::vector<float>& x, size_t from, size_t n, double hz)
@@ -1250,31 +1259,31 @@ void testLoopsInTime()
         check (step < 0.02f, "in time: no clicks (" + std::to_string (step) + ")");
     }
     {
-        // a point three quarters of a beat late sounds once in each pass, also over the next one
+        // a point at the end of the sound: it comes as the loop ends, in the silence before the next beat
         Rig r;
         r.p.bpm = 120;
         r.e->shapes.loopStart[0] = 1;
         r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.2), SR, [] (int) { return 0.4f; }));
-        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.625f;   // 1 1/4 beats
+        r.e->shapes.quad[0][0] = EDIT_SIZE;
         r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
         r.e->shapes.pointVolume[0][0] = 1.0f;
         r.run (beat * 8);
         auto on = [&] (double at) { return level (r, at * beat + lat (r)) > 0.05f; };
-        check (on (0.1) && ! on (0.35) && on (1.1) && on (1.35) && ! on (1.7) && on (5.1) && on (5.35) && ! on (5.6), "in time: a point comes late, once in each pass");
+        check (on (0.1) && on (0.3) && ! on (0.5) && on (1.1) && on (1.3) && ! on (1.7) && on (5.1) && on (5.3) && ! on (5.6), "in time: a point comes late, once in each pass");
     }
     {
-        // chance: the loop on every beat; its point, half a beat late, in some
+        // chance: the loop on every beat; its point, as it ends, in some
         Rig r;
         r.p.bpm = 120;
         r.e->shapes.loopStart[0] = 1;
         r.e->shapes.chance[0] = 0.5f;
         r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.3), SR, [] (int) { return 0.4f; }));
-        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.25f;
+        r.e->shapes.quad[0][0] = EDIT_SIZE;
         r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
         r.e->shapes.pointVolume[0][0] = 1.0f;
         r.run (beat * 61);
         int loop = 0, point = 0;
-        for (int k = 0; k < 60; ++k) { loop += level (r, (k + 0.15) * beat + lat (r)) > 0.1f; point += level (r, (k + 0.65) * beat + lat (r)) > 0.05f; }
+        for (int k = 0; k < 60; ++k) { loop += level (r, (k + 0.15) * beat + lat (r)) > 0.1f; point += level (r, (k + 0.45) * beat + lat (r)) > 0.05f; }
         check ((int) r.e->status.pointStarts[0][0].load() == point || (int) r.e->status.pointStarts[0][0].load() == point + 1, "in time: a start is told for each time the point sounds");
         check (loop == 60 && point > 15 && point < 45, "in time: chance leaves out the point, never the loop (" + std::to_string (loop) + " and " + std::to_string (point) + " of 60)");
     }
@@ -1298,7 +1307,7 @@ void testLoopsInTime()
 /** Chance: the loop always sounds; in each pass, each point sounds whole or not at all, on its own, as often as it says. */
 void testChance()
 {
-    const int len = (int) (SR * 0.05);   // ten passes in a beat: a point one beat late begins with the loop
+    const int len = (int) (SR * 0.05);   // ten passes in a beat: a point at the end of the sound begins with the loop
     auto rig = [&] (float chance)
     {
         auto r = std::make_unique<Rig>();
@@ -1306,7 +1315,8 @@ void testChance()
         r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int) { return 0.3f; }));
         for (int k = 0; k < 2; ++k)
         {
-            r->e->shapes.quad[0][(size_t) (2 * k)] = r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * 0.5f;
+            r->e->shapes.quad[0][(size_t) (2 * k)] = EDIT_SIZE;
+            r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * 0.5f;
             r->e->shapes.pointVolume[0][(size_t) k] = k == 0 ? 1.0f : 0.5f;
         }
         r->e->shapes.chance[0] = chance;
@@ -1917,7 +1927,7 @@ void testNotANumber()
     const float nan = std::nanf ("");
     Rig r;
     r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
-    r.e->shapes.quad[0][0] = 90.0f;
+    r.e->shapes.quad[0][0] = EDIT_SIZE;
     r.e->shapes.pointVolume[0][0] = 1.0f;
     const Params good = r.p;
     r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = nan;
@@ -1933,7 +1943,7 @@ void testNotANumber()
     r.e->shapes.volume[0] = 1.0f;
     r.e->shapes.y[0] = 0.5f;
     r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = r.e->shapes.peak[0] = r.e->shapes.peakAt[0] = 0.0f;
-    r.e->shapes.quad[0][0] = 90.0f;
+    r.e->shapes.quad[0][0] = EDIT_SIZE;
     r.e->shapes.quad[0][3] = 0.0f;
     r.e->shapes.pointVolume[0][1] = 0.0f;
     r.run (r.frames (0.6));

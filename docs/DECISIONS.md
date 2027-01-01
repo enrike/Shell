@@ -329,6 +329,11 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   and there is silence until the next (the owner's choice; the other was to go round until the beat, and be cut). A pass that would end less than 1/16 of a beat after the beat is cut there, or a sound of
   one beat would sound every two with a little Detune (`EARLY_BEATS`). No Smooth loops in it: nothing follows the end. Each point sounds once in each pass, as late as it is, also over the next one; in Free
   it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Session key `loopStart` ("beat", "bar"), only when it is not Free.
+- **The points' window measures the sound, in beats** (2027-01-01, owner: a point in the middle has to be half the sound; then, that the window measures beats and shows where the sound ends): before it was
+  always 2 beats. The place of a point is a part of the sound, so half way stays half way with another recording, another tempo, and up or down the field (told to the owner before making it). No points after the
+  end of the sound, also in Beat and Bar, where there may be silence there. They go on the quarters of a beat as they are dragged, or to the end. Older sessions sound as they did; the four presets
+  are read with the new measure. The playhead in the window is the owner's idea, with the doubt of the CPU: some 0.4 % of a core while it plays, nothing else of the window is painted.
+- **The middle line of the points' window** (2027-01-01, owner: not seen on some backgrounds): black or white, as much of it as that colour needs (`QuadEditor::lineInk`), not a grey of its own.
 - **Each recording has a file of its own, which is not written over** (2027-01-01, from the audit; the owner accepted its points 1 to 7 and 11): `<session>-buffer<n>-<date>-<time>.wav` beside a session,
   `buffer<n>-<date>-<time>.wav` in the folder of the plugin state. A saved project, another session, a copied shape or a duplicated track may be naming the file, and nobody can know it. Taken here:
   - Shell deletes only what it has written for its own state of every second, when the shape has another recording already and no host has been given that state (`Model::dropFiles`): before, those were written over.

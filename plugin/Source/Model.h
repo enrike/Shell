@@ -225,7 +225,7 @@ public:
     void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions, bool given = false);
     void nudgeSelected (float dx, float dy);       // normalised, clamped to the field
     void setPoints (int i, const std::array<float, 8>& q, const std::array<bool, 4>& on);
-    void movePoint (int i, int k, float x, float y);   // to a place of the window, its shape turned or not; makes it if there is none
+    void movePoint (int i, int k, float x, float y, bool onBeats = true);   // across, to the nearest place of the beat; to a place of the window, its shape turned or not; makes it if there is none
     void removePoint (int i, int k);                   // with its movement
     void removePoints (int i);                         // the loop alone
     void randomPoints (int i);
@@ -242,6 +242,9 @@ public:
     bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
+    /** How long a pass of its loop is in beats, at the sound's own pitch: its region, twice with Mirror. What the points' window measures; 0 = no sound. */
+    double passBeats (int i) const;
+    float passPosOf (int i) const { return engine.status.passPos[(size_t) i].load (std::memory_order_relaxed); }   // 0..1 of its pass; -1: silent
     /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" if there is no such point. */
     juce::String copyText (int i, int k) const;
     void setFill (int i, juce::Colour c);              // transparent = no fill
@@ -435,7 +438,7 @@ private:
     std::vector<int> recordedIn;                          // the shapes whose last sound is a recording, the last one at the end (Undo)
     std::array<uint32_t, NUM_SHAPES> seenPlaced {};
     void writeLater (const BufferData& b, int len, const juce::File& f);
-    void wroteLater (const juce::File& f, bool ok);
+    void wroteLater (bool ok);
     struct Written { juce::File file; uint64_t id = 0; uint32_t version = 0; bool given = false; };
     std::vector<Written> written;                  // the files of this Shell's state that may still be deleted, or be of use again (Undo)
     juce::StringArray stateFiles;
@@ -451,6 +454,8 @@ private:
     bool sceneOn = false;
     int sceneGoal = 0;
     struct SceneTimer : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } } sceneTimer;
+    bool pointsAreOld = false;                     // a session from before the points' window measured the sound: put right when its sounds are there
+    void renewPoints();
     void applyLook (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
 
     ShellEngine& engine;

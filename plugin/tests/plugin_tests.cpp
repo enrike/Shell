@@ -486,12 +486,12 @@ struct Runner : private Timer
                             const auto quadWas = m.shapes[1].quad;
                             const auto onWas = m.shapes[1].on;
                             m.stopVertexPaths (1);
-                            m.shapes[1].quad = { EDIT_SIZE * 0.25f, EDIT_SIZE * 0.5f, EDIT_SIZE, 0, EDIT_SIZE * 0.625f, EDIT_SIZE * (0.5f + 5.0f / 24.0f), 0, EDIT_SIZE * (0.5f - 7.0f / 24.0f) };
+                            m.shapes[1].quad = { EDIT_SIZE * 0.25f, EDIT_SIZE * 0.5f, EDIT_SIZE, 0, EDIT_SIZE * 0.65f, EDIT_SIZE * (0.5f + 5.0f / 24.0f), 0, EDIT_SIZE * (0.5f - 7.0f / 24.0f) };
                             m.shapes[1].on = { true, false, true, true };
                             m.pushShape (1);
                             m.selectOnly (1);
                             render (4, *proc);
-                            check (m.copyText (1, 0) == "0 st  1/2 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 2) == "-5 st  1 1/4 beat" && m.copyText (1, 3) == "+7 st  on time",
+                            check (m.copyText (1, 0) == "0 st  1 1/4 beat" && m.copyText (1, 1) == "off" && m.copyText (1, 2) == "-5 st  3 1/4 beat" && m.copyText (1, 3) == "+7 st  on time",
                                    "Copies: what each vertex is (" + m.copyText (1, 0) + ", " + m.copyText (1, 1) + ", " + m.copyText (1, 2) + ", " + m.copyText (1, 3) + ")");
                             check (editor->getInspector().content.quad.getTooltip().contains ("copy of the shape's loop"), "Copies: in the window's tooltip");
                             const auto upright = m.copyText (1, 0) + m.copyText (1, 2) + m.copyText (1, 3);
@@ -596,8 +596,10 @@ struct Runner : private Timer
                 const auto v3 = q.toPx (START_X, START_Y);   // where a point is pulled out
                 const auto pull = [&] (Point<float> to) { q.mouseDown (mouseAt (q, v3)); q.mouseDrag (dragAt (q, v3, to)); q.mouseUp (dragAt (q, v3, to)); };
                 const auto points = [&m] (int i) { int n = 0; for (bool on : m.shapes[(size_t) i].on) n += on ? 1 : 0; return n; };
+                const auto stepOf = [&m] (int i) { return 0.25f / (float) m.passBeats (i) * EDIT_SIZE; };   // a quarter of a beat, where points go across
+                const auto stepPx = [&] { return q.toPx (stepOf (1), 0).x - q.toPx (0, 0).x; };
                 pull (v3 + Point<float> (60, -40));
-                check (points (1) == 1 && std::abs (m.shapes[1].quad[0] - 60.0f / q.scale()) < 1.0f && std::abs (m.shapes[1].quad[1] - (START_Y - 40.0f / q.scale())) < 1.0f
+                check (points (1) == 1 && std::abs (m.shapes[1].quad[0] - q.toEdit (v3 + Point<float> (60, 0)).x) < 0.51f * stepOf (1) && std::abs (m.shapes[1].quad[1] - (START_Y - 40.0f / q.scale())) < 1.0f
                            && proc->engine.shapes.pointVolume[1][0].load() > 0.99f, "points: a drag from the starting point pulls one out");
                 {
                     pull (v3 + Point<float> (120, -40));
@@ -646,7 +648,7 @@ struct Runner : private Timer
                         const auto grab = q.toPx (now[0], now[1]);
                         pullFrom (q, grab, grab + Point<float> (-30, -25));
                         const auto to = m.pointsOf (1);
-                        check (q.toPx (to[0], to[1]).getDistanceFrom (grab + Point<float> (-30, -25)) < 1.0f && points (1) == 1, "rotation: a point of a turned shape goes where it is dragged");
+                        check (q.toPx (to[0], to[1]).getDistanceFrom (grab + Point<float> (-30, -25)) < 1.0f + 0.5f * stepPx() && points (1) == 1, "rotation: a point of a turned shape goes where it is dragged");
                         pull (q.toPx (120, 170));
                         const auto new2 = m.pointsOf (1);
                         check (std::abs (new2[2] - 120) < 1.0f && std::abs (new2[3] - 170) < 1.0f, "rotation: and a new one too");
@@ -710,7 +712,7 @@ struct Runner : private Timer
                         q.mouseDrag (dragAt (q, a, a + Point<float> (25, 0), {}, 320));
                         q.mouseUp (dragAt (q, a, a + Point<float> (25, 0), {}, 330));
                         check (goesOn && ! m.shapes[1].vertexPaths[0].valid(), "quad editor: a vertex that moves goes on after a quick press, a held drag stops it");
-                        check (vertexNow().getDistanceFrom (a + Point<float> (25, 0)) < 1.5f, "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (25, 0)), 1) + " px)");
+                        check (vertexNow().getDistanceFrom (a + Point<float> (25, 0)) < 1.5f + 0.5f * stepPx(), "quad editor: and it is under the pointer (" + String (vertexNow().getDistanceFrom (a + Point<float> (25, 0)), 1) + " px)");
                     }
                     m.removePoints (1);
                 }
@@ -756,10 +758,10 @@ struct Runner : private Timer
                     c.resetBtn.onClick();
                     check (square (1) && square (2), "selection: Reset");
                     pull (v3 + Point<float> (60, -40));
-                    check (points (1) == 1 && points (2) == 1 && std::abs (m.shapes[1].quad[0] - m.shapes[2].quad[0]) < 0.01f && square (3), "selection: a new point comes out in each");
+                    check (points (1) == 1 && points (2) == 1 && std::abs (m.shapes[1].quad[0] - m.shapes[2].quad[0]) <= 0.51f * (stepOf (1) + stepOf (2)) && square (3), "selection: a new point comes out in each");
                     const auto p1 = v3 + Point<float> (60, -40);
                     q.mouseDown (mouseAt (q, p1)); q.mouseDrag (dragAt (q, p1, p1 + Point<float> (30, 10))); q.mouseUp (dragAt (q, p1, p1 + Point<float> (30, 10)));
-                    check (std::abs (m.shapes[2].quad[0] - 90.0f / q.scale()) < 1.0f && std::abs (m.shapes[1].quad[1] - m.shapes[2].quad[1]) < 0.01f && points (2) == 1, "selection: a drag moves the same point in each");
+                    check (std::abs (m.shapes[2].quad[0] - q.toEdit (v3 + Point<float> (90, 0)).x) < stepOf (2) + 0.5f * stepOf (1) && std::abs (m.shapes[1].quad[1] - m.shapes[2].quad[1]) < 0.01f && points (2) == 1, "selection: a drag moves the same point in each");
                     q.mouseDown (mouseAt (q, v3, ModifierKeys::ctrlModifier));
                     Thread::sleep (20);
                     q.mouseDrag (dragAt (q, v3, v3 + Point<float> (40, 30), ModifierKeys::ctrlModifier));
@@ -2221,6 +2223,61 @@ struct Runner : private Timer
                         for (int dy = -1; dy <= 1; ++dy) best = std::max (best, QuadEditor::contrast (im.getPixelAt (x, y + dy), im.getPixelAt (x, y + 6)));
                         if (best < worst) { worst = best; where = Colour (argb).toDisplayString (false); }
                         if (shots != File()) { auto f = shots.getChildFile ("window-" + Colour (argb).toDisplayString (false) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (im, os); }
+                    }
+                    {
+                        // ---- the window measures beats (owner): as many whole ones as the sound needs, and where it ends. Half way is half the sound
+                        q.prepareToPlay (48000, 512);
+                        q.model.background = DEFAULT_BACKGROUND;
+                        auto sound = [&] (double beatsLong) { const int n = (int) (beatsLong * 24000); auto b = std::make_unique<BufferData> (n, 48000.0); b->len = n; q.model.publishBuffer (0, std::move (b), "x", {}); q.model.notifyBuffers(); };
+                        auto ruler = [&] (double beatsLong) { sound (beatsLong); return sq.ruler(); };
+                        const auto r2 = ruler (2), r4 = ruler (4), r35 = ruler (3.5), r1 = ruler (0.5), r40 = ruler (37), near4 = ruler (4.0 + 1.0 / 24000);
+                        auto is = [] (double a, double b) { return std::abs (a - b) < 1e-3; };
+                        check (is (r2.beats, 2) && is (r4.beats, 4) && is (r35.beats, 4) && is (r35.sound, 3.5) && is (r1.beats, 0.5) && is (r40.beats, 40) && is (near4.beats, 4), "the points' window: the beats that the sound needs");
+                        int k = 0;
+                        for (const double each : { 2.0, 4.0, 3.5, 0.5, 37.0 })
+                        {
+                            sound (each);
+                            q.model.removePoints (0);
+                            sq.mouseDown (mouseAt (sq, sq.toPx (START_X, START_Y)));
+                            const auto to = sq.soundArea().getCentre().translated (1.0f, -40.0f);
+                            sq.mouseDrag (dragAt (sq, sq.toPx (START_X, START_Y), to));
+                            sq.mouseUp (dragAt (sq, sq.toPx (START_X, START_Y), to));
+                            const float at = q.model.shapes[0].quad[0] / EDIT_SIZE;
+                            check (std::abs (at - 0.5f) < 1e-3f + (each > 30 ? 0.01f : 0.0f), "half way in a sound of " + String (each) + " beats: " + q.model.copyText (0, 0));
+                            if (shots != File()) { auto f = shots.getChildFile ("beats-" + String (++k) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (sq.getBounds(), true, 2.0f), os); }
+                        }
+                        sound (3.5);
+                        sq.mouseDown (mouseAt (sq, sq.toPx (EDIT_SIZE * 0.5f, q.model.shapes[0].quad[1])));
+                        sq.mouseDrag (dragAt (sq, sq.toPx (EDIT_SIZE * 0.5f, 100), { (float) sq.getWidth() - 4.0f, 60.0f }));
+                        sq.mouseUp (dragAt (sq, sq.toPx (EDIT_SIZE * 0.5f, 100), { (float) sq.getWidth() - 4.0f, 60.0f }));
+                        check (q.model.shapes[0].quad[0] <= EDIT_SIZE, "no point after the end of the sound");
+                        q.model.movePoint (0, 0, EDIT_SIZE * 0.5f, 60);
+                        sound (4);
+                        q.model.setParam ("bpm", 97);
+                        check (std::abs (q.model.shapes[0].quad[0] / EDIT_SIZE - 0.5f) < 1e-3f, "half way stays half way with another sound and another tempo");
+                        q.model.setParam ("bpm", 120);
+                        // the playhead: where the loop is in its pass
+                        q.model.setPlaying (true);
+                        AudioBuffer<float> b (2, 480);
+                        MidiBuffer none;
+                        q.model.moveShapes ({ { 0, { 0.9f, 0.5f } } });
+                        for (int n = 0; n < 100; ++n) { b.clear(); q.processBlock (b, none); }   // 1 s, of a sound of 2
+                        check (std::abs (q.model.passPosOf (0) - 0.5f) < 0.01f && std::abs (sq.playheadX() - sq.soundArea().getCentreX()) < 4.0f, "the playhead of the window is where the loop is (" + String (q.model.passPosOf (0), 3) + ")");
+                        {
+                            // what it costs: its two strips, with the field that is seen through them, against the whole window
+                            Image im (Image::ARGB, ed->getWidth(), ed->getHeight(), true);
+                            auto cost = [&] (Rectangle<int> r)
+                            {
+                                const double t0 = Time::getMillisecondCounterHiRes();
+                                for (int n = 0; n < 200; ++n) { Graphics g (im); g.reduceClipRegion (r); ed->paintEntireComponent (g, true); }
+                                return (Time::getMillisecondCounterHiRes() - t0) / 200.0;
+                            };
+                            const auto w = sq.getBounds();
+                            const double strip = cost (w.withX (w.getCentreX()).withWidth (4)), whole = cost (w);
+                            std::cout << "  the playhead in the window: " << strip << " ms each time, " << strip * 30 / 10 << " % of a core at 30 a second; the whole window " << whole << " ms" << std::endl;
+                            check (strip < whole, "the playhead draws only where it was and is");
+                        }
+                        q.model.setPlaying (false);
                     }
                     check (worst > 1.8f, "the middle line of the points' window is seen on every background (the worst " + String (worst, 2) + ", on " + where + ")");
                 }

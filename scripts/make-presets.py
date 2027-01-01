@@ -15,7 +15,7 @@ def r4 (v):
 
 
 def points (*copies):
-    """The points of a shape, copies of the loop: (semitones, beats late) or (semitones, beats late, volume 0..1); four entries, None = no such point."""
+    """The points of a shape, copies of the loop: (semitones, how late) or (semitones, how late, volume 0..1); late: 0 to 2, the whole sound; four entries, None = no such point."""
     out = [{"x": round (E * c[1] / 2.0, 2), "y": round (E * (0.5 - c[0] / 24.0), 2), "volume": r4 (c[2] if len (c) > 2 else 0.85)} for c in copies]
     return out + [None] * (4 - len (out))
 
@@ -46,7 +46,7 @@ def session (settings, shapes, beats, master=0.0):
          "pitchGrid": settings.get ("grid", "off"), "scale": settings.get ("scale", "minpenta"),
          "pitchOn": True, "limiter": True, "smoothLoops": True, "backgroundColor": "#ffffff", "guides": True, "sequenceVisible": True}
     assert len (shapes) == 8 and len (beats) == 8
-    return {"app": "Shell", "version": 1, "savedAt": "2026-12-24T00:00:00.000Z", "settings": s,
+    return {"app": "Shell", "version": 1, "savedAt": "2026-12-24T00:00:00.000Z", "pointsAcross": "sound", "settings": s,
             "shapes": shapes, "sequence": [{"beats": b, "on": True} for b in beats], "selected": [], "shown": 0}
 
 

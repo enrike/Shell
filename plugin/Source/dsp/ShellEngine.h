@@ -83,7 +83,7 @@ constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay
     is the loop itself. Each one is a copy of the loop: across = how late, up / down = its pitch. */
 constexpr float START_X = 0.0f, START_Y = EDIT_SIZE * 0.5f;
 constexpr float POINT_MIN = -0.2072f * EDIT_SIZE, POINT_MAX = 1.2072f * EDIT_SIZE;   // a point before its shape is turned: the circle through the square's corners
-constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
+constexpr double NO_SOUND_BEATS = 2.0;    // what the points' window measures while the shape has no sound
 constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
 constexpr float MIN_DB = -60.0f, MAX_DB = 6.0f;   // volumes in dB, as the other apps; MIN_DB = silence
@@ -211,6 +211,7 @@ struct Status
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // its quad now (also with vertex paths)
     std::array<std::atomic<float>, NUM_SHAPES> level {};                    // 0..1 gain now (drawing)
     std::array<std::atomic<float>, NUM_SHAPES> playPos {};                  // 0..1 in the buffer
+    std::array<std::atomic<float>, NUM_SHAPES> passPos {};                  // 0..1 of the pass, in time (also reversed, and there and back); -1: silent, or waiting for its beat
     std::array<std::atomic<uint32_t>, NUM_SHAPES> placed {};                // +1 when shape n gets a recording
     std::array<std::atomic<uint8_t>, NUM_SHAPES> hadBefore {};              // 1: it took the place of a sound, which BufferSlots::previous has once it has faded out; 2: no longer
     std::atomic<int32_t> samplerState { 0 };                                // SamplerState
@@ -284,9 +285,12 @@ public:
     static void turnPoint (float& x, float& y, float degrees) noexcept;
     static void keepInside (float& x, float& y) noexcept;
     /** Copies, from where a point is in the edit area: its gain (from its volume; it fades out close to the starting point), how late in beats, and its pitch against the shape's, which
-        is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
+        is at `shapeSt`: in semitones, or on the notes of the Scale grid. Late: 0 to 1 of a pass, so that the middle is half the sound whatever its length, its pitch and the tempo. */
     static float copyLevel (float x, float y, float volume) noexcept;
-    static double copyBeats (float x) noexcept;
+    static double copyShift (float x) noexcept;
+    /** The nearest place across on the beats of a sound that lasts `beats` (at the shape's own pitch 0): in quarters of a beat, or less in a short one; or its end. */
+    static float snapAcross (float x, double beats) noexcept;
+    static double stepFor (double beats) noexcept;
     static double copyInterval (float y, double shapeSt, const Params& p) noexcept;
     /** Samples of one slot recording at this tempo. */
     static int slotSamples (int beats, double bpm, double sampleRate, int unit = 1) noexcept;   // unit: beats in each
@@ -332,7 +336,6 @@ private:
         Head head, tail;
         bool waiting = false;           // the loop has just started: its first pass has not come yet
         double shift = 0, last = 0;     // both 0..1 of a pass
-        double beats = 0;
         double st = 0;                  // the interval of `ratio`
         double ratio = 1;
         float gain = 1, gainT = 1;      // this pass sounds, or it is left out (chance); glides to gainT
@@ -343,7 +346,8 @@ private:
     {
         std::array<Copy, 4> copies {};
         std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
-        double copyBeats[4] {}, copySt[4] {};
+        double copyAt[4] {}, copySt[4] {};   // how late, 0..1 of a pass
+        double passAt = -1;             // where the loop is in its pass, 0..1; -1: it waits for its beat
         bool placed = false;            // the copies, since the loop started
 
         float level[4] {}, levelT[4] {};    // glides to levelT
@@ -435,6 +439,7 @@ private:
 
     // clock and sampler
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen
+    double blockBeat = 0;                // where the block before began: when it goes back, the copies that were to come in time go
     bool beatEdge = false;               // this sample is the first one of a beat
     double beatNow = 0, beatStep = 0;    // where this sample is, in beats, and how far to the next one
     bool wasSyncedPlaying = false;

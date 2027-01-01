@@ -45,6 +45,8 @@ docs/DESIGN.md.
   but the messages. Tests clean with g++ 13 and g++ 11; `scripts/asan-build.sh` pending. Linux build of f5181fb: run 53163811661, to be tried by the owner. `SHELL_ONLY=recordings` runs only those tests (half a minute).
   The state of every second, with long movements, eight scenes and four such sessions in the list (12 MB): 550 -> 4 ms; the first one after the list changes still takes those 550.
   To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
+- **`window-beats`** (branch, from `keep-recordings`, with `window-line` in it; 2027-01-01): the points' window measures the sound in beats, with a playhead, and its middle line is seen on any background (DECISIONS).
+  Quick tests clean; to be tried by the owner.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
 - Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed

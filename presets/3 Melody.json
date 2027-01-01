@@ -2,6 +2,7 @@
   "app": "Shell",
   "version": 1,
   "savedAt": "2026-12-24T00:00:00.000Z",
+  "pointsAcross": "sound",
   "settings": {
     "masterVolumeDb": 0.0,
     "bpm": 96.0,
