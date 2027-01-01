@@ -334,6 +334,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **The points' window in Mirror, Beat and Bar** (2027-01-01, owner, from drawings). Mirror: the sound once, and the playhead goes back over it, in place of twice the beats with a line where it turned; each point sounds as the
   line goes and as it comes back. Beat and Bar: the whole repetition with its silence in grey, where points can be, unlike in Free; there a point is a place in the bar, and stays on its beat whatever the pitch. Changing
   from one to another leaves the points where they are in the window. This replaces "no points after the end of the sound, also in Beat and Bar" below.
+  The line where the sound ends only when it ends before the last beat (owner). The owner asked whether the region goes well with all of this: 135 cases in the engine tests (`testVoicesRegion`), which found that with Mirror
+  in Beat and Bar, away from the sound's own pitch, points came in at the wrong time in the first repetition (now they go with the loop, as in Free), and clicks as the region was closed to some samples.
 - **The starting point shows when the loop begins** (2027-01-01, owner), as the points do, in the window and on the field.
 - **Recorded movements of the points** (2027-01-01): the owner asked to look at them, and doubts that they are needed. One that went across against the loop could miss it at every pass and never sound: fixed
   (`Voice::copyMoves`). In Beat and Bar, each repetition takes the points as they are when it begins.

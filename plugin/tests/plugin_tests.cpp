@@ -2294,6 +2294,39 @@ struct Runner : private Timer
                             q.model.removePoints (0);
                             q.model.movePoint (0, 0, EDIT_SIZE * 0.5f, 60);
                         }
+                        {
+                            // the region: the window measures what sounds of it, in every way and start, and the points stay where they were in it
+                            String wrongRegion;
+                            sound (8);
+                            q.model.movePoint (0, 0, EDIT_SIZE * 0.5f, 60);
+                            for (const auto start : { Shape::Start::Free, Shape::Start::Beat, Shape::Start::Bar })
+                                for (const auto way : { Shape::Way::Forward, Shape::Way::Back, Shape::Way::Mirror })
+                                    for (const float end : { 1.0f, 0.5f, 0.4375f, 0.3125f })   // from a quarter on: 6, 2, 1 1/2 and 1/2 beats
+                                    {
+                                        q.model.setLoopStart (0, start);
+                                        q.model.setWay (0, way);
+                                        q.model.setRegion (0, 0.25f, end);
+                                        const double beatsIn = (end - 0.25) * 8;
+                                        const bool silence = start != Shape::Start::Free && way != Shape::Way::Mirror;
+                                        const double whole = ! silence ? (beatsIn < 1 ? 0.5 : std::ceil (beatsIn)) : start == Shape::Start::Bar ? 4 * std::ceil (beatsIn / 4) : std::ceil (beatsIn);
+                                        const auto r = sq.ruler();
+                                        if (! is (r.end, beatsIn) || ! is (r.beats, whole) || std::abs (q.model.shapes[0].quad[0] / EDIT_SIZE - 0.5f) > 1e-3f)
+                                            wrongRegion << " [" << (int) start << " " << (int) way << " " << end << ": " << r.end << " of " << r.beats << "]";
+                                    }
+                            q.model.setLoopStart (0, Shape::Start::Free);
+                            q.model.setWay (0, Shape::Way::Forward);
+                            q.model.setRegion (0, 0.0f, 1.0f);
+                            check (wrongRegion.isEmpty(), "the window measures the region, in the 36 cases" + wrongRegion);
+                            auto line = [&] (double each)   // is there one where the sound ends?
+                            {
+                                sound (each);
+                                const auto im = ed->createComponentSnapshot (sq.getBounds());
+                                const int x = (int) sq.soundArea().getRight();
+                                return QuadEditor::contrast (im.getPixelAt (x, 30), im.getPixelAt (x - 5, 30)) > 1.5f;
+                            };
+                            const bool whole = line (4), half = line (3.5), nearly = line (4.0 + 1.0 / 24000);
+                            check (! whole && half && ! nearly, "the line where the sound ends, only when it ends before the last beat");
+                        }
                         sound (3.5);
                         sq.mouseDown (mouseAt (sq, sq.toPx (EDIT_SIZE * 0.5f, q.model.shapes[0].quad[1])));
                         sq.mouseDrag (dragAt (sq, sq.toPx (EDIT_SIZE * 0.5f, 100), { (float) sq.getWidth() - 4.0f, 60.0f }));

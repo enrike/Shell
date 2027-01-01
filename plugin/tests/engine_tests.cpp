@@ -1441,6 +1441,92 @@ void testVoicesMoving()
         }
 }
 
+/** The region with every way and every start of a loop, at several heights (owner asked): a point sounds when the loop is seen to go by it, as many times as it should, and only the region is heard. */
+void testVoicesRegion()
+{
+    const int len = (int) (4 * SR);   // 8 beats at 120
+    std::string wrong;
+    int cases = 0;
+    for (const auto& reg : { std::pair<float, float> { 0.0f, 1.0f }, { 0.25f, 0.75f }, { 0.3f, 0.4375f }, { 0.9f, 1.0f }, { 0.5f, 0.505f } })
+        for (const int grid : { 0, 1, 4 })
+            for (const int way : { 0, 1, 2 })   // forward, reverse, mirror
+                for (const float y : { 0.5f, 0.8f, 0.0f })
+                {
+                    ++cases;
+                    Rig r;
+                    r.p.bpm = 120;
+                    r.e->shapes.loopStart[0] = (uint8_t) grid;
+                    r.e->shapes.reverse[0] = way == 1;
+                    r.e->shapes.mirror[0] = way == 2;
+                    r.e->shapes.regionStart[0] = reg.first;
+                    r.e->shapes.regionEnd[0] = reg.second;
+                    const int a = (int) (reg.first * len), b = (int) (reg.second * len);
+                    // loud outside the region: nothing of it is to be heard
+                    r.shape (0, y, 1.0f, makeBuffer (len, SR, [a, b, len] (int i) { return i >= a - 2 && i <= b + 2 ? 0.1f * (float) std::sin (i * 0.05) : i < a - (int) (0.02 * len) || i > b + (int) (0.02 * len) ? 20.0f : 0.1f; }));
+                    const float place = 0.5f;
+                    r.e->shapes.quad[0][0] = place * EDIT_SIZE;
+                    r.e->shapes.quad[0][1] = 0.5f * EDIT_SIZE;
+                    r.e->shapes.pointVolume[0][0] = 1.0f;
+                    const double sound = (reg.second - reg.first) * 8, speed = std::exp2 (ShellEngine::pitchFor (y, r.p) / 12.0), real = sound / speed * (way == 2 ? 2 : 1);
+                    const double every = grid == 0 ? real : ShellEngine::cycleBeats (real, grid), window = ShellEngine::cycleBeats (sound, grid == 0 ? 1 : grid);
+                    const double seconds = std::min (60.0, std::max (4.0, every * 0.5 * 6.2));
+                    uint32_t starts = 0;
+                    double off = 0;
+                    const double step = 32.0 / SR * 2 / (grid > 0 && way != 2 ? window : sound / speed);   // how far the playhead goes in a block
+                    r.run (r.frames (seconds), 32, [&] (long)
+                    {
+                        const auto now = r.e->status.pointStarts[0][0].load();
+                        if (now == starts) return;
+                        starts = now;
+                        const float at = r.e->status.passPos[0].load();
+                        if (every * 1.001 >= window || grid == 0 || way == 2) off = std::max (off, std::abs ((double) at - place) - 3 * step);   // higher, in time, it can be over before: then the point comes in the next one
+                    });
+                    const double passes = seconds * 2 / every;
+                    const double wanted = passes * (way == 2 ? 2 : 1);
+                    bool finite = true;
+                    for (float v : r.L) finite = finite && std::isfinite (v);
+                    const std::string name = " [" + std::to_string (reg.first).substr (0, 4) + "-" + std::to_string (reg.second).substr (0, 5) + (grid == 0 ? " free" : grid == 1 ? " beat" : " bar") + (way == 0 ? " forward" : way == 1 ? " reverse" : " mirror") + " " + std::to_string (y).substr (0, 3) + "]";
+                    if (! finite || r.peak (0, r.L.size()) > 0.6f) wrong += name + " heard outside " + std::to_string (r.peak (0, r.L.size()));
+                    if (off > 0.03) wrong += name + " off by " + std::to_string (off);
+                    if (std::abs ((double) starts - wanted) > 2.1 + 0.01 * wanted) wrong += name + " " + std::to_string (starts) + " starts, not " + std::to_string (wanted);
+                }
+    check (wrong.empty(), "voices: the region, in " + std::to_string (cases) + " cases:" + wrong);
+
+    // and dragged while it plays, with everything else too
+    std::string bad;
+    for (const int grid : { 0, 1, 4 })
+        for (const int way : { 0, 1, 2 })
+        {
+            Rig r;
+            r.p.bpm = 120;
+            r.e->shapes.loopStart[0] = (uint8_t) grid;
+            r.e->shapes.reverse[0] = way == 1;
+            r.e->shapes.mirror[0] = way == 2;
+            r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.01); }));
+            const float places[8] = { 0.2f, 0.3f, 0.5f, 0.5f, 0.8f, 0.7f, 1.0f, 0.4f };
+            for (int k = 0; k < 8; ++k) r.e->shapes.quad[0][(size_t) k] = places[k] * EDIT_SIZE;
+            for (auto& v : r.e->shapes.pointVolume[0]) v = 1.0f;
+            r.run (r.frames (16.0), 64, [&] (long f)
+            {
+                const double t = (double) f / SR;
+                r.e->shapes.regionStart[0] = (float) (0.3 + 0.29 * std::sin (t * 2.1));
+                r.e->shapes.regionEnd[0] = (float) (0.7 + 0.29 * std::sin (t * 3.7));
+            });
+            r.e->shapes.regionStart[0] = 0.0f;
+            r.e->shapes.regionEnd[0] = 0.25f;   // two beats
+            r.run (r.frames (8.0));
+            uint32_t before = 0, after = 0;
+            for (auto& n : r.e->status.pointStarts[0]) before += n.load();
+            r.run (r.frames (8.0));
+            for (auto& n : r.e->status.pointStarts[0]) after += n.load();
+            const double passes = 16.0 / (way == 2 ? 4 : grid == 4 ? 4 : 2), wanted = passes * (way == 2 ? 7 : 4);   // mirror: the one at the end, once
+            const float step = maxStep (r, 0.1);
+            if (step > 0.05f) bad += " step " + std::to_string (step) + " (" + std::to_string (grid) + ", " + std::to_string (way) + ")";
+            if (std::abs (after - before - wanted) > 4) bad += " " + std::to_string (after - before) + " starts after it, not " + std::to_string (wanted) + " (" + std::to_string (grid) + ", " + std::to_string (way) + ")";
+        }
+    check (bad.empty(), "voices: the region dragged while it plays, no clicks and all right after it:" + bad);
+}
+
 /** Mirror: the loop goes by each point twice, there and back, and each time the point sounds the way that the loop goes. */
 void testVoicesMirror()
 {
@@ -2200,6 +2286,7 @@ int main (int argc, char** argv)
     testVoicesOnce();
     testVoicesMirror();
     testVoicesMoving();
+    testVoicesRegion();
     testChance();
     testLoopsInTime();
     testHostSync();

@@ -341,7 +341,7 @@ private:
         double st = 0;                  // the interval of `ratio`
         double ratio = 1;
         double fade = 1;                // of its crossfades, in samples
-        std::array<double, 4> due {}, dueBack {};   // loops in time: the beats where its next plays begin (NOT_DUE: none); back: as the loop comes back (mirror)
+        std::array<double, 4> due {};   // loops in time: the beats where its next plays begin (NOT_DUE: none)
     };
     static constexpr double NOT_DUE = 1.0e18;
     struct Voice

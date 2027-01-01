@@ -201,13 +201,13 @@ public:
             {
                 const auto ink = lineInk (under(), 2.1f);
                 const float end = std::floor (a.getX() + a.getWidth() * (float) std::min (1.0, r.end / r.beats));
-                if (end < a.getRight() - 2.0f)   // it ends before the last beat
+                if (end < a.getRight() - 2.0f)   // only when it ends before the last beat (owner): else the window is the sound
                 {
                     g.setColour (ink.withMultipliedAlpha (0.45f));
                     g.fillRect (juce::Rectangle<float> (end, (float) BAR, (float) getWidth() - 1.0f - end, (float) getHeight() - 1.0f - BAR));
+                    g.setColour (ink);
+                    g.fillRect (juce::Rectangle<float> (end, (float) BAR, 2.0f, (float) getHeight() - 1.0f - BAR));
                 }
-                g.setColour (ink);
-                g.fillRect (juce::Rectangle<float> (end, (float) BAR, 2.0f, (float) getHeight() - 1.0f - BAR));
             }
             g.setColour (lineInk (under(), 4.5f));   // to be read
             g.setFont (mono (10.0f));

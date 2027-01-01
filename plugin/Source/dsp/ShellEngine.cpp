@@ -685,7 +685,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     {
         v.timed = true;
         v.resting = false;
-        for (auto& c : v.copies) { c.due.fill (NOT_DUE); c.dueBack.fill (NOT_DUE); }
+        for (auto& c : v.copies) c.due.fill (NOT_DUE);
     }
     const double speed = std::max (1.0e-6, std::abs (v.rate));
     auto endMain = [&]
@@ -717,7 +717,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     {
         v.rate = v.rateT;
         v.copies = {};
-        for (auto& c : v.copies) { c.due.fill (NOT_DUE); c.dueBack.fill (NOT_DUE); }
+        for (auto& c : v.copies) c.due.fill (NOT_DUE);
         v.tail.on = false;
         v.main = {};
         v.resting = true;
@@ -730,18 +730,10 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     const double late = ahead * std::abs (v.rate);
     v.passBeat = beatNow - ahead * beatStep;
     status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
-    for (int k = 0; k < 4; ++k)
-    {
-        auto add = [this, &v] (std::array<double, 4>& to, double beats) { for (auto& due : to) if (due >= NOT_DUE) { due = v.passBeat + beats; return; } };
-        auto& c = v.copies[(size_t) k];
-        const double way = 0.5 * (double) (s1 - s0) / speed * beatStep, at = v.copyAt[k];   // there, or back
-        if (! (fold.span > 0)) add (c.due, at * v.cycle);
-        else
-        {
-            add (c.due, at * way);
-            if (twice (at)) add (c.dueBack, (2.0 - at) * way);
-        }
-    }
+    if (! (fold.span > 0))   // there and back, the points are where the loop goes by them (placeCopies)
+        for (int k = 0; k < 4; ++k)
+            for (auto& due : v.copies[(size_t) k].due)
+                if (due >= NOT_DUE) { due = v.passBeat + v.copyAt[k] * v.cycle; break; }
     if (late >= (double) (s1 - s0)) return true;
     v.main = {};
     v.main.fold = fold;
@@ -757,13 +749,13 @@ void ShellEngine::startCopy (Voice& v, int k, int s0, int s1, double late, bool 
 {
     auto& c = v.copies[(size_t) k];
     auto& h = c.head;
-    if (h.on && h.amp < 1.0f) return;   // it has just begun: the point has been taken across the end of the pass
+    if (h.on && (h.amp < 1.0f || c.tail.on)) return;   // it has just begun: the point has been taken across the end of the pass, or the region is being closed to some samples
     if (! drawChance (v)) return;   // left out, it does not begin: the one before goes on to its end
     if (h.on) endCopy (c);   // lower than the loop, it may not have ended
     status.pointStarts[(size_t) (&v - voice.data())][(size_t) k].fetch_add (1, std::memory_order_relaxed);
     c.st = v.copySt[k];
     c.ratio = std::exp2 (c.st / 12.0);
-    c.fade = std::max (1.0, std::min (xfadeN, 0.25 * (s1 - s0) / std::max (1.0e-6, std::abs (v.rate) * c.ratio)));   // shorter in a sound of some ms, or two would meet
+    c.fade = std::max (std::max (1.0, 0.2 * xfadeN), std::min (xfadeN, 0.25 * (s1 - s0) / std::max (1.0e-6, std::abs (v.rate) * c.ratio)));   // shorter in a sound of some ms, or two would meet
     h = {};
     h.fold = v.main.fold;
     h.rate = v.rate * c.ratio;
@@ -794,12 +786,11 @@ void ShellEngine::followCopy (Voice& v, int k, int s0, int s1, double speed) noe
     else if (v.main.fold.span > 0) { from = v.main.fold.from; to = from + v.main.fold.span + 1.0; }
     else if (v.rate < 0) from -= v.stretch;
     else to += v.stretch;
-    if (! (h.pos >= from && h.pos < to)) endCopy (c);
+    if (! (h.pos >= from && h.pos < to) && ! c.tail.on) endCopy (c);   // the region dragged over it twice in some ms: the one that fades ends before, or it is cut with a click
 }
 
 void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
 {
-    const bool mirrored = v.main.fold.span > 0;
     v.passWas = v.resting ? 1.0 : std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0), 0.0, 1.0);   // for when it is free again
     for (int k = 0; k < 4; ++k)
     {
@@ -810,12 +801,6 @@ void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
             if (due >= NOT_DUE || due - beatNow > 0.5 * beatStep) continue;
             due = NOT_DUE;
             if (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f) startCopy (v, k, s0, s1, 0);
-        }
-        for (auto& due : c.dueBack)
-        {
-            if (due >= NOT_DUE || due - beatNow > 0.5 * beatStep) continue;
-            due = NOT_DUE;
-            if (mirrored && (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f)) startCopy (v, k, s0, s1, 0, true);
         }
     }
 }
@@ -828,10 +813,10 @@ bool ShellEngine::twice (double at) noexcept { return at > 1.0e-3 && at < 1.0 - 
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
     const double span = (double) (s1 - s0), reach = span + v.stretch;
-    const double now = std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
+    const double now = v.resting ? 1.0 : std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
     const double was = std::exchange (v.passWas, now);
     const bool again = now < was - 0.5;
-    if (again || was < 0) status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
+    if (! v.timed && (again || was < 0)) status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
     for (int k = 0; k < 4; ++k)
     {
         followCopy (v, k, s0, s1, reach / span);
@@ -858,7 +843,7 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
 {
     // whether the loop has passed by one is looked at every 8 samples: in between they go on by themselves
-    if (v.timed) timeCopies (v, s0, s1);
+    if (v.timed && ! (v.main.fold.span > 0)) timeCopies (v, s0, s1);
     else if (frameCounter % 8 == 0 || v.passWas < 0) placeCopies (v, s0, s1);
     float power = 1;   // also with those that are left out: the loop keeps its level
     for (int k = 0; k < 4; ++k)
@@ -1109,7 +1094,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     }
     if (playing)
     {
-        if (beatPos < blockBeat - 1.0e-6) for (auto& v : voice) for (auto& c : v.copies) { c.due.fill (NOT_DUE); c.dueBack.fill (NOT_DUE); }
+        if (beatPos < blockBeat - 1.0e-6) for (auto& v : voice) for (auto& c : v.copies) c.due.fill (NOT_DUE);
         blockBeat = beatPos;
     }
     // beat edges: on the first sample if Play starts on a beat; a host that jumps back starts counting again
