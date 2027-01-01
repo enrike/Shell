@@ -1231,7 +1231,7 @@ void Model::wroteLater (const File& f, bool ok)
     }
     const bool first = writeFailedAt == 0;
     writeFailedAt = std::max ((uint32) 1, Time::getMillisecondCounter());
-    if (first) notifyProblem ("The recordings could not be written in " + f.getParentDirectory().getFullPathName() + ": is the disk full? Shell has them until it is closed.");
+    if (first) notifyProblem ("The recordings could not be written in " + stateFolder().getFullPathName() + ". Is the disk full?");
 }
 
 File Model::stateFolder() const

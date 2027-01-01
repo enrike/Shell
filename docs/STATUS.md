@@ -38,12 +38,14 @@ docs/DESIGN.md.
   build of run 53128792336: all OK; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`.
 - The owner (2027-01-01) finds that it is all getting complicated: nothing new until they ask for it. They will use Shell for some days and see what is too much.
 - `scenes-alone` (branch, not merged, on the owner's word): the scenes change by themselves every so many bars. Done and tested, kept there in case they miss it.
-- A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings under names of their own: those of the
-  plugin state are written over.
-- `chance-points`: Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS). To be tried by the owner.
-  Only the quick tests so far.
-- **Next: the faults of the audit**, docs/AUDIT.md, in a new session: first 1 to 7 and 11 (recordings that are lost, Protect, sampling without input, the tempo, the state built every second); the small ones
-  can wait. No new controls. Each with a test that fails before the fix.
+- A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings where they can stay; each one
+  has a file of its own since `keep-recordings`. The guide's new `SessionStore.h` and `SessionRow.h` come with it.
+- `chance-points` is merged into `main` (PR 21, ff4ce74, 2027-01-01): Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS).
+- **`keep-recordings`** (branch, from `main`, 2027-01-01; this repository's session is now session_01UHj6Kb9EHdyBfrYHToAMb5): the faults 1 to 7 and 11 of docs/AUDIT.md (DECISIONS, DESIGN §7). Nothing new on the screen
+  but the messages. CHECKS To be tried by the owner. `SHELL_ONLY=recordings` runs only those tests (half a minute).
+  The state of every second, with long movements, eight scenes and four such sessions in the list (12 MB): 550 -> 4 ms; the first one after the list changes still takes those 550.
+  To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
+- The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
 - Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed
   (the help in two literals, a capture, the tests' processors on the heap). macOS not built, the owner does not want it now. All the tests clean (g++ 13, g++ 11, asan).

@@ -4,6 +4,8 @@ By a session that did not write the code, asked by the owner, on main at e9fa523
 
 Everything marked [R] was reproduced with a program of mine on a copy; [C] is from the code only. Line numbers are of e9fa523. Short repro code is at the end.
 
+**Fixed in the branch `keep-recordings` (2027-01-01): 1, 2, 3, 4, 5, 6, 7 and 11**, each with a test that failed before (`plugin/tests/recording_tests.h`; 7 in the engine tests). The others wait for the owner.
+
 ## A. Sounds that are lost or changed (worst first)
 
 1. [R] CRITICAL. A recording made over one of the eight built-in sounds is lost on reopening: the built-in sound comes back.
