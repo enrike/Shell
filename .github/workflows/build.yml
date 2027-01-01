@@ -14,6 +14,12 @@ on:
     tags: ['v*']
     paths-ignore: ['docs/**', '**.md', 'web/**']   # docs-only pushes don't build (ignored for tags)
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Which systems (a release needs them all)
+        type: choice
+        options: [all, Linux, Windows, macOS]
+        default: all
 
 concurrency:
   group: build-${{ github.ref }}-${{ github.event_name }}   # a push and a manual run of the same branch do not cancel each other
@@ -29,12 +35,20 @@ jobs:
     steps:
       - id: m
         shell: bash
+        env:
+          ONLY: ${{ inputs.platform }}   # empty on a push or a tag
         run: |
           linux='{"name":"Linux","os":"ubuntu-22.04","generator":"Ninja"}'   # glibc 2.35: distros from 2022 onwards
           windows='{"name":"Windows","os":"windows-2022","generator":"Visual Studio 17 2022"}'
           macos='{"name":"macOS","os":"macos-latest","generator":"Ninja"}'
           if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "matrix={\"include\":[$linux,$windows,$macos]}" >> "$GITHUB_OUTPUT"
+            case "$ONLY" in
+              Linux)   list="$linux" ;;
+              Windows) list="$windows" ;;
+              macOS)   list="$macos" ;;
+              *)       list="$linux,$windows,$macos" ;;
+            esac
+            echo "matrix={\"include\":[$list]}" >> "$GITHUB_OUTPUT"
             echo "full=true" >> "$GITHUB_OUTPUT"
           else
             echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
