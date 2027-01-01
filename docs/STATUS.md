@@ -47,9 +47,7 @@ docs/DESIGN.md.
   Bar; a point sounds once as the loop goes by it; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS, DESIGN). The owner tried the build of 5fb7dc9: all OK; all the tests clean (g++ 13, g++ 11, asan).
   macOS and Windows not built since `after-loops` (Windows) and `points` (macOS).
 - `help-scenes` is merged into `main` (PR 24, fcca69f, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Tests clean (g++ 13, g++ 11, asan).
-- **`tidy-recordings`** (branch, 2027-01-01): old recordings go to the trash (DECISIONS), and a session's name with a dot is not cut (point 17 of the audit). Tried with the real app under Xvfb and the system's trash; quick
-  tests clean; to be tried by the owner.
-- **`session-sounds`** (branch, from `tidy-recordings`, 2027-01-01): save with sounds, the guide's `.ixisession` (DECISIONS). Quick tests clean; to be tried by the owner. The guide's session wants to know how it goes: then a row for the other apps.
+- `session-sounds` is merged into `main` (PR 25, 12d1159, 2027-01-01), with `tidy-recordings` in it: old recordings go to the trash, and save with sounds, the guide's `.ixisession` (DECISIONS). The owner tried the build of 4d32614: all OK; all the tests clean (g++ 13, g++ 11, asan of the plugin).
 - Not decided: whether the recorded movements of the points are needed, or only up and down (owner's doubt; they stay meanwhile).
 - The sanitizers' engine tests take some 10 minutes for each sample rate since `testVoicesRegion`: run the three at once.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
