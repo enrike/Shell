@@ -354,7 +354,7 @@ void Model::resetShapes (bool random)
         s.quad = Shape().quad;
         s.on = {};
         s.pointVolume = Shape().pointVolume;
-        s.mute = s.reverse = s.lock = false;
+        s.mute = s.reverse = s.mirror = s.lock = false;
         s.regionStart = 0;
         s.regionEnd = 1;
         s.movePath = {};
@@ -508,6 +508,7 @@ void Model::pushShape (int i)
     for (size_t k = 0; k < 4; ++k) t.pointVolume[n][k].store (s.on[k] ? s.pointVolume[k] : 0.0f, relaxed);
     t.mute[n].store (heard (i) ? 0 : 1, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
+    t.mirror[n].store (s.mirror ? 1 : 0, relaxed);
     t.locked[n].store (s.lock ? 1 : 0, relaxed);
     t.regionStart[n].store (s.regionStart, relaxed);
     t.regionEnd[n].store (s.regionEnd, relaxed);
@@ -690,7 +691,16 @@ std::array<bool, 4> Model::pulledIn (const std::array<float, 8>& q)
 }
 
 void Model::setMute (int i, bool on)    { if (auto* s = getShape (i)) { s->mute = on; pushShape (i); notifyShapes(); } }
-void Model::setReverse (int i, bool on) { if (auto* s = getShape (i)) { s->reverse = on; pushShape (i); notifyShapes(); } }
+void Model::setWay (int i, Shape::Way w)
+{
+    if (auto* s = getShape (i))
+    {
+        s->reverse = w == Shape::Way::Back;
+        s->mirror = w == Shape::Way::Mirror;
+        pushShape (i);
+        notifyShapes();
+    }
+}
 bool Model::setLocks (const std::set<int>& targets, bool on)
 {
     if (on)
@@ -1239,6 +1249,7 @@ bool Model::copyBuffer (int from, const std::set<int>& to)
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
+        t.mirror = s.mirror;
         pushShape (k);
     }
     return true;
@@ -1278,6 +1289,7 @@ void Model::copyAll (int from, std::set<int> to)
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
+        t.mirror = s.mirror;
         t.quad = s.quad;
         t.on = s.on;
         t.pointVolume = s.pointVolume;
@@ -1374,6 +1386,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         o->setProperty ("moveSpeed", r4 (s.moveSpeed));
         o->setProperty ("mute", s.mute);
         o->setProperty ("reverse", s.reverse);
+        if (s.mirror) o->setProperty ("mirror", true);   // not when it says nothing: the older ones stay as they are
         o->setProperty ("lock", s.lock);
         o->setProperty ("regionStart", r4 (s.regionStart));
         o->setProperty ("regionEnd", r4 (s.regionEnd));
@@ -1513,7 +1526,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
         s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
         s.mute = (bool) v["mute"];
-        s.reverse = (bool) v["reverse"];
+        s.mirror = (bool) v["mirror"];
+        s.reverse = (bool) v["reverse"] && ! s.mirror;
         s.lock = (bool) v["lock"];
         s.regionStart = (float) num (v["regionStart"], 0, 1, 0);
         s.regionEnd = (float) num (v["regionEnd"], 0, 1, 1);

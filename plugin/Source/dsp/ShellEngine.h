@@ -147,7 +147,7 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4: the points (edit square)
     std::array<std::array<std::atomic<float>, 4>, NUM_SHAPES> pointVolume {};   // 0..1 as a shape's; 0 = there is no such point
-    std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, locked {};
+    std::array<std::atomic<uint8_t>, NUM_SHAPES> mute {}, reverse {}, mirror {}, locked {};   // mirror: there and back (reverse does not count then)
     std::array<std::atomic<float>, NUM_SHAPES> regionStart {}, regionEnd {};// fractions of the buffer
     std::array<std::atomic<int32_t>, NUM_SHAPES> beats {};                  // slot length, MIN_BEATS..MAX_BEATS
     std::atomic<int32_t> slotUnit { 1 };                                    // what `beats` counts, in beats: 1, or BEATS_PER_BAR
@@ -282,7 +282,22 @@ public:
     static void pathAt (const PathData& path, double t, float& x, float& y) noexcept;
 
 private:
-    struct Head { double pos = 0, rate = 0; float amp = 0, step = 0; bool on = false; };
+    /** There and back (mirror): a head goes on and on forwards over twice the sound, and what it reads is folded at the two ends. So a pass is there and back, and the copies, the
+        crossfades and the detune are the same as in a plain loop. span 0: not folded. */
+    struct Fold
+    {
+        double from = 0, span = 0;
+        bool operator== (const Fold& o) const noexcept { return ! (from < o.from || from > o.from || span < o.span || span > o.span); }
+        double turn (double pos) const noexcept { const double t = std::fmod (pos - from, 2.0 * span); return t < 0 ? t + 2.0 * span : t; }   // 0..2 spans
+        bool goingBack (double pos) const noexcept { return span > 0 && turn (pos) > span; }
+        double at (double pos) const noexcept
+        {
+            if (! (span > 0)) return pos;
+            const double t = turn (pos);
+            return from + (t > span ? 2.0 * span - t : t);
+        }
+    };
+    struct Head { double pos = 0, rate = 0; float amp = 0, step = 0; bool on = false; Fold fold; };
     /** State-variable filter (TPT): low-pass, high-pass and band-pass outputs. */
     struct Svf
     {
@@ -354,6 +369,9 @@ private:
         float quad[8] {};
     };
 
+    /** What a head reads where it is now. */
+    void readHead (const BufferData& b, const Head& h, double rate, float& l, float& r, bool copy = false) const noexcept { readAt (b, h.fold.at (h.pos), rate, l, r, copy); }
+    void refold (Voice& v, const Fold& f, int s0, int s1) noexcept;
     void control (const Params& p) noexcept;
     static double detuned (const Voice& v) noexcept;   // baseRate with this pass's detune
     void drawDetune (Voice& v) noexcept;               // a new pass: another detune, at once (no glide)

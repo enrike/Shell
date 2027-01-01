@@ -28,9 +28,3 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 A sampling mode that adds to the sound that the buffer already has, so that it builds up pass after pass, instead of replacing it.
 
 - To settle: what happens when the slot is longer or shorter than the sound; whether what was there goes down a little at every pass (or it ends up too loud); and a way back, as the old sound is gone.
-
-## Mirror play mode (owner, 2027-01-01, for some time later)
-
-The loop plays forwards and then backwards, from 0 to 1 and from 1 to 0, and so on.
-
-- To settle: a third choice beside Reverse, or a switch of its own; that one pass is then twice as long; and what Smooth loops does, as the sound already meets itself at the two turns.

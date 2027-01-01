@@ -29,6 +29,8 @@ docs/DESIGN.md.
 - `after-points` is merged into `main` (PR 14, cb7fa53, 2027-01-01): the points' window can be moved, no Effects on / off. Tried by the owner (build of run 53063796776), all OK; all the tests clean (g++ 13, g++ 11, asan).
 - `note-height`, on top of it: still shapes go to their note (DECISIONS). To be tried by the owner: whether it is clear that some shapes move and others do not, and whether they like that Off
   brings them back. Only the quick tests so far. When merged, the guide's session wants the commit and what the owner said.
+- `mirror`, on top of `note-height`: Forward / Reverse / Mirror (DECISIONS). To be tried by the owner. Only the quick tests so far.
+- Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file, sampling on top of what is there.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
 - Ctrl + drag records a movement (DECISIONS): the owner confirms that it works with their trackpad (2027-01-01).

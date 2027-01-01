@@ -321,6 +321,9 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **No Effects on / off** (2027-01-01, owner: it makes no sense): since the effects are out it only switched off the points and the fills. The parameter is gone too (nothing is released yet); a session
   that had it off now sounds with its points and fills.
 - **The points' window can be moved** (2027-01-01, owner), by a strip at its top, as inside it a drag moves the points. By default it is 10 px more to the left.
+- **Mirror** (2027-01-01, owner): the loop goes there and back, 0 to 1 and 1 to 0. One button with three states, Forward, Reverse, Mirror (owner: three states; the words chosen with them:
+  not "Play", which is the top bar's), instead of Reverse; Mixed when the shapes of the card differ. In the engine the head goes forwards over twice the region and what it reads is folded at the
+  ends (`ShellEngine::Fold`): a pass, for the copies' delay and for the detune, is there and back. Nothing for Smooth loops to fit. In a session, `mirror` is written only when on.
 - **What stands still goes to its note** (2027-01-01, owner, decided in the guide's session and tried here first): with Scale or Harmonic a still shape is seen at the height of the note that it plays
   (`Model::noteHeight`), in a glide of 150 ms. The height that the user gave stays in `Shape::y`, and the engine and the sessions have that one: no sound changes, trying scales does not carry a shape
   away, and Grid Off or Pitch OFF brings it back. A new height is given by a drag, or by the arrows, which with notes go to the next one; moving a shape only sideways keeps the height given.

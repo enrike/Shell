@@ -1152,7 +1152,11 @@ PopupMenu FieldComponent::shapeMenu (int index) const
     m.addSectionHeader (targetsNow.size() > 1 ? String ((int) targetsNow.size()) + " shapes"
                                               : String ("Shape ") + String (index + 1) + " (" + SHAPE_COLOUR_NAMES[index] + ")");
     m.addItem (1, s.mute ? "unmute" : "mute");
-    m.addItem (2, "reverse sound", true, s.reverse);
+    PopupMenu ways;
+    ways.addItem (20, "forward", true, s.way() == Shape::Way::Forward);
+    ways.addItem (21, "reverse", true, s.way() == Shape::Way::Back);
+    ways.addItem (22, "mirror (there and back)", true, s.way() == Shape::Way::Mirror);
+    m.addSubMenu ("loop", ways);
     m.addItem (3, String::fromUTF8 ("import sound\xe2\x80\xa6"));
     for (int k = 0; k < NUM_SHAPES; ++k)
     {
@@ -1192,11 +1196,11 @@ void FieldComponent::showShapeMenu (int index)
         const auto& sh = md.shapes[(size_t) index];
         // on a selected shape the menu acts on every selected shape (toggles take the clicked shape's new value)
         const auto targets = md.targetsFor (index);
-        const bool mute = ! sh.mute, reverse = ! sh.reverse, lock = ! sh.lock;
+        const bool mute = ! sh.mute, lock = ! sh.lock;
         switch (r)
         {
             case 1: for (int k : targets) md.setMute (k, mute); break;
-            case 2: for (int k : targets) md.setReverse (k, reverse); break;
+            case 20: case 21: case 22: for (int k : targets) md.setWay (k, (Shape::Way) (r - 20)); break;
             case 3: if (safe->onImport) safe->onImport (targets); break;
             case 13: md.clearSound (targets); break;
             case 4: md.setLocks (targets, lock); break;
@@ -1240,7 +1244,7 @@ String FieldComponent::getTooltip()
     const float pan = pos.x * 2.0f - 1.0f;
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : model.heard (i) ? "" : ", left out by Isolate") << (s.lock ? ", protected" : "")
-      << (s.reverse ? ", reversed" : "") << "\n"
+      << (s.mirror ? ", mirror" : s.reverse ? ", reversed" : "") << "\n"
       << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOfShape (i)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"

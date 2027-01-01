@@ -76,7 +76,9 @@ struct Shape
     std::array<bool, 4> on {};
     std::array<float, 4> pointVolume { 1, 1, 1, 1 };
     int freePoint() const { for (int k = 0; k < 4; ++k) if (! on[(size_t) k]) return k; return -1; }
-    bool mute = false, reverse = false, lock = false;
+    bool mute = false, reverse = false, mirror = false, lock = false;   // reverse, mirror (there and back): one at most
+    enum class Way { Forward, Back, Mirror };
+    Way way() const { return mirror ? Way::Mirror : reverse ? Way::Back : Way::Forward; }
     float regionStart = 0.0f, regionEnd = 1.0f;
     PathData movePath;                  // empty = still
     std::array<PathData, 4> vertexPaths;
@@ -220,7 +222,8 @@ public:
     /** The points of a square with its vertices pulled in from their corners (sessions from before the points): the ones that were in theirs, none. */
     static std::array<bool, 4> pulledIn (const std::array<float, 8>& square);
     void setMute (int i, bool on);
-    void setReverse (int i, bool on);
+    void setWay (int i, Shape::Way w);
+    void setReverse (int i, bool on) { setWay (i, on ? Shape::Way::Back : Shape::Way::Forward); }
     void setLock (int i, bool on) { setLocks ({ i }, on); }
     /** Protect in the UI: sampling skips these shapes. One always stays without it, or sampling would have nowhere to go: false (and a toast) if not. */
     bool setLocks (const std::set<int>& targets, bool on);

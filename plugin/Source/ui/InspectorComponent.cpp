@@ -226,8 +226,8 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     soloBtn.setTooltip ("Only the selected shapes are heard, and it follows the selection; a click on the background changes nothing. The others go on moving and "
                         "recording; a muted one stays silent. Not saved in the sessions");
     soloBtn.onClick = [this] { model.setSolo (! model.solo); };
-    reverseBtn.setTooltip ("Play the buffer backwards; lit when every one is reversed. Acts on the selected shapes, or on all of them when none is selected.");
-    reverseBtn.onClick = [this] { toggleOnCard (1); };
+    reverseBtn.setTooltip ("How the loop plays; a click goes to the next: Forward, Reverse (backwards), Mirror (there and back). Acts on the selected shapes, or on all of them when none is selected.");
+    reverseBtn.onClick = [this] { nextWay(); };
     lockBtn.setTooltip ("Protect the sound: sampling does not record over it, it goes on to the next shape (one at least always stays unprotected); lit when every one is protected. Acts on the selected shapes, or on all of them when none is selected.");
     lockBtn.onClick = [this] { toggleOnCard (2); };
     importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is protected (Protect). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
@@ -516,24 +516,26 @@ void InspectorContent::syncFromModel (bool repaintShapes)
         shapeBadge.setTooltip ("This card acts on the " + String ((int) targets.size()) + " selected shapes; the points and the region show shape "
                                + String (i + 1) + " (" + SHAPE_COLOUR_NAMES[i] + ")");
     }
-    bool allMute = true, allReverse = true, allLock = true, anyMoves = false;
+    bool allMute = true, sameWay = true, allLock = true, anyMoves = false;
     float loudest = 0;
     for (int k : targets)
     {
         const auto& t = model.shapes[(size_t) k];
         allMute = allMute && t.mute;
-        allReverse = allReverse && t.reverse;
+        sameWay = sameWay && t.way() == model.shapes[(size_t) *targets.begin()].way();
         allLock = allLock && t.lock;
         anyMoves = anyMoves || t.moving() || t.vertexMoving();
         loudest = std::max (loudest, t.volume);
     }
-    togglesLit = { allMute, allReverse, allLock };
+    const auto way = model.shapes[(size_t) *targets.begin()].way();
+    togglesLit = { allMute, sameWay && way != Shape::Way::Forward, allLock };
     clearMoveBtn.setEnabled (anyMoves);
     clearSoundBtn.setEnabled (model.anySound (targets));
     if (clearSoundBtn.isArmed() && (! model.cardActsOnAll() || ! clearSoundBtn.isEnabled())) clearSoundBtn.disarm();   // "Sure?" never stays over another target
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
     soloBtn.setStyle (model.solo ? Btn::play() : Btn::normal());
-    reverseBtn.setStyle (allReverse ? Btn::active() : Btn::normal());
+    reverseBtn.setButtonText (! sameWay ? "Mixed" : way == Shape::Way::Mirror ? "Mirror" : way == Shape::Way::Back ? "Reverse" : "Forward");
+    reverseBtn.setStyle (togglesLit[1] ? Btn::active() : Btn::normal());
     lockBtn.setStyle (allLock ? Btn::locked() : Btn::normal());
     // what needs one shape (its square, its region and buffer) is disabled when none is selected
     for (Component* c : { (Component*) &quad, (Component*) &values, (Component*) &values2, (Component*) &values3, (Component*) &values4, (Component*) &bufferInfo })
@@ -606,16 +608,24 @@ void InspectorContent::toggleOnCard (int which)
     auto isOn = [this, which] (int k)
     {
         const auto& s = model.shapes[(size_t) k];
-        return which == 0 ? s.mute : which == 1 ? s.reverse : s.lock;
+        return which == 0 ? s.mute : s.lock;
     };
     bool all = true;
     for (int k : targets) all = all && isOn (k);
     if (which == 2) { model.setLocks (targets, ! all); return; }
-    for (int k : targets)
-    {
-        if (which == 0) model.setMute (k, ! all);
-        else model.setReverse (k, ! all);
-    }
+    for (int k : targets) model.setMute (k, ! all);
+}
+
+void InspectorContent::nextWay()
+{
+    // Forward, Reverse, Mirror, and round again; from different ones, all Forward
+    using Way = Shape::Way;
+    const auto targets = model.cardTargets();
+    const auto first = model.shapes[(size_t) *targets.begin()].way();
+    bool same = true;
+    for (int k : targets) same = same && model.shapes[(size_t) k].way() == first;
+    const auto next = ! same || first == Way::Mirror ? Way::Forward : first == Way::Forward ? Way::Back : Way::Mirror;
+    for (int k : targets) model.setWay (k, next);
 }
 
 void InspectorContent::setVolumes (float loudest)
