@@ -44,7 +44,7 @@ public:
     juce::Rectangle<float> area() const
     {
         const auto body = getLocalBounds().withTrimmedTop (BAR).toFloat();
-        const float s = std::min (body.getWidth(), body.getHeight()) - 16.0f;
+        const float s = std::min (body.getWidth(), body.getHeight()) - 2.0f * (FLASH_SIZE + 2.0f);   // the square of the starting point whole
         return juce::Rectangle<float> (s, s).withCentre (body.getCentre());
     }
     /** The window measures beats (owner). Free: as many whole ones as the sound of the shown shape needs, and grey after its end: nothing is there, as it begins again at once. Beat and Bar: a whole
@@ -421,12 +421,15 @@ public:
                                            : juce::String ("Recorded the points' movement: it replays in a loop."));
         }
         else if (dragged && vertex >= 0)
+        {
+            const bool onStart = toPx (START_X, START_Y).getDistanceFrom (e.position) < 10.0f;   // the pointer too: the point goes from one place of the beat to the next
             for (auto& t : targets)   // let go on the starting point: it goes back into it
             {
                 if (t.point < 0) continue;
                 const auto q = model.pointsOf (t.shape);
-                if (atStart (q[(size_t) (2 * t.point)], q[(size_t) (2 * t.point + 1)])) model.removePoint (t.shape, t.point);
+                if (onStart || atStart (q[(size_t) (2 * t.point)], q[(size_t) (2 * t.point + 1)])) model.removePoint (t.shape, t.point);
             }
+        }
         vertex = -1;
         adding = false;
         targets.clear();
