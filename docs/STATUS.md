@@ -45,11 +45,13 @@ docs/DESIGN.md.
   screen but the messages. The owner tried the build of f5181fb: all OK; all the tests clean (g++ 13, g++ 11, asan). `SHELL_ONLY=recordings` runs only those tests (half a minute).
   The state of every second, with long movements, eight scenes and four such sessions in the list (12 MB): 550 -> 4 ms; the first one after the list changes still takes those 550.
   To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
-- **`shape-card`** (branch, 2027-01-01; `window-line` and `window-beats` are in it): the points' window measures the sound in beats, with a playhead; its middle line is seen on any background; a point that begins to
-  sound is a square on its corner there too; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS). The owner tried the build of bcc565f
-  and heard more sounds than points, glitches while dragging, and saw traces of the playhead: fixed in **`voices-once`** (branch, from `shape-card`; DECISIONS), to be tried. `shape-card` was clean with g++ 13, g++ 11 and asan; `voices-once`, clean too.
-  On top, **`window-modes`** (branch): the window in Mirror, Beat and Bar, the starting point that shows when the loop begins, and moving points that never sounded; quick tests only, to be tried. Asked to the owner: keep the
-  recorded movements of the points, or only up and down.
+- `window-modes` is merged into `main` (PR 23, 9fa0690, 2027-01-01), with `window-line`, `window-beats`, `shape-card` and `voices-once` in it: the points' window measures the sound in beats, with a playhead, and follows Mirror, Beat and
+  Bar; a point sounds once as the loop goes by it; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS, DESIGN). The owner tried the build of 5fb7dc9: all OK; all the tests clean (g++ 13, g++ 11, asan).
+  macOS and Windows not built since `after-loops` (Windows) and `points` (macOS).
+- **`help-scenes`** (branch, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Build of 2b1ce07: run 53183408030. Waits for the owner's word to
+  merge. Quick tests only.
+- Not decided: whether the recorded movements of the points are needed, or only up and down (owner's doubt; they stay meanwhile).
+- The sanitizers' engine tests take some 10 minutes for each sample rate since `testVoicesRegion`: run the three at once.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
 - Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed
