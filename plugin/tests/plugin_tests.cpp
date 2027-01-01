@@ -2444,6 +2444,41 @@ struct Runner : private Timer
                             up.releaseResources();
                         }
                         {
+                            // the lines of a shape never cross, wherever its points are; while they do not, they go as they were pulled out
+                            Random rnd (7);
+                            int crossed = 0, kept = 0, changed = 0;
+                            auto side = [] (Point<double> a, Point<double> b, Point<double> c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+                            auto crossings = [&] (const std::array<float, 8>& q, const std::array<int, 4>& o, int n)
+                            {
+                                std::vector<Point<double>> line { { (double) START_X, (double) START_Y } };
+                                for (int k = 0; k <= n; ++k) { const auto i = (size_t) o[(size_t) (k % n)]; line.push_back ({ (double) q[2 * i], (double) q[2 * i + 1] }); }
+                                int c = 0;
+                                for (size_t a = 0; a + 1 < line.size(); ++a)
+                                    for (size_t b = a + 1; b + 1 < line.size(); ++b)
+                                        c += side (line[a], line[a + 1], line[b]) * side (line[a], line[a + 1], line[b + 1]) < 0 && side (line[b], line[b + 1], line[a]) * side (line[b], line[b + 1], line[a + 1]) < 0;
+                                return c;
+                            };
+                            for (int t = 0; t < 4000; ++t)
+                            {
+                                std::array<float, 8> q {};
+                                for (auto& v : q) v = EDIT_SIZE * rnd.nextFloat();
+                                std::array<bool, 4> on { true, true, true, true };
+                                if (t % 2) on[(size_t) rnd.nextInt (4)] = false;
+                                std::array<int, 4> order {}, plain {};
+                                const int n = joinOrder (q, on, order);
+                                int k = 0;
+                                for (int i = 0; i < 4; ++i) if (on[(size_t) i]) plain[(size_t) k++] = i;
+                                crossed += n != k || crossings (q, order, n) > 0;
+                                if (order == plain) ++kept; else { ++changed; crossed += crossings (q, plain, n) == 0; }
+                            }
+                            check (crossed == 0 && kept > 500 && changed > 500, "the lines between the points never cross (" + String (crossed) + " wrong; " + String (kept) + " as pulled out, " + String (changed) + " joined otherwise)");
+                            const auto was = m.shapes[2];
+                            m.selectOnly (2);
+                            setSquare (m, 2, { EDIT_SIZE * 0.3f, EDIT_SIZE * 0.25f, EDIT_SIZE * 0.8f, EDIT_SIZE * 0.8f, EDIT_SIZE * 0.8f, EDIT_SIZE * 0.2f, EDIT_SIZE * 0.3f, EDIT_SIZE * 0.75f });
+                            snapshot ("no_crossing.png");
+                            m.setPoints (2, was.quad, was.on);
+                        }
+                        {
                             // the card's sliders with every shape selected: all of them take the value, also the one shown
                             auto& lc = editor->getInspector().content;
                             m.setSelection ({ 0, 1, 2, 3, 4, 5, 6, 7 });

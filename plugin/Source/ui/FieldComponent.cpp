@@ -34,21 +34,59 @@ static String hueText (Colour fill)
            + (std::abs (st) < 0.005f ? String() : ", spreads the copies " + String (roundToInt (std::abs (st) * 100.0f)) + " %") + ")";
 }   // the original's record frame / line / just-recorded slot
 
+int joinOrder (const std::array<float, 8>& q, const std::array<bool, 4>& on, std::array<int, 4>& order)
+{
+    int n = 0;
+    for (int k = 0; k < 4; ++k) if (on[(size_t) k]) order[(size_t) n++] = k;
+    if (n < 3) return n;   // nothing to cross
+    using P = Point<double>;
+    auto at = [&] (int k) { return P ((double) q[(size_t) (2 * k)], (double) q[(size_t) (2 * k + 1)]); };
+    auto side = [] (P a, P b, P c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+    auto cross = [&] (P a, P b, P c, P d) { return side (a, b, c) * side (a, b, d) < 0 && side (c, d, a) * side (c, d, b) < 0; };
+    auto look = [&] (const std::array<int, 4>& o, double& length)
+    {
+        // the tail and the sides
+        std::array<std::pair<P, P>, 5> lines;
+        lines[0] = { P ((double) START_X, (double) START_Y), at (o[0]) };
+        for (int k = 0; k < n; ++k) lines[(size_t) k + 1] = { at (o[(size_t) k]), at (o[(size_t) ((k + 1) % n)]) };
+        int crossings = 0;
+        length = 0;
+        for (int a = 0; a <= n; ++a)
+        {
+            length += lines[(size_t) a].first.getDistanceFrom (lines[(size_t) a].second);
+            for (int b = a + 1; b <= n; ++b) crossings += cross (lines[(size_t) a].first, lines[(size_t) a].second, lines[(size_t) b].first, lines[(size_t) b].second);
+        }
+        return crossings;
+    };
+    double shortest = 0;
+    int fewest = look (order, shortest);
+    if (fewest == 0) return n;
+    auto o = order;
+    while (std::next_permutation (o.begin(), o.begin() + n))
+    {
+        double length = 0;
+        const int crossings = look (o, length);
+        if (crossings < fewest || (crossings == fewest && length < shortest)) { fewest = crossings; shortest = length; order = o; }
+    }
+    return n;
+}
+
 Rectangle<float> drawShape (Graphics& g, Rectangle<float> r, const std::array<float, 8>& q, const std::array<bool, 4>& on, Colour c, float thickness, Colour fill, bool box)
 {
     const float sx = r.getWidth() / EDIT_SIZE, sy = r.getHeight() / EDIT_SIZE;
     auto pt = [&] (float x, float y) { return Point<float> (r.getX() + x * sx, r.getY() + y * sy); };
     // a line from the starting point to the first one, and on through the others (owner); from three on they close, between themselves: a figure with a tail, as the original's
     Path p, inside, square;
-    int n = 0;
+    std::array<int, 4> order {};
+    const int n = joinOrder (q, on, order);
     Point<float> first;
     p.startNewSubPath (pt (START_X, START_Y));
-    for (size_t k = 0; k < 4; ++k)
+    for (int i = 0; i < n; ++i)
     {
-        if (! on[k]) continue;
+        const auto k = (size_t) order[(size_t) i];
         const auto at = pt (q[2 * k], q[2 * k + 1]);
         p.lineTo (at);
-        if (n++ == 0) { first = at; inside.startNewSubPath (at); }
+        if (i == 0) { first = at; inside.startNewSubPath (at); }
         else inside.lineTo (at);
     }
     const bool closed = n > 2;
