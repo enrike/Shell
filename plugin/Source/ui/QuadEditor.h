@@ -102,6 +102,31 @@ public:
     /** A point that is let go here goes back into the starting point. */
     static bool atStart (float x, float y) { return std::hypot (x - START_X, y - START_Y) < 10.0f; }
 
+    static float contrast (juce::Colour a, juce::Colour b)   // 1..21, as WCAG counts it
+    {
+        auto light = [] (juce::Colour c)
+        {
+            auto part = [] (float v) { return v <= 0.04045f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); };
+            return 0.2126f * part (c.getFloatRed()) + 0.7152f * part (c.getFloatGreen()) + 0.0722f * part (c.getFloatBlue()) + 0.05f;
+        };
+        return std::max (light (a), light (b)) / std::min (light (a), light (b));
+    }
+    /** Black or white, whichever is seen better on this colour, and only as much of it as is needed: a grey of its own got lost on the colours like it. */
+    static juce::Colour lineInk (juce::Colour under, float wanted)
+    {
+        const auto ink = contrast (juce::Colours::black, under) > contrast (juce::Colours::white, under) ? juce::Colours::black : juce::Colours::white;
+        float alpha = 0.2f;
+        while (alpha < 1.0f && contrast (under.overlaidWith (ink.withAlpha (alpha)), under) < wanted) alpha += 0.05f;
+        return ink.withAlpha (std::min (1.0f, alpha));
+    }
+    /** What is under the window's lines: the field's colour, with what its image adds. */
+    juce::Colour under() const
+    {
+        const auto& im = model.bgImage;
+        const float mix = im.valid() ? im.amount * im.cover * 0.45f : 0.0f;   // the window lets this much through
+        return model.background.interpolatedWith (juce::Colour::greyLevel (im.brightness), mix).withAlpha (1.0f);
+    }
+
     void paint (juce::Graphics& g) override
     {
         using namespace ixi::ui;
@@ -118,8 +143,8 @@ public:
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
         {
             // what the places mean: the line of the shape's own pitch, and the beats
-            g.setColour ((dark ? juce::Colour (0xff6b7280) : slate400).withAlpha (0.7f));
-            g.fillRect (a.getX(), a.getCentreY() - 0.5f, a.getWidth(), 1.0f);
+            g.setColour (lineInk (under(), model.bgImage.valid() ? 3.0f : 2.1f));   // an image is not the same everywhere
+            g.fillRect (a.getX(), std::floor (a.getCentreY()), a.getWidth(), 1.0f);   // on a whole pixel, or it is two rows of half the strength
             for (int k = 0; k <= 8; ++k)
             {
                 const float h = k % 4 == 0 ? 10.0f : k % 2 == 0 ? 6.0f : 3.0f;

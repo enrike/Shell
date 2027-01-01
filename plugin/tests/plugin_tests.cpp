@@ -2199,6 +2199,32 @@ struct Runner : private Timer
                     check (worst < 1.0f, "first time: Play stays under 0 dBFS, limiter off (" + peaks.joinIntoString (" ") + ")");
                 }
                 {
+                    // ---- the middle line of the points' window is seen on any background (owner: on some it was not)
+                    const auto qHeap = std::make_unique<ShellProcessor>();
+                    auto& q = *qHeap;
+                    std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (q.createEditor()));
+                    ed->setSize (1280, 960);
+                    std::vector<std::pair<int, Point<float>>> aside;
+                    for (int i = 0; i < NUM_SHAPES; ++i) aside.push_back ({ i, { 0.9f, 0.1f + 0.1f * (float) i } });
+                    q.model.moveShapes (aside);
+                    q.model.selectOnly (0);
+                    auto& sq = ed->getInspector().content.quad;
+                    float worst = 100;
+                    String where;
+                    for (const uint32 argb : { 0xffffffffu, 0xff000000u, 0xff505050u, 0xff6b7280u, 0xff707070u, 0xff808080u, 0xff94a3b8u, 0xffa0a0a0u, 0xffc8c8c8u, 0xffff0000u, 0xff00ff00u, 0xff0000ffu, 0xffffff00u, 0xff336699u, 0xffdc8c50u })
+                    {
+                        q.model.background = Colour (argb);
+                        q.model.notifySettings();
+                        const auto im = ed->createComponentSnapshot (sq.getBounds());
+                        const int x = roundToInt (sq.area().getX() + sq.area().getWidth() * 3.0f / 16.0f), y = roundToInt (sq.area().getCentreY());   // between two marks
+                        float best = 0;
+                        for (int dy = -1; dy <= 1; ++dy) best = std::max (best, QuadEditor::contrast (im.getPixelAt (x, y + dy), im.getPixelAt (x, y + 6)));
+                        if (best < worst) { worst = best; where = Colour (argb).toDisplayString (false); }
+                        if (shots != File()) { auto f = shots.getChildFile ("window-" + Colour (argb).toDisplayString (false) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (im, os); }
+                    }
+                    check (worst > 1.8f, "the middle line of the points' window is seen on every background (the worst " + String (worst, 2) + ", on " + where + ")");
+                }
+                {
                     // ---- the line under each shape: timeline and oscilloscope, 30 frames a second while a shape sounds
                     const auto qHeap = std::make_unique<ShellProcessor>();
                     auto& q = *qHeap;
