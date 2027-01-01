@@ -281,6 +281,28 @@ void testMirror()
         check (worst < 0.002 && step < 3.0 * rate * 0.5 / len, "mirror: there and back, twice as long, no step at the turns (off by " + std::to_string (worst) + ", step " + std::to_string (step * len) + ", late " + std::to_string (late) + ")");
         check (r.e->status.playPos[0].load() >= c[0] - 1e-3f && r.e->status.playPos[0].load() <= c[1] + 1e-3f, "mirror: the playhead stays in the region");
     }
+    {
+        // the playhead that is seen: up to the end of the region and back down, no jump to its start
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, ramp));
+        r.e->shapes.regionStart[0] = 0.2f;
+        r.e->shapes.regionEnd[0] = 0.6f;
+        r.e->shapes.mirror[0] = 1;
+        float last = -1, lo = 1, hi = 0, jump = 0;
+        int turns = 0, way = 1;
+        for (int k = 0; k < 400; ++k)   // 4 s: five passes there and back of 0.8 s
+        {
+            r.run (r.frames (0.01));
+            const float at = r.e->status.playPos[0].load();
+            if (last >= 0)
+            {
+                jump = std::max (jump, std::abs (at - last));
+                if (const int now = at > last ? 1 : -1; now != way) { way = now; ++turns; }
+            }
+            last = at; lo = std::min (lo, at); hi = std::max (hi, at);
+        }
+        check (jump < 0.012f && turns >= 9 && turns <= 10 && near (lo, 0.2, 0.011) && near (hi, 0.6, 0.011), "mirror: the playhead goes there and back (" + std::to_string (turns) + " turns, " + std::to_string (lo) + " to " + std::to_string (hi) + ", biggest step " + std::to_string (jump) + ")");
+    }
     // on and off, the region dragged, copies, high and low, reversed before: no clicks, and never out of the region
     {
         Rig r;
