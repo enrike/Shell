@@ -48,7 +48,7 @@ docs/DESIGN.md.
   there was a shape at the bottom edge. Not a bug: hence `field-edge`.
 - **Then v0.1.0**, only when the owner asks: the pending points further down.
 - To think about with the owner: `docs/IDEAS.md`. A menu or card for the imported sounds was also left for later (owner: "to think about before going on").
-- How the owner works: ask before every push and merge; they only test on Linux; chat in Spanish, everything in the project in English.
+- How the owner works: ask before every merge; push without asking what was clearly decided and is theirs to try (CLAUDE.md, 2027-01-01); they only test on Linux; chat in Spanish, everything in the project in English.
 
 ## Where things are (2026-12-21)
 

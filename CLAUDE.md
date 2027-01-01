@@ -3,6 +3,7 @@
 - Everything in the project (code, comments, docs, commit messages) is in English; the chat with the owner is in Spanish.
 - Change only what the request affects. Keep `docs/STATUS.md` up to date.
 - Work on a branch, never directly on `main`. Build and test locally and commit locally.
+- What has been clearly decided with the owner and is theirs to try: push its branch without asking, and give them the link (owner, 2027-01-01). Anything else, ask before the push. Merges, always ask.
 - CI on demand (same rule in every ixi app). Push the branch only when the owner wants to try a build: a branch
   push builds the Linux Standalone only (no plugins, tests, pluginval or other platforms; the full tests run here).
   Pushes to `main` and pull requests build nothing. The full build (three platforms, every format, tests,
