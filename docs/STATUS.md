@@ -40,15 +40,20 @@ docs/DESIGN.md.
 - `scenes-alone` (branch, not merged, on the owner's word): the scenes change by themselves every so many bars. Done and tested, kept there in case they miss it.
 - A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings under names of their own: those of the
   plugin state are written over.
-- `after-loops`, tried by the owner ("only the fixes" go to `main`): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed
-  (the help in two literals, a capture, the tests' processors on the heap). macOS not built, the owner does not want it now. Only the quick tests so far.
+- `chance-points`: Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS). To be tried by the owner.
+  Only the quick tests so far.
+- **Next: the faults of the audit**, docs/AUDIT.md, in a new session: first 1 to 7 and 11 (recordings that are lost, Protect, sampling without input, the tempo, the state built every second); the small ones
+  can wait. No new controls. Each with a test that fails before the fix.
+- Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
+- `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed
+  (the help in two literals, a capture, the tests' processors on the heap). macOS not built, the owner does not want it now. All the tests clean (g++ 13, g++ 11, asan).
 - `loops-in-time` is merged into `main` (PR 19, 8246575, 2027-01-01): Free / Beat / Bar for each shape (DECISIONS). Merged on the owner's word, given before the Linux build (run 53131187977) had
   finished, so they may still find something; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`: needed before v0.1.0.
 - Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
 - Ctrl + drag records a movement (DECISIONS): the owner confirms that it works with their trackpad (2027-01-01).
-- **Not to be changed for now** (owner, 2026-12-31): muted shapes seemed hard to see, later clearer; the owner will look at it calmly and say. `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
+- **Muted shapes stay as they are** (owner, 2027-01-01, after looking at them calmly; they had seemed hard to see). `MUTED_ALPHA` is 25 %, and the box of a shape is drawn at 45 % of that: some 11 %.
 - Not needed (owner, 2026-12-31): controls for how many slots and shapes there are; Mute, Protect and a slot's right-click do it.
 - **A low sound that comes in after many seconds** (owner's Rec WAV, 2026-12-31) is no effect's: it sounds with Effects off too. It measures as a second voice: a recorded note
   with the same fundamental as the loop's, 66.2 st under it. With the recording's hum taken as 50 Hz, the loop is at +30.2 st and the low sound at -36.0, the bottom of the field, some

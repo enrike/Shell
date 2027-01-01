@@ -12,6 +12,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <map>
 #include <vector>
 
 // Counts allocations, to check that process() never allocates.
@@ -1262,16 +1263,20 @@ void testLoopsInTime()
         check (on (0.1) && ! on (0.35) && on (1.1) && on (1.35) && ! on (1.7) && on (5.1) && on (5.35) && ! on (5.6), "in time: a point comes late, once in each pass");
     }
     {
-        // chance: whole passes, each on its beat
+        // chance: the loop on every beat; its point, half a beat late, in some
         Rig r;
         r.p.bpm = 120;
         r.e->shapes.loopStart[0] = 1;
         r.e->shapes.chance[0] = 0.5f;
-        r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.5), SR, [] (int) { return 0.4f; }));
-        r.run (beat * 60);
-        int on = 0;
-        for (int k = 0; k < 60; ++k) on += level (r, (k + 0.25) * beat + lat (r)) > 0.1f;
-        check (on > 15 && on < 45, "in time: chance leaves passes out (" + std::to_string (on) + " of 60)");
+        r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.3), SR, [] (int) { return 0.4f; }));
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.25f;
+        r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
+        r.e->shapes.pointVolume[0][0] = 1.0f;
+        r.run (beat * 61);
+        int loop = 0, point = 0;
+        for (int k = 0; k < 60; ++k) { loop += level (r, (k + 0.15) * beat + lat (r)) > 0.1f; point += level (r, (k + 0.65) * beat + lat (r)) > 0.05f; }
+        check ((int) r.e->status.pointStarts[0][0].load() == point || (int) r.e->status.pointStarts[0][0].load() == point + 1, "in time: a start is told for each time the point sounds");
+        check (loop == 60 && point > 15 && point < 45, "in time: chance leaves out the point, never the loop (" + std::to_string (loop) + " and " + std::to_string (point) + " of 60)");
     }
     {
         // what is sampled goes on at once from its beat, without a hole
@@ -1290,27 +1295,52 @@ void testLoopsInTime()
     }
 }
 
-/** Chance: each pass sounds whole or not at all, as often as it says. */
+/** Chance: the loop always sounds; in each pass, each point sounds whole or not at all, on its own, as often as it says. */
 void testChance()
 {
-    const int len = (int) (SR * 0.05);
-    for (const float chance : { 1.0f, 0.33f, 0.0f })
+    const int len = (int) (SR * 0.05);   // ten passes in a beat: a point one beat late begins with the loop
+    auto rig = [&] (float chance)
     {
-        Rig r;
-        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int) { return 0.5f; }));
-        r.e->shapes.chance[0] = chance;
-        r.run (len * 400);
-        int on = 0, half = 0;
-        for (int k = 2; k < 400; ++k)
+        auto r = std::make_unique<Rig>();
+        r->p.bpm = 120;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int) { return 0.3f; }));
+        for (int k = 0; k < 2; ++k)
         {
-            const float v = std::abs (r.L[(size_t) (k * len - len / 3)]);   // well after the glide of its beginning
-            if (v > 0.2f) ++on; else if (v > 0.002f) ++half;
+            r->e->shapes.quad[0][(size_t) (2 * k)] = r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * 0.5f;
+            r->e->shapes.pointVolume[0][(size_t) k] = k == 0 ? 1.0f : 0.5f;
         }
-        check (half == 0 && std::abs (on / 398.0 - chance) < 0.08, "chance " + std::to_string (chance) + ": " + std::to_string (on) + " of 398 passes sound, " + std::to_string (half) + " by halves");
-        check (maxStep (r, 0.1) < 0.02f, "chance: no click when a pass is left out");
-        r.e->shapes.chance[0] = 1.0f;
-        r.run (r.frames (0.03));
-        check (std::abs (r.L.back()) > 0.2f, "chance back to 100 %: it sounds at once");
+        r->e->shapes.chance[0] = chance;
+        r->run (len * 400);
+        return r;
+    };
+    auto at = [&] (Rig& r, int k) { return std::abs (r.L[(size_t) (k * len - len / 3)]); };   // well after the glide of its beginning
+    const auto none = rig (0.0f), all = rig (1.0f);
+    const float base = at (*none, 200), full = at (*all, 200);
+    check (base > 0.05f && full > 1.5f * base, "chance 0: the loop sounds without its points (" + std::to_string (base) + ", with them " + std::to_string (full) + ")");
+    bool steady = true;
+    for (int k = 20; k < 400; ++k) steady = steady && std::abs (at (*none, k) - base) < 0.002f && std::abs (at (*all, k) - full) < 0.002f;
+    check (steady, "chance 0 and 100 %: every pass the same");
+    for (const float chance : { 0.33f, 0.7f })
+    {
+        const auto r = rig (chance);
+        std::map<int, int> levels;
+        double mean = 0;
+        for (int k = 20; k < 400; ++k)
+        {
+            const double d = (at (*r, k) - base) / (full - base);
+            mean += d / 380.0;
+            ++levels[(int) std::lround (d * 50.0)];
+        }
+        int often = 0, lowest = 99;
+        for (auto& [level, n] : levels) { often += n > 10; lowest = std::min (lowest, level); }
+        const double told = (double) r->e->status.pointStarts[0][0].load() / 400.0;
+        check (std::abs (told - chance) < 0.1 && r->e->status.pointStarts[0][2].load() == 0, "chance: the starts that are told are those that sound (" + std::to_string (told) + ")");
+        check (levels.size() == 4 && often == 4 && lowest == 0, "chance " + std::to_string (chance) + ": none, one, the other or both points, never by halves (" + std::to_string (levels.size()) + " levels)");
+        check (std::abs (mean - chance) < 0.1, "chance " + std::to_string (chance) + ": as often as it says (" + std::to_string (mean) + ")");
+        check (maxStep (*r, 0.1) < 0.02f, "chance: no click when a point is left out");
+        r->e->shapes.chance[0] = 1.0f;
+        r->run (r->frames (0.03));
+        check (std::abs (std::abs (r->L.back()) - full) < 0.01f, "chance back to 100 %: the points sound at once");
     }
 }
 

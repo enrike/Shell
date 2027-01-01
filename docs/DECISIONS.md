@@ -328,7 +328,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Loops in time** (2027-01-01, proposed here, the owner liked it): Free (at first) / Beat / Bar for each shape, one button beside Forward. In time, a pass begins only on a beat or a bar of 4, sounds once,
   and there is silence until the next (the owner's choice; the other was to go round until the beat, and be cut). A pass that would end less than 1/16 of a beat after the beat is cut there, or a sound of
   one beat would sound every two with a little Detune (`EARLY_BEATS`). No Smooth loops in it: nothing follows the end. Each point sounds once in each pass, as late as it is, also over the next one; in Free
-  it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Chance leaves out whole passes. Session key `loopStart` ("beat", "bar"), only when it is not Free.
+  it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Session key `loopStart` ("beat", "bar"), only when it is not Free.
 - **Scenes** (2027-01-01, the owner's layout: slots to choose, Load and Save, kept in the sessions). Eight numbers and not a menu, so that on stage one sees which are full. A scene is the eight shapes
   without their sounds nor Protect; the sequence and the settings are not in it. The shapes glide there in Time (2 s at first, 0 = at once; up to 5 min on an exponential slider, half way is 10 s: owner), eased. A mute fades; a point comes out of the starting point
   or goes back to it; the rotation takes the short way. Movements: one that is the same in both goes on, the others stop where they are and the scene's start together at the end. What the user
@@ -338,7 +338,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   copy or emptying a shape drops what was kept. The audio thread keeps the sound replaced (`BufferSlots::previous`) instead of using its buffer again, so Undo copies nothing; a render faster than real
   time that runs out of buffers takes the oldest one kept. Undone in the middle of an overdub, its slot begins again at the next beat, as what it had was on top of the sound undone; the same now with
   an import. Every change of a buffer fades now (5 ms); before, only the recordings.
-- **Chance** (2027-01-01, proposed here, the owner liked it), a slider of the SHAPE card: each pass of the loop sounds or not, at random, 100 % at first. With its copies. In a session only when it is less.
+- **Chance** (2027-01-01, proposed here, the owner liked it), a slider of the SHAPE card, 100 % at first. In a session only when it is less. At first it left out whole passes, loop and points;
+  the owner, the same day: the loop is the base and always sounds, and chance is for the layers that the points add. So in each pass of a point it sounds or not, each on its own. The level of the loop does
+  not change with it. Without points it does nothing.
+  In the window, a point flashes each time it begins to sound (owner, to see how it works), with or without chance: the guide's trigger feedback in its colour, 260 ms, 30 frames a second and painting only round it.
+  While a point is dragged, its pitch and how late it is are beside it (owner, chosen from two pictures; the other was fixed marks on the axes): beats, not milliseconds, so that it holds when the tempo changes.
+  On the field, where the shapes are small, a square standing on its corner, 11 pixels high, in the point's colour, that appears for 110 ms (owner: simple and light); painted twice, when it comes and when it goes, and nothing else with it.
   With this row the panel no longer fits at 1280 x 960 with SETTINGS open (closed at first): it scrolls.
 - **Not wanted** (owner, 2027-01-01): a region that moves by itself. 
 - **Overdub** (2027-01-01, owner: sampling that adds to what the buffer has, building up), a button beside Sample, off at first; a host parameter, and as the rest of SAMPLING not in the sessions.

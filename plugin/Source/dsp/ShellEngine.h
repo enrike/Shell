@@ -143,7 +143,7 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> peak {}, peakAt {};          // from the fill's hue (fillPeak): how much of its resonance, and where (0..1)
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
-    std::array<std::atomic<float>, NUM_SHAPES> chance;              // 0..1: how many of the passes of its loop sound, drawn at random
+    std::array<std::atomic<float>, NUM_SHAPES> chance;              // 0..1: how many of the passes of each of its points sound, drawn at random; the loop itself always does
     std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees: its points, turned round the middle of the square (turnPoint)
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4: the points (edit square)
@@ -216,6 +216,7 @@ struct Status
     std::atomic<float> recProgress { 0 };                                   // 0..1 of that recording
     std::atomic<int32_t> recBeats { 0 };                                    // its length in beats (the slot can change meanwhile)
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
+    std::array<std::array<std::atomic<uint32_t>, 4>, NUM_SHAPES> pointStarts {};   // goes up each time a point of a shape begins to sound (not in the passes that chance leaves out)
     std::atomic<uint8_t> playing { 0 };
     std::atomic<uint8_t> synced { 0 };                                      // tempo and transport from the host
     std::atomic<float> bpm { DEFAULT_BPM };                                 // the tempo in use (host or own)
@@ -331,6 +332,7 @@ private:
         double beats = 0;
         double st = 0;                  // the interval of `ratio`
         double ratio = 1;
+        float gain = 1, gainT = 1;      // this pass sounds, or it is left out (chance); glides to gainT
         std::array<double, 4> due {};   // loops in time: the beats where its next plays begin (NOT_DUE: none)
     };
     static constexpr double NOT_DUE = 1.0e18;
@@ -354,7 +356,6 @@ private:
         bool stretchBack = false;
         bool keepOld = false;           // a recording took its place: it can come back (Undo)
         bool fadeIn = false;            // the new one starts under it
-        float chanceG = 1, chanceT = 1; // this pass sounds, or it is left out (chance); glides to chanceT
         bool timed = false;             // its passes wait for the beat (loopStart)
         bool resting = false;           // and now it does
         bool started = false;           // positioned at the start of the region
@@ -385,7 +386,7 @@ private:
 
     /** What a head reads where it is now. */
     void readHead (const BufferData& b, const Head& h, double rate, float& l, float& r, bool copy = false) const noexcept { readAt (b, h.fold.at (h.pos), rate, l, r, copy); }
-    void drawChance (Voice& v) noexcept;
+    bool drawChance (Voice& v) noexcept;   // does this pass of a point sound?
     void leave (Voice& v, bool keep) noexcept;    // its sound begins to fade out, as another comes
     void retire (Voice& v) noexcept;   // and is over
     void refold (Voice& v, const Fold& f, int s0, int s1) noexcept;

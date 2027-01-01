@@ -2,6 +2,7 @@
 #include "FieldComponent.h"
 #include "../PathEdit.h"
 #include "../ixi/look/IxiUiKit.h"
+#include "QuadEditor.h"
 
 namespace shell
 {
@@ -237,6 +238,7 @@ void FieldComponent::timerCallback()
     }
     if (const int rec = model.recSlot(); rec != seenRec) { if (seenRec >= 0) finishedAt = now; seenRec = rec; }
     updateFrameRate();
+    lookForStarts();
     switch (nextFrame())
     {
         case Frame::Whole: repaint(); paintedAt = {}; break;
@@ -340,9 +342,35 @@ Rectangle<int> FieldComponent::shapeArea (int i) const
     return Rectangle<float> (2 * half, 2 * half).withCentre (toPx (model.positionOf (i))).getSmallestIntegerContainer();
 }
 
+Rectangle<float> FieldComponent::blinkArea (int i, int k) const
+{
+    const auto q = model.pointsOf (i);
+    const float sz = shapePx (i);
+    const auto at = toPx (model.positionOf (i)) + Point<float> (q[(size_t) (2 * k)] / EDIT_SIZE - 0.5f, q[(size_t) (2 * k + 1)] / EDIT_SIZE - 0.5f) * sz;
+    return Rectangle<float> (11.0f, 11.0f).withCentre (at);
+}
+
+void FieldComponent::lookForStarts()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    const bool playing = model.isPlaying();
+    blinked.clear();
+    for (int i = 0; i < NUM_SHAPES; ++i)
+        for (int k = 0; k < 4; ++k)
+        {
+            auto& until = blinkUntil[(size_t) i][(size_t) k];
+            const bool was = until > 0;
+            const auto starts = model.pointStarts (i, k);
+            if (std::exchange (seenPoints[(size_t) i][(size_t) k], starts) != starts && playing && model.heard (i) && model.shapes[(size_t) i].on[(size_t) k]) until = now + BLINK_MS;
+            else if (was && now >= until) until = 0;
+            if (was != (until > 0)) blinked.add (blinkArea (i, k).getSmallestIntegerContainer().expanded (1));
+        }
+}
+
 RectangleList<int> FieldComponent::movingParts() const
 {
     RectangleList<int> parts;
+    for (const auto& r : blinked) parts.add (r);
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
         const auto& s = model.shapes[(size_t) i];
@@ -597,6 +625,15 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const bool selected = model.selected.count (i) > 0;
     if (! g.clipRegionIntersects (drawn.expanded (selected ? 4.0f : 1.0f).withTrimmedTop (s.lock ? -12.0f : 0.0f).withTrimmedRight (s.lock ? -11.0f : 0.0f).getSmallestIntegerContainer())) return;   // only its line
     drawShape (g, r, model.pointsOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a));
+    for (int k = 0; k < 4; ++k)
+    {
+        if (! s.on[(size_t) k] || ! blinks (i, k)) continue;
+        g.setColour (QuadEditor::vertexColour (k));
+        const auto b = blinkArea (i, k);
+        Path square;   // standing on a corner (owner)
+        square.addQuadrilateral (b.getCentreX(), b.getY(), b.getRight(), b.getCentreY(), b.getCentreX(), b.getBottom(), b.getX(), b.getCentreY());
+        g.fillPath (square);
+    }
     if (startedAt[(size_t) i] > 0 && since < FINISHED_MS)
     {
         // the original's green frame, when a recording reaches it

@@ -70,7 +70,7 @@ struct Shape
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
     float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: its points, turned (pointsOf)
-    float chance = 1.0f;                // how many of the passes of the loop sound, at random
+    float chance = 1.0f;                // how many of the passes of each point sound, at random
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
     // its points (0 to 4), copies of the loop: x1 y1 .. x4 y4 in the edit square, before the rotation; which there are (their numbers and colours stay when others go); their volumes
@@ -246,7 +246,7 @@ public:
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // past an end it goes on round: -60 is 300
     static float wholeTurn (float degrees) { return degrees < MIN_ROTATION || degrees > MAX_ROTATION ? degrees - 360.0f * std::floor (degrees / 360.0f) : degrees; }
-    void setChance (int i, float v);                   // 0..1: how many of the passes of its loop sound
+    void setChance (int i, float v);                   // 0..1: how many of the passes of its points sound
     void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
     void setMoveSpeed (int i, float speed);            // clamped to 0..MAX_MOVE_SPEED
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
@@ -283,6 +283,7 @@ public:
     void setSlotOn (int slot, bool on);
 
     // ---- play and sampling ----
+    uint32_t pointStarts (int shape, int point) const { return engine.status.pointStarts[(size_t) shape][(size_t) point].load (std::memory_order_relaxed); }   // each time it begins to sound
     bool isPlaying() const;                        // as the engine plays (the host's transport when synced)
     void setPlaying (bool on);                     // Stop also stops sampling
     void togglePlay() { setPlaying (! flag ("play")); }
