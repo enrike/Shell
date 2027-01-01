@@ -42,7 +42,7 @@ docs/DESIGN.md.
   has a file of its own since `keep-recordings`. The guide's new `SessionStore.h` and `SessionRow.h` come with it.
 - `chance-points` is merged into `main` (PR 21, ff4ce74, 2027-01-01): Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS).
 - **`keep-recordings`** (branch, from `main`, 2027-01-01; this repository's session is now session_01UHj6Kb9EHdyBfrYHToAMb5): the faults 1 to 7 and 11 of docs/AUDIT.md (DECISIONS, DESIGN §7). Nothing new on the screen
-  but the messages. CHECKS To be tried by the owner. `SHELL_ONLY=recordings` runs only those tests (half a minute).
+  but the messages. Tests clean with g++ 13 and g++ 11; `scripts/asan-build.sh` pending. Linux build of f5181fb: run 53163811661, to be tried by the owner. `SHELL_ONLY=recordings` runs only those tests (half a minute).
   The state of every second, with long movements, eight scenes and four such sessions in the list (12 MB): 550 -> 4 ms; the first one after the list changes still takes those 550.
   To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
