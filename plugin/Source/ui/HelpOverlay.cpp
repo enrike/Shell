@@ -42,7 +42,8 @@ SAMPLING
 - Undo (Ctrl / Cmd + Z): the last recording goes, and its shape has the sound of before again. Once more: the recording before it, in another shape (one for each shape). An import, or emptying a shape, is not undone.
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 
-THE SHAPE CARD
+)"   // in parts: the Windows compiler takes some 16000 bytes in each
+R"(THE SHAPE CARD
 - The card acts on the selected shapes, or on all eight when none is selected. The badge on the right says it: SHAPE 3 GREEN, 3 SHAPES, or ALL SHAPES in amber (none selected, or all eight).
 - The eight buttons select a shape (Shift / Ctrl / Cmd + click adds or removes; right-click: its menu).
 - With several shapes: Mute and Protect are lit only when every one is on, and a click sets them all; the button of the loop says Mixed when they differ, and a click then sets them all to Forward; Volume shows the loudest and moves them all keeping their differences in dB (double-click: all to the default); Reset and Random reset or randomise each one; a drag in the points' window moves the same point (or all of them) the same way in each, or pulls a new one out in each, and the Region is the same part of each buffer. The points and the region show one of the selected shapes; with none selected they are disabled (Region says "Select a shape").

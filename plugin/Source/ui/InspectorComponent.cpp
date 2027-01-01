@@ -357,7 +357,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sceneTimeLbl.setText ("Time");
     {
         // exponential: a quarter of the way is 1.6 s, half 10 s, three quarters 56 s, and the end 5 min
-        constexpr double k = 6.7346, low = (double) MAX_SCENE_SECONDS / 840.0;   // exp (k) = 841 = 29 x 29
+        static constexpr double k = 6.7346, low = (double) MAX_SCENE_SECONDS / 840.0;   // exp (k) = 841 = 29 x 29
         sceneTime.setNormalisableRange ({ 0.0, (double) MAX_SCENE_SECONDS,
                                           [] (double, double, double at) { return jlimit (0.0, (double) MAX_SCENE_SECONDS, low * (std::exp (k * at) - 1.0)); },
                                           [] (double, double, double seconds) { return jlimit (0.0, 1.0, std::log (seconds / low + 1.0) / k); },
