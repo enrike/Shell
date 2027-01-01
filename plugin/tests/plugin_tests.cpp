@@ -600,6 +600,18 @@ struct Runner : private Timer
                     pull (v3 + Point<float> (90, 20));
                     check (four && points (1) == 4 && toasts.last == "Four points at most.", "points: four at most (" + toasts.last + ")");
                     snapshot ("points_window@2x.png", 2.0f);
+                    {
+                        // while one is dragged, its pitch and how late it is, beside it; not before nor after
+                        const auto at = v3 + Point<float> (120, -40), to = at + Point<float> (-20, -30);
+                        q.mouseDown (mouseAt (q, at));
+                        const bool still = ! q.carries (1);
+                        q.mouseDrag (dragAt (q, at, to));
+                        const bool carried = q.carries (1) && ! q.carries (0);
+                        snapshot ("point_values.png");
+                        q.mouseDrag (dragAt (q, at, at));
+                        q.mouseUp (dragAt (q, at, at));
+                        check (still && carried && ! q.carries (1), "points: the values of the one that is dragged, only meanwhile");
+                    }
                     // the second one back to the start: the others keep their numbers, and the next one takes its place
                     const auto p2 = v3 + Point<float> (120, -40);
                     q.mouseDown (mouseAt (q, p2)); q.mouseDrag (dragAt (q, p2, v3 + Point<float> (3, 2))); q.mouseUp (dragAt (q, p2, v3 + Point<float> (3, 2)));

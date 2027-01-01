@@ -80,6 +80,9 @@ public:
         return any && sounding;
     }
 
+    /** Is point k of the shown shape being dragged? */
+    bool carries (int k) const { return down && dragged && vertex == k; }
+
     static constexpr int START = 4;   // the starting point, for pointAt
     /** The point (0..3) under the pointer, START, or -1. */
     int pointAt (juce::Point<float> px) const
@@ -160,11 +163,12 @@ public:
                 g.drawEllipse (p.x - 8.5f, p.y - 8.5f, 17.0f, 17.0f, 1.5f);
                 g.setColour (vertexColour (k));
             }
-            // its number, on the side of the middle; with its volume when it is not the whole
+            // its number, on the side of the middle; with its volume when it is not the whole, and while it is dragged, what its place means instead
             const float gain = ShellEngine::gainFor (vol);
-            const juce::String text = juce::String (k + 1) + (vol >= 0.999f ? juce::String() : gain > 0 ? "  " + formatDb (juce::Decibels::gainToDecibels (gain)) : "  " + formatDb (MIN_DB));
+            const juce::String text = juce::String (k + 1) + (carries (k) ? "  " + model.copyText (i, k) : vol >= 0.999f ? juce::String() : gain > 0 ? "  " + formatDb (juce::Decibels::gainToDecibels (gain)) : "  " + formatDb (MIN_DB));
             const bool right = p.x > a.getCentreX();
-            g.drawText (text, juce::Rectangle<float> (right ? p.x - 91.0f : p.x + 11.0f, p.y < a.getCentreY() ? p.y + 6.0f : p.y - 18.0f, 80, 12), right ? juce::Justification::centredRight : juce::Justification::centredLeft);
+            const float w = 146.0f, x = juce::jlimit (4.0f, (float) getWidth() - w - 4.0f, right ? p.x - 11.0f - w : p.x + 11.0f);
+            g.drawText (text, juce::Rectangle<float> (carries (k) ? x : right ? p.x - 91.0f : p.x + 11.0f, p.y < a.getCentreY() ? p.y + 6.0f : p.y - 18.0f, carries (k) ? w : 80.0f, 12), right ? juce::Justification::centredRight : juce::Justification::centredLeft);
         }
         if (recording)
         {
@@ -327,6 +331,7 @@ public:
         adding = false;
         targets.clear();
         startTimerHz (15);
+        repaint();   // its values go
     }
 
     /** Esc: cancels the drag, everything back as it was (a movement being recorded is dropped). True if there was one. */

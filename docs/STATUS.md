@@ -40,8 +40,11 @@ docs/DESIGN.md.
 - `scenes-alone` (branch, not merged, on the owner's word): the scenes change by themselves every so many bars. Done and tested, kept there in case they miss it.
 - A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings under names of their own: those of the
   plugin state are written over.
-- `chance-points`: Chance only for the points (DECISIONS). To be tried by the owner. Only the quick tests so far.
-- An audit of `main` (e9fa523) goes on in a session of its own (2027-01-01, asked by the owner): it only looks, and sends its list here; the owner decides what is fixed.
+- `chance-points`: Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS). To be tried by the owner.
+  Only the quick tests so far.
+- **Next: the faults of the audit**, docs/AUDIT.md, in a new session: first 1 to 7 and 11 (recordings that are lost, Protect, sampling without input, the tempo, the state built every second); the small ones
+  can wait. No new controls. Each with a test that fails before the fix.
+- Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed
   (the help in two literals, a capture, the tests' processors on the heap). macOS not built, the owner does not want it now. All the tests clean (g++ 13, g++ 11, asan).
 - `loops-in-time` is merged into `main` (PR 19, 8246575, 2027-01-01): Free / Beat / Bar for each shape (DECISIONS). Merged on the owner's word, given before the Linux build (run 53131187977) had
