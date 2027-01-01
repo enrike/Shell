@@ -26,7 +26,6 @@ ShellProcessor::ShellProcessor()
     pPitchGrid = apvts.getRawParameterValue ("pitchGrid");
     pScale = apvts.getRawParameterValue ("scale");
     pPitchOn = apvts.getRawParameterValue ("pitchOn");
-    pEffectsOn = apvts.getRawParameterValue ("effectsOn");
     pLimiter = apvts.getRawParameterValue ("limiter");
     pSmoothLoops = apvts.getRawParameterValue ("smoothLoops");
     writerThread.startThread();
@@ -92,7 +91,6 @@ void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     p.pitchGrid = shell::pitchGridFromIndex ((int) std::lround (ld (pPitchGrid)));
     p.scale = shell::clampScale ((int) std::lround (ld (pScale)));
     p.pitchOn = ld (pPitchOn) >= 0.5f;
-    p.effectsOn = ld (pEffectsOn) >= 0.5f;
     p.limiter = ld (pLimiter) >= 0.5f;
     p.smoothLoops = ld (pSmoothLoops) >= 0.5f;
     p.source = (shell::RecSource) jlimit (0, shell::kNumRecSources - 1, model.source.load (std::memory_order_relaxed));

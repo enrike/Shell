@@ -13,7 +13,17 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     addAndMakeVisible (topBar);
     addAndMakeVisible (field);
     addAndMakeVisible (inspector);
-    addAndMakeVisible (inspector.content.quad);   // over the field, at the top left (owner, as the original)
+    addAndMakeVisible (inspector.content.quad);   // over the field, at the top left (owner, as the original) until it is moved
+    inspector.content.quad.onMove = [this] (Point<int> to)
+    {
+        // as a part of the room there is, so that it stays in when the window changes its size
+        const auto& sq = inspector.content.quad;
+        const auto room = Point<int> (std::max (1, field.getWidth() - sq.getWidth()), std::max (1, field.getHeight() - sq.getHeight())).toFloat();
+        const auto at = (to - field.getPosition()).toFloat();
+        proc.model.squareAt = { jlimit (0.0f, 1.0f, at.x / room.x), jlimit (0.0f, 1.0f, at.y / room.y) };
+        placeSquare();
+    };
+    inspector.content.quad.onPlaceBack = [this] { proc.model.squareAt = Model::OWN_PLACE; placeSquare(); };
     addChildComponent (help);
     addChildComponent (toastView);
     toastView.relayout = [this] { toastView.placeIn (field.getBounds()); };
@@ -163,7 +173,7 @@ void ShellEditor::toggleEditPaths()
     m.editPaths = ! m.editPaths;
     bool any = false;
     for (int i : m.selected) any = any || m.shapes[(size_t) i].moving();
-    if (m.editPaths && ! any) m.notifyToast ("Edit Paths: select a shape that moves (hold M and drag one to record its movement).");
+    if (m.editPaths && ! any) m.notifyToast ("Edit Paths: select a shape that moves (hold Ctrl and drag one to record its movement).");
     m.notifySettings();
 }
 
@@ -173,14 +183,17 @@ void ShellEditor::placeSquare()
     // and left of the sequence bar; where that leaves no room, under the bar
     auto& square = inspector.content.quad;
     square.setVisible (proc.model.squareVisible && ! proc.model.selected.empty());   // a click on the background puts it away (owner)
-    const float x = 56.0f, u = field.unitPx();
+    const float x = 46.0f, u = field.unitPx();
     float y = 36.0f, size = std::min (320.0f, 200.0f * u);
     if (const float room = field.barLeft() - x - 14.0f; field.barVisible() && room < size)
     {
         if (room >= 150.0f) size = room;
         else y = std::max (y, 165.0f * u);
     }
-    square.setBounds (Rectangle<float> (x, y, size, size).toNearestInt() + field.getPosition());
+    auto r = Rectangle<float> (x, y, size, size + (float) QuadEditor::BAR).toNearestInt();
+    if (const auto at = proc.model.squareAt; at.x >= 0)   // where the user has put it
+        r.setPosition (roundToInt (at.x * (float) std::max (0, field.getWidth() - r.getWidth())), roundToInt (at.y * (float) std::max (0, field.getHeight() - r.getHeight())));
+    square.setBounds (r + field.getPosition());
 }
 
 void ShellEditor::timerCallback()

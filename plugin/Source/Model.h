@@ -35,7 +35,6 @@ inline constexpr ParamDef PARAMS[] = {
     { "pitchGrid",    "Pitch Grid",      0.0f,    (float) (kNumPitchGrids - 1), 0.0f, 1.0f, "", ParamDef::Choice },
     { "scale",        "Scale",           0.0f,    (float) (kNumScales - 1), (float) kDefaultScale, 1.0f, "", ParamDef::Choice },
     { "pitchOn",      "Pitch",           0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
-    { "effectsOn",    "Effects",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "limiter",      "Limiter",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "smoothLoops",  "Smooth Loops",    0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
 };
@@ -164,6 +163,8 @@ public:
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
         SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
     bool sessionsOpen = false, settingsOpen = false, shapeOpen = true;
+    static constexpr juce::Point<float> OWN_PLACE { -1.0f, -1.0f };
+    juce::Point<float> squareAt = OWN_PLACE; // where the user has put the points' window, 0..1 of the room in the field (plugin state)
     juce::StringArray cardOrder;             // the panel's cards as the user put them (plugin state); empty = the app's order
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }

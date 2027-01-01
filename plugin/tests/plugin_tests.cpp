@@ -1604,6 +1604,35 @@ struct Runner : private Timer
                         m.setSelection (selWas);
                         m.notifySettings();
                     }
+                    {
+                        // the strip at its top moves the window, within the field; its place is in the state; double-click: back
+                        auto& f = editor->getField();
+                        const auto home = sq.getBounds();
+                        const auto pointsWas = m.shapes[(size_t) m.shown].quad;
+                        const Point<float> grip (30.0f, 5.0f);
+                        sq.mouseDown (mouseAt (sq, grip));
+                        sq.mouseDrag (dragAt (sq, grip, grip + Point<float> (200, 150)));
+                        const auto moved = sq.getBounds();
+                        sq.mouseDrag (dragAt (sq, grip, grip + Point<float> (5000, 5000)));
+                        const auto corner = sq.getBounds();
+                        editor->keyPressed (KeyPress (KeyPress::escapeKey));
+                        editor->keyStateChanged (false);
+                        const auto escaped = sq.getBounds();
+                        sq.mouseUp (mouseAt (sq, grip));
+                        check (moved.getPosition().getDistanceFrom (home.getPosition() + Point<int> (200, 150)) <= 2 && moved.getWidth() == home.getWidth() && corner.getBottomRight() == f.getBounds().getBottomRight()
+                                   && escaped.getPosition().getDistanceFrom (home.getPosition()) <= 2 && m.shapes[(size_t) m.shown].quad == pointsWas, "the points' window is moved by its strip, within the field; Esc: back");
+                        sq.mouseDown (mouseAt (sq, grip));
+                        sq.mouseDrag (dragAt (sq, grip, grip + Point<float> (300, 200)));
+                        sq.mouseUp (mouseAt (sq, grip));
+                        snapshot ("points_window_moved@2x.png", 2.0f);
+                        MemoryBlock st;
+                        proc->getStateInformation (st);
+                        ShellProcessor other;
+                        other.setStateInformation (st.getData(), (int) st.getSize());
+                        check (m.squareAt.x > 0 && other.model.squareAt.getDistanceFrom (m.squareAt) < 1e-4f, "the points' window: its place is in the state");
+                        sq.mouseDoubleClick (mouseAt (sq, grip));
+                        check (sq.getBounds() == home && m.squareAt.x < 0, "the points' window: double-click its strip, back to its place");
+                    }
                     editor->keyPressed (KeyPress ('q', ModifierKeys(), 'q'));
                     const bool hidden = ! sq.isVisible() && ! m.squareVisible;
                     {

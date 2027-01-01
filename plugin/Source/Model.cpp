@@ -391,7 +391,6 @@ Params Model::engineParams() const
     p.pitchGrid = pitchGridFromIndex ((int) std::lround (param ("pitchGrid")));
     p.scale = clampScale ((int) std::lround (param ("scale")));
     p.pitchOn = flag ("pitchOn");
-    p.effectsOn = flag ("effectsOn");
     p.limiter = flag ("limiter");
     p.smoothLoops = flag ("smoothLoops");
     p.source = recSource();
@@ -1288,7 +1287,6 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     settings->setProperty ("pitchGrid", kPitchGridIds[(int) pitchGridFromIndex ((int) std::lround (param ("pitchGrid")))]);
     settings->setProperty ("scale", kScales[clampScale ((int) std::lround (param ("scale")))].id);
     settings->setProperty ("pitchOn", flag ("pitchOn"));
-    settings->setProperty ("effectsOn", flag ("effectsOn"));
     settings->setProperty ("limiter", flag ("limiter"));
     settings->setProperty ("smoothLoops", flag ("smoothLoops"));
     settings->setProperty ("backgroundColor", colourToHex (background));
@@ -1411,7 +1409,6 @@ void Model::applySettingsJson (const var& g, bool keepImage, const File& session
     for (int i = 0; i < kNumScales; ++i) if (g["scale"].toString() == kScales[i].id) scale = i;
     setParam ("scale", (float) scale);
     setParam ("pitchOn", g["pitchOn"].isVoid() || (bool) g["pitchOn"] ? 1.0f : 0.0f);
-    setParam ("effectsOn", g["effectsOn"].isVoid() || (bool) g["effectsOn"] ? 1.0f : 0.0f);
     setParam ("limiter", g["limiter"].isVoid() || (bool) g["limiter"] ? 1.0f : 0.0f);   // an older session: on
     setParam ("smoothLoops", g["smoothLoops"].isVoid() || (bool) g["smoothLoops"] ? 1.0f : 0.0f);
     applyLook (g, keepImage, sessionFile);
@@ -1688,6 +1685,7 @@ void Model::resetToDefault()
     sequenceVisible = true;
     squareVisible = true;
     cardOrder.clear();
+    squareAt = OWN_PLACE;
     shapeOpen = true;
     sessionsOpen = settingsOpen = false;
     notifySettings();
@@ -1711,6 +1709,11 @@ ValueTree Model::toValueTree()
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
     v.setProperty ("shapeOpen", shapeOpen ? 1 : 0, nullptr);
+    if (squareAt.x >= 0)
+    {
+        v.setProperty ("pointsWindowX", squareAt.x, nullptr);
+        v.setProperty ("pointsWindowY", squareAt.y, nullptr);
+    }
     if (! cardOrder.isEmpty()) v.setProperty ("cardOrder", cardOrder.joinIntoString (","), nullptr);
     store.toState (v);
     return v;
@@ -1727,6 +1730,9 @@ void Model::fromValueTree (const ValueTree& v)
     sessionsOpen = stateNum (v.getProperty ("sessionsOpen", 0), 0, 1, 0) >= 0.5;
     settingsOpen = stateNum (v.getProperty ("settingsOpen", 0), 0, 1, 0) >= 0.5;
     shapeOpen = stateNum (v.getProperty ("shapeOpen", 1), 0, 1, 1) >= 0.5;
+    squareAt = OWN_PLACE;
+    if (v.hasProperty ("pointsWindowX"))
+        squareAt = { (float) stateNum (v["pointsWindowX"], 0, 1, 0), (float) stateNum (v["pointsWindowY"], 0, 1, 0) };
     cardOrder = StringArray::fromTokens (v.getProperty ("cardOrder").toString(), ",", {});
     store.fromState (v);
     notifySessions();

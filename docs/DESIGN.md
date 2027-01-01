@@ -62,7 +62,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   turns its points round its centre, clockwise (Copies, below) — Ctrl / Cmd + mouse wheel over a shape (over a selected
   one: every selected shape; Shift finer; 90° per wheel unit, the same share of the range as the volume wheel) or
   the SHAPE card's Rotation slider. The shape's box stays upright.
-- **The points' window** (`QuadEditor`) (owner, 2026-12-30, as the original's edit area): the shown shape's quad editor over the field at the top left, 200 of
+- **The points' window** (`QuadEditor`) (owner, 2026-12-30, as the original's edit area): it can be moved anywhere on the field by the strip at its top (owner, 2027-01-01; `Model::squareAt`, in the plugin state, not in sessions; double-click: back). At first: the shown shape's quad editor over the field at the top left, 200 of
   the 600 units and at most 320 px, right of the pitch ruler and clear of the sequence bar (`ShellEditor::placeSquare`); also in full
   screen. See-through: the field's colour at 55 %. Only while a shape is selected: a click on the background puts it away (owner). `Q` hides it for good, with a message that says how to bring it back (setting `squareVisible`, written only when hidden).
 - **Hide Sequence (S)**: the bar is neither drawn nor clickable while hidden (nor the green line from a slot to its
@@ -110,7 +110,6 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha. The **hue** is a resonance after the drive (`ShellEngine::fillPeak`, `peakHz`): 180 Hz at red to 4500 Hz at violet, logarithmic, and back down through the
   magentas; the band comes forward and the rest goes back, by saturation × alpha. It also spreads the copies (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1): red = all in the middle, cyan
   = points 1 and 3 to one side, 2 and 4 to the other; saturation × alpha scales it, grey or no fill = 0.
-- **Effects** off (SETTINGS): neither copies nor fill.
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
   moves) → nothing under 20 Hz (`Params::lowCut`, always on in the app) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
   counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
@@ -179,7 +178,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      menu from the start: shapes without `buffer`, so they keep the user's sounds and background image. Folds (guide §3): closed at first, its
      badge then names the session ("None selected", "No sessions").
   4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
-     with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Effects on / off, Pitch on / off, Sync to host
+     with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Pitch on / off, Sync to host
      on / off, Smooth loops on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
   **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
@@ -217,7 +216,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 6. Host parameters (APVTS, automatable)
 
-play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, effects on / off, limiter, smooth loops.
+play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, limiter, smooth loops.
 Shape positions, quads, paths, regions and slots are **state, not parameters** (guide §6: they move by themselves).
 
 ## 7. Sessions and state

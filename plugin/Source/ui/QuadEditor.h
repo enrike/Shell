@@ -25,6 +25,14 @@ public:
         startTimerHz (15);
     }
 
+    /** The strip at the top that moves the window (inside, a drag moves the points): where its top left corner has to go, in the parent; and back to its own place. */
+    static constexpr int BAR = 14;
+    std::function<void (juce::Point<int>)> onMove;
+    std::function<void()> onPlaceBack;
+    juce::String getTooltip() override { return overBar ? "Drag to move this window. Double-click: back to its place" : juce::SettableTooltipClient::getTooltip(); }
+    void mouseMove (const juce::MouseEvent& e) override { setOverBar (e.y < BAR); }
+    void mouseExit (const juce::MouseEvent&) override { if (! carried) setOverBar (false); }
+
     /** One colour per vertex (owner), here and for its values in the SHAPE card. None is the red of what moves. */
     static juce::Colour vertexColour (int k)
     {
@@ -35,8 +43,9 @@ public:
     float scale() const { return area().getWidth() / EDIT_SIZE; }
     juce::Rectangle<float> area() const
     {
-        const float s = (float) std::min (getWidth(), getHeight()) - 16.0f;
-        return juce::Rectangle<float> (s, s).withCentre (getLocalBounds().toFloat().getCentre());
+        const auto body = getLocalBounds().withTrimmedTop (BAR).toFloat();
+        const float s = std::min (body.getWidth(), body.getHeight()) - 16.0f;
+        return juce::Rectangle<float> (s, s).withCentre (body.getCentre());
     }
     juce::Point<float> toPx (float x, float y) const { const auto a = area(); return { a.getX() + x * scale(), a.getY() + y * scale() }; }
     juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
@@ -69,6 +78,8 @@ public:
         g.fillAll (model.background.withAlpha (0.55f));
         g.setColour (dark ? juce::Colour (0xff6b7280) : slate300);
         g.drawRect (getLocalBounds(), 1);
+        g.setColour (overBar ? muted : dark ? juce::Colour (0xff9ca3af) : slate400);   // the grip, as the cards'
+        g.fillRoundedRectangle ((float) getWidth() * 0.5f - 12.0f, 6.0f, 24.0f, 3.0f, 1.5f);
         const int i = model.shown;
         const auto q = model.pointsOf (i);
         const float alpha = model.heard (i) ? 1.0f : 0.4f;
@@ -125,6 +136,13 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        carried = false;
+        if (e.y < BAR)
+        {
+            carried = e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu();
+            carriedFrom = getPosition();
+            return;
+        }
         const int i = model.shown;
         const int v = pointAt (e.position);
         if (e.mods.isPopupMenu())
@@ -195,6 +213,12 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (carried)
+        {
+            // the window moves under the pointer: by where the pointer is now
+            if (onMove != nullptr) onMove (getPosition() + e.getPosition() - e.getMouseDownPosition());
+            return;
+        }
         if (! down || (! dragged && ! clickOrDrag.isDrag (e))) return;
         if (! dragged && ! recording)
         {
@@ -231,8 +255,9 @@ public:
         record();
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent& e) override
     {
+        if (std::exchange (carried, false)) { setOverBar (e.y < BAR && contains (e.getPosition())); return; }
         if (! std::exchange (down, false)) return;   // the menu, a fifth point, or Esc has cancelled it
         if (recording && ! dragged) { cancelDrag(); startTimerHz (15); return; }   // Ctrl + click: nothing to record
         if (recording)
@@ -267,6 +292,7 @@ public:
     /** Esc: cancels the drag, everything back as it was (a movement being recorded is dropped). True if there was one. */
     bool cancelDrag()
     {
+        if (std::exchange (carried, false)) { if (onMove != nullptr) onMove (carriedFrom); return true; }
         if (targets.empty()) return false;
         down = false;
         const auto were = std::move (targets);
@@ -286,6 +312,7 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (e.y < BAR) { if (onPlaceBack != nullptr) onPlaceBack(); return; }
         const int v = pointAt (e.position);
         if (v == START) return;
         for (int k : model.cardTargets())
@@ -304,6 +331,14 @@ public:
     }
 
 private:
+    void setOverBar (bool over)
+    {
+        if (over == overBar) return;
+        overBar = over;
+        setMouseCursor (over ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+        repaint();
+    }
+
     void timerCallback() override
     {
         // the quad repaints when the model changes; here the recording, and the vertices that move by themselves
@@ -334,6 +369,8 @@ private:
 
     Model& model;
     int vertex = -1;
+    bool overBar = false, carried = false;   // the strip that moves the window: the pointer is over it, dragged by it
+    juce::Point<int> carriedFrom;
     bool down = false;      // pressed on something that can be dragged
     bool adding = false;    // `vertex` is a new point, pulled out of the starting point
     // point: the one that the drag moves in this shape (-1: all of them, or it has none like it); from, on: its points before; seen: where they were in the window; moved: the ones that were moving

@@ -28,7 +28,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **The points and the copies.** A shape starts as its loop alone. Pull a point out of its starting point, at the left, up to four: each one is a copy of
   the loop. Up / down is its pitch, an octave each way from the shape's (on the notes of the scale, if there is one), and across is how late it comes, up
   to two beats: chords, echoes and canons, that keep the loop's rhythm. The mouse wheel over a point is its volume; back on the starting point, it goes.
-  All in the window at the top left of the field (**Q** hides it); double-click a shape to remove its points. The SHAPE card acts on the selected
+  All in the window at the top left of the field (**Q** hides it; the strip at its top moves it); double-click a shape to remove its points. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue chooses the frequencies
