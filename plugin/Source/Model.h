@@ -165,6 +165,8 @@ public:
     bool sessionsOpen = false, settingsOpen = false, shapeOpen = true;
     static constexpr juce::Point<float> OWN_PLACE { -1.0f, -1.0f };
     juce::Point<float> squareAt = OWN_PLACE; // where the user has put the points' window, 0..1 of the room in the field (plugin state)
+    struct NoteGlide { float given = -1.0f, from = 0.0f, to = 0.0f; double start = 0.0; };
+    mutable std::array<NoteGlide, NUM_SHAPES> glides;   // message thread; looked at when a shape's place is asked for, so that a host's automation of the grid counts too
     juce::StringArray cardOrder;             // the panel's cards as the user put them (plugin state); empty = the app's order
 
     Shape* getShape (int i) { return i >= 0 && i < NUM_SHAPES ? &shapes[(size_t) i] : nullptr; }
@@ -180,7 +182,13 @@ public:
     float bpmNow() const;                          // the tempo in use (the host's when synced)
 
     // ---- shapes ----
-    juce::Point<float> positionOf (int i) const;   // where it is now (on its path: where the engine moved it)
+    juce::Point<float> positionOf (int i) const;   // where it is seen now (on its path: where the engine moved it; still: at its note)
+    /** A still shape is seen at the height of the note that it plays (Grid: Scale, Harmonic), and goes there in NOTE_GLIDE_MS when the note changes. `Shape::y` stays the height that the user
+        gave, which is what the engine and the sessions have: trying scales does not carry a shape away, and without a grid it is back. */
+    static constexpr double NOTE_GLIDE_MS = 150.0;
+    float noteHeight (float y) const;              // of the note that a shape given that height plays; without such a grid, the height itself
+    bool gliding() const;                          // one is on its way to its note
+    double pitchOfShape (int i) const;             // semitones it plays now (not those it passes on its way)
     std::array<float, 8> quadOf (int i) const;     // its quad now (with vertex paths: as the engine moves it)
     /** And where they are, as the shape is turned: what is seen and heard. */
     std::array<float, 8> pointsOf (int i) const 
@@ -199,7 +207,8 @@ public:
     void selectAll();
     void clearSelection();
     void show (int i);
-    void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions);
+    /** To where they are to be seen; `given`: these are the heights that the user gave, before the grid (Esc puts them back). */
+    void moveShapes (const std::vector<std::pair<int, juce::Point<float>>>& positions, bool given = false);
     void nudgeSelected (float dx, float dy);       // normalised, clamped to the field
     void setPoints (int i, const std::array<float, 8>& q, const std::array<bool, 4>& on);
     void movePoint (int i, int k, float x, float y);   // to a place of the window, its shape turned or not; makes it if there is none

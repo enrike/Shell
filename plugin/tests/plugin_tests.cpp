@@ -1536,6 +1536,74 @@ struct Runner : private Timer
                     m.guidesVisible = true;
                     m.notifySettings();
                     auto yFor = [] (double st) { return (float) ((st + 12.0) / 24.0); };
+                    {
+                        // what stands still goes to its note: seen there, while the height given, the sound and the session stay
+                        const auto was = std::make_pair (m.shapes[3].x, m.shapes[3].y);
+                        const auto selWas = m.selected;
+                        const int shownWas = m.shown;
+                        m.stopMovement (3);
+                        m.setParam ("pitchGrid", (float) (int) PitchGrid::Off);
+                        m.moveShapes ({ { 3, { 0.5f, yFor (3.3) } } });
+                        const float off = m.positionOf (3).y;
+                        m.setParam ("pitchGrid", (float) (int) PitchGrid::Cents);
+                        const float cents = m.positionOf (3).y;
+                        m.setParam ("pitchGrid", (float) (int) PitchGrid::Scale);
+                        m.setParam ("scale", 1.0f);   // Major: 2, 4, 5
+                        const float first = m.positionOf (3).y;
+                        const bool onItsWay = m.gliding();
+                        Thread::sleep (60);
+                        const float half = m.positionOf (3).y;
+                        Thread::sleep (120);
+                        const float there = m.positionOf (3).y;
+                        check (off == yFor (3.3) && cents == off && std::abs (first - off) < 0.002f && onItsWay && half > off && half < there && std::abs (there - yFor (4.0)) < 1e-4f && ! m.gliding(),
+                               "still shapes: +3.3 st in Major glides to +4; Cents does not move it (" + String (first, 4) + ", " + String (half, 4) + ", " + String (there, 4) + ")");
+                        check (m.shapes[3].y == off && std::abs (m.pitchOfShape (3) - 4.0) < 1e-6 && std::abs (m.pitchOf (there) - 4.0) < 1e-6 && proc->engine.shapes.y[3].load() == off,
+                               "still shapes: the sound is the one it had, the engine keeps the height given");
+                        auto settled = [&m] (float scale) { m.setParam ("scale", scale); m.positionOf (3); Thread::sleep (160); return m.positionOf (3).y; };
+                        for (int sc = 0; sc < kNumScales; ++sc) m.setParam ("scale", (float) sc), m.positionOf (3);
+                        check (std::abs (settled (1.0f) - yFor (4.0)) < 1e-4f && m.shapes[3].y == off, "still shapes: trying every scale does not carry it away");
+                        m.moveShapes ({ { 3, { 0.7f, m.positionOf (3).y } } });
+                        check (m.shapes[3].x == 0.7f && m.shapes[3].y == off, "still shapes: moved sideways, the height given stays");
+                        m.selectOnly (3);
+                        m.nudgeSelected (0, 0.001f);
+                        const double up = m.pitchOfShape (3);
+                        m.nudgeSelected (0, -0.001f);
+                        m.nudgeSelected (0, -0.001f);
+                        check (std::abs (up - 5.0) < 1e-4 && std::abs (m.pitchOfShape (3) - 2.0) < 1e-4, "still shapes: the arrows go from note to note (" + String (up) + ", " + String (m.pitchOfShape (3)) + ")");
+                        for (int k = 0; k < 20; ++k) m.nudgeSelected (0, 0.01f);
+                        check (std::abs (m.positionOf (3).y - 1.0f) < 1e-4f, "still shapes: the arrows stop at the top");
+                        m.moveShapes ({ { 3, { 0.5f, off } } }, true);
+                        {
+                            // Esc in a drag: back to the height given, not to the note's
+                            auto& fd = editor->getField();
+                            const auto a = fd.toPx (m.positionOf (3));
+                            fd.mouseDown (mouseAt (fd, a));
+                            fd.mouseDrag (dragAt (fd, a, a + Point<float> (30, 120)));
+                            const bool went = m.shapes[3].y < off - 0.05f;
+                            const bool esc = fd.cancelDrag();
+                            check (went && esc && m.shapes[3].y == off, "still shapes: Esc in a drag brings back the height given");
+                        }
+                        {
+                            MemoryBlock st;
+                            proc->getStateInformation (st);
+                            ShellProcessor other;
+                            other.setStateInformation (st.getData(), (int) st.getSize());
+                            check (std::abs (other.model.shapes[3].y - off) < 1e-3f && std::abs (other.model.positionOf (3).y - yFor (4.0)) < 1e-4f, "still shapes: the state has the height given, and it opens at its note");
+                        }
+                        m.setParam ("pitchOn", 0.0f);
+                        m.positionOf (3); Thread::sleep (160);
+                        const bool pitchOff = m.positionOf (3).y == off;
+                        m.setParam ("pitchOn", 1.0f);
+                        m.positionOf (3);
+                        m.setParam ("pitchGrid", (float) (int) PitchGrid::Off);
+                        m.positionOf (3); Thread::sleep (160);
+                        check (pitchOff && m.positionOf (3).y == off, "still shapes: Pitch OFF and Grid Off bring it back");
+                        m.moveShapes ({ { 3, { was.first, was.second } } }, true);
+                        m.setSelection (selWas);
+                        m.shown = shownWas;
+                        m.setParam ("pitchGrid", (float) (int) PitchGrid::Scale);
+                        m.setParam ("scale", 12.0f);
+                    }
                     const float dragged = m.snapY (yFor (1.4));
                     const double heard = m.pitchOf (yFor (1.4));
                     check (std::abs (m.pitchOf (dragged) - 1.2) < 1e-4 && std::abs (heard - 1.2) < 1e-4,
@@ -1697,6 +1765,7 @@ struct Runner : private Timer
                             m.setRotation (2, 40.0f);
                             m.setLock (2, true);
                             int outside = 0, changed = 0;
+                            while (m.gliding()) Thread::sleep (20);   // to its note: those frames are drawn whole
                             render (4, *proc);
                             auto before = f.createComponentSnapshot (f.getLocalBounds(), true, 1.0f);
                             for (int k = 0; k < 6; ++k)

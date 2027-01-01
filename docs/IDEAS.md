@@ -14,3 +14,11 @@ Done with 4 vertices (2026-12-31, DECISIONS "Only Copies"): the first two of the
 - **Each vertex an echo**: X = its time, Y = its level (or pitch, or filter). N vertices, N echoes.
 - **The outline as a curve**: read from the starting point, vertex by vertex, once per loop; its height moves the volume, the filter or the pitch.
   Two vertices, a ramp; more, a rhythm.
+
+## Sessions in one file (owner, 2027-01-01, to think about)
+
+One compressed file with the JSON and the sounds, instead of a JSON with WAVs next to it; and whether FLAC is worth it instead of WAV.
+
+- Today the recordings are written next to the session and the imported sounds are only named by their path: a session that is moved, or whose sounds are, loses them. One file solves both.
+- JUCE has what it takes (`ZipFile`, `FlacAudioFormat`). A zip alone saves little on sound. FLAC saves more without losing anything, but it has no floating point: the recordings would become 24 bits.
+- To settle: whether the imported sounds always go in, and that the folders of today's sessions still open. Sessions are common to the ixi apps: for the guide, before any code.

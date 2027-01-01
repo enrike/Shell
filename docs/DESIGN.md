@@ -42,7 +42,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   strip is **centred horizontally** at the top of the field (owner, 2026-12-17) and stays centred when the window is
   resized.
 - **y → pitch** (owner, 2026-12-18; first built on x): semitones, linear from Pitch Range min (bottom) to max (top),
-  default ±12 st; the guide's Grid (Off / Cents / Scale / Harmonic) and guides drawn as in Lauki. Pitch off → 0 st
+  default ±12 st; the guide's Grid (Off / Cents / Scale / Harmonic) and guides drawn as in Lauki; a still shape is seen at its note (`Model::positionOf`, `noteHeight`; DECISIONS 2027-01-01). Pitch off → 0 st
   (fixes §6.8). Numbered pitch references (guide §3, 2026-12-22): at least three always in view, the step the
   widest of 12, 6, 3, 1, 0.5 or 0.1 st that leaves three inside the field 16 px from its edges
   (`pitchLabelStepCents` in `dsp/PitchGrid.h`): ±12 = -6 0 +6, a 1-semitone range = every 10 cents ("+4.5");
