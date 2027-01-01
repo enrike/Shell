@@ -342,6 +342,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   the owner, the same day: the loop is the base and always sounds, and chance is for the layers that the points add. So in each pass of a point it sounds or not, each on its own. The level of the loop does
   not change with it. Without points it does nothing.
   In the window, a point flashes each time it begins to sound (owner, to see how it works), with or without chance: the guide's trigger feedback in its colour, 260 ms, 30 frames a second and painting only round it.
+  On the field, where the shapes are small, a square standing on its corner, 11 pixels high, in the point's colour, that appears for 110 ms (owner: simple and light); painted twice, when it comes and when it goes, and nothing else with it.
   With this row the panel no longer fits at 1280 x 960 with SETTINGS open (closed at first): it scrolls.
 - **Not wanted** (owner, 2027-01-01): a region that moves by itself. 
 - **Overdub** (2027-01-01, owner: sampling that adds to what the buffer has, building up), a button beside Sample, off at first; a host parameter, and as the rest of SAMPLING not in the sessions.

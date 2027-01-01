@@ -2495,6 +2495,40 @@ struct Runner : private Timer
                                 const bool rests = ! qe.lookForStarts (true) && qe.flash (1) >= 1.0f;
                                 m.setMute (2, false);
                                 check (before && goesOn && one && rests, "points: one flashes when it begins to sound, and none with the shape muted (" + String ((int) before) + String ((int) goesOn) + String ((int) one) + String ((int) rests) + ")");
+                                // and on the field a small square blinks there: nothing else is painted for it
+                                auto& fc = editor->getField();
+                                fc.lookForStarts();   // those of before
+                                Thread::sleep (130);
+                                fc.lookForStarts();
+                                fc.lookForStarts();
+                                const bool quiet = fc.blinked.isEmpty() && ! fc.blinks (2, 1);
+                                const auto off = fc.createComponentSnapshot (fc.getLocalBounds(), true, 1.0f);
+                                ++starts[1];
+                                fc.lookForStarts();
+                                const auto r = fc.blinked.getBounds();
+                                const auto lit = fc.createComponentSnapshot (fc.getLocalBounds(), true, 1.0f);
+                                snapshot ("field_blink.png");
+                                int in = 0;
+                                for (int y = r.getY(); y < r.getBottom(); ++y)
+                                    for (int x = r.getX(); x < r.getRight(); ++x) in += off.getPixelAt (x, y) != lit.getPixelAt (x, y);
+                                const bool on = fc.blinks (2, 1) && ! fc.blinks (2, 0) && r.getWidth() <= 14 && r.getHeight() <= 14 && fc.movingParts().containsRectangle (r);
+                                fc.lookForStarts();
+                                const bool once = fc.blinked.isEmpty() && fc.blinks (2, 1);
+                                Thread::sleep (130);
+                                fc.lookForStarts();
+                                check (quiet && on && once && in > 25 && ! fc.blinks (2, 1) && fc.blinked.getBounds() == r, "points: on the field a small square appears and goes, and only it is painted (" + String (r.getWidth()) + " x " + String (r.getHeight()) + ", " + String (in) + " pixels)");
+                                {
+                                    // what it costs, against the lines under the shapes, which are painted in every frame
+                                    auto cost = [&fc] (const RectangleList<int>& list)
+                                    {
+                                        const double t = Time::getMillisecondCounterHiRes();
+                                        for (int n = 0; n < 200; ++n) for (const auto& each : list) fc.createComponentSnapshot (each, true, 1.0f);
+                                        return (Time::getMillisecondCounterHiRes() - t) / 200.0;
+                                    };
+                                    RectangleList<int> lines;
+                                    for (const auto& l : fc.movingParts()) if (! l.intersects (r)) lines.addWithoutMerging (l);
+                                    std::cout << "  a frame: the lines " << cost (lines) << " ms, a square that blinks " << cost (fc.blinked) << " ms" << std::endl;
+                                }
                                 m.setPlaying (was);
                             }
                             m.setPoints (2, was.quad, was.on);

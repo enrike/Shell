@@ -90,6 +90,13 @@ public:
     const std::set<int>& fileDropTargets() const { return dropTo; }     // for the tests
     const juce::String& fileDropLabel() const { return dropLabel; }
 
+    /** The points that have begun to sound: a small square, on its corner, blinks on each one, and only that is painted. */
+    void lookForStarts();
+    bool blinks (int shape, int point) const { return blinkUntil[(size_t) shape][(size_t) point] > 0; }
+    juce::Rectangle<float> blinkArea (int shape, int point) const;
+    static constexpr double BLINK_MS = 110.0;
+    juce::RectangleList<int> blinked;                              // to paint in the next frame
+
 private:
     void timerCallback() override;
     void shapesChanged() override { updateFrameRate(); repaint(); }
@@ -152,6 +159,8 @@ private:
     enum class Frame { None, Parts, Whole };
     Frame nextFrame();                                      // what has to be drawn again
     juce::Rectangle<int> shapeArea (int index) const;
+    std::array<std::array<juce::uint32, 4>, NUM_SHAPES> seenPoints {};
+    std::array<std::array<double, 4>, NUM_SHAPES> blinkUntil {};   // 0: no
     std::array<juce::Rectangle<int>, NUM_SHAPES> paintedAt, lineAt;   // where each shape and its line were drawn
     bool wasWhole = true, hadParts = false;
 
