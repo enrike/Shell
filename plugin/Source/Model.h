@@ -106,7 +106,8 @@ struct BufferInfo
 };
 
 constexpr int NUM_SCENES = 8;
-constexpr float MAX_SCENE_SECONDS = 10.0f, DEFAULT_SCENE_SECONDS = 2.0f;
+constexpr float MAX_SCENE_SECONDS = 300.0f, DEFAULT_SCENE_SECONDS = 2.0f;
+juce::String formatSceneTime (float seconds);   // "at once", "2.5 s", "45 s", "2m 30s"
 
 class Model : private juce::Timer
 {
@@ -356,7 +357,7 @@ public:
     /** 0..1 while the shapes are on their way; < 0: they are not. */
     float sceneProgress() const;
     int sceneBound() const { return sceneGoal; }   // for which
-    void stepScene();                              // the timer does it, 30 times a second
+    void stepScene();                              // the timer does it, 30 times a second, or 15 in the long ones
 
     // ---- sessions (ixi::SessionStore) and plugin state ----
     ixi::SessionStore store { "Shell" };
@@ -432,6 +433,10 @@ private:
     juce::Random rng;
     bool restoringState = false;
     int loadingJobs = 0;
+    /** What a session has asked for and is still being read: the file, or the sound inside the app. A state written meanwhile names it, whatever the buffer has. */
+    struct Coming { juce::File file; juce::String builtIn; bool any() const { return file != juce::File() || builtIn.isNotEmpty(); } };
+    std::array<Coming, NUM_SHAPES> coming;
+    int lastLoad = 0;   // the sounds of a session that another one has replaced are not used
     int nextPeaksKey = 1;
     std::array<uint32_t, NUM_SHAPES> shownVersions {};
     std::array<uint64_t, NUM_SHAPES> shownIds {};   // BufferData::id with the version: a new buffer can have the same version

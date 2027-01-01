@@ -2125,6 +2125,20 @@ struct Runner : private Timer
                     firstBack = std::make_unique<ShellProcessor>();
                     firstBack->prepareToPlay (48000, 512);
                     firstBack->setStateInformation (st0.getData(), (int) st0.getSize());
+                    {
+                        // the app opens with its last state: the audio starts before its sounds have been read, and nothing is heard until then (owner: a noise of 1 or 2 ms)
+                        firstBack->model.setParam ("play", 1.0f);
+                        AudioBuffer<float> b (2, 512);
+                        MidiBuffer midi;
+                        float loudest = 0;
+                        for (int k = 0; k < 20; ++k) { b.clear(); firstBack->processBlock (b, midi); loudest = std::max (loudest, b.getMagnitude (0, 512)); }
+                        check (firstBack->model.isLoading() && loudest < 1e-6f, "opening: silence until the sounds of the state have come (" + String (loudest, 4) + ")");
+                        const var early = firstBack->model.toSessionJson();
+                        bool named = true;
+                        for (int i = 0; i < NUM_SHAPES; ++i) named = named && early["shapes"][i]["buffer"]["path"].toString().isNotEmpty();
+                        check (named && early["shapes"][0]["buffer"]["path"].toString() == "builtin:newset0_3", "opening: a state saved meanwhile loses none of them");
+                        firstBack->model.setParam ("play", 0.0f);
+                    }
                     // cleared, they do not come back; a sound that this version does not have is told, and is an empty buffer
                     const auto clearedHeap = std::make_unique<ShellProcessor>();
                     auto& cleared = *clearedHeap;
@@ -2552,6 +2566,15 @@ struct Runner : private Timer
                             const float back = m.shapes[0].x;
                             sc.sceneButtons[3]->mouseDoubleClick (mouseAt (*sc.sceneButtons[3], { 5.0f, 5.0f }));
                             check (std::abs (back - 0.33f) > 1e-3f && std::abs (m.shapes[0].x - 0.33f) < 1e-4f, "scenes card: Load, and a double-click on its number");
+                            {
+                                auto& t = sc.sceneTime;
+                                auto at = [&t] (double x) { return t.proportionOfLengthToValue (x); };
+                                check (at (0.0) <= 0.0 && std::abs (at (0.25) - 1.6) < 0.1 && std::abs (at (0.5) - 10.0) < 0.1 && std::abs (at (1.0) - 300.0) < 0.1 && std::abs (t.valueToProportionOfLength (10.0) - 0.5) < 0.001,
+                                       "scenes card: Time is exponential (" + String (at (0.25), 1) + " " + String (at (0.5), 1) + " " + String (at (0.75), 1) + " " + String (at (1.0), 1) + " s)");
+                                t.setValue (151.7, sendNotificationSync);
+                                check (std::abs (m.sceneSeconds - 150.0f) < 1e-3f && formatSceneTime (m.sceneSeconds) == "2m 30s" && formatSceneTime (0.0f) == "at once" && formatSceneTime (2.5f) == "2.5 s" && formatSceneTime (45.0f) == "45 s",
+                                       "scenes card: up to minutes (" + formatSceneTime (m.sceneSeconds) + ")");
+                            }
                             m.setSceneSeconds (DEFAULT_SCENE_SECONDS);
                             snapshot ("scenes.png");
                             const int open = sc.idealHeight();

@@ -1208,6 +1208,7 @@ void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& n
     auto& in = info[(size_t) i];
     recordedIn.erase (std::remove (recordedIn.begin(), recordedIn.end(), i), recordedIn.end());
     seenPlaced[(size_t) i] = engine.status.placed[(size_t) i].load();
+    coming[(size_t) i] = {};
     in.name = name;
     in.file = file;
     in.builtIn = builtIn;
@@ -1468,6 +1469,15 @@ static void shapeFromJson (Shape& s, const var& v)
 }
 
 // ---------------------------------------------------------------- scenes
+String formatSceneTime (float seconds)
+{
+    if (seconds < 0.05f) return "at once";
+    if (seconds < 9.95f) return String (seconds, 1) + " s";
+    const int whole = roundToInt (seconds);
+    if (whole < 60) return String (whole) + " s";
+    return String (whole / 60) + "m " + String (whole % 60).paddedLeft ('0', 2) + "s";
+}
+
 void Model::chooseScene (int n)
 {
     if (n < 0 || n >= NUM_SCENES || n == scene) return;
@@ -1547,7 +1557,7 @@ void Model::loadScene (int n)
     sceneMs = sceneSeconds * 1000.0;
     sceneOn = true;
     sceneTimer.tick = [this] { stepScene(); };
-    sceneTimer.startTimerHz (30);
+    sceneTimer.startTimerHz (sceneSeconds > 10.0f ? 15 : 30);   // each step is small in a long one: half the drawing
     stepScene();
 }
 
@@ -1690,7 +1700,14 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         auto* b = pool.bufferOf (i);
         auto& in = info[(size_t) i];
         const int len = b != nullptr ? b->len.load() : 0;
-        if (bufferIsBuiltIn (i))
+        if (const auto& next = coming[(size_t) i]; next.any())
+        {
+            auto bo = std::make_unique<DynamicObject>();
+            bo->setProperty ("path", next.builtIn.isNotEmpty() ? BUILT_IN_PREFIX + next.builtIn : next.file.getFullPathName());
+            bo->setProperty ("name", next.builtIn.isNotEmpty() ? next.builtIn : next.file.getFileName());
+            buf = var (bo.release());
+        }
+        else if (bufferIsBuiltIn (i))
         {
             auto bo = std::make_unique<DynamicObject>();
             bo->setProperty ("path", BUILT_IN_PREFIX + in.builtIn);
@@ -1863,11 +1880,19 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
     shown = (int) num (data["shown"], 0, NUM_SHAPES - 1, 0);
 
+    if (! preset) ++lastLoad;
+    for (auto& l : toLoad)
+    {
+        // opening the app, the sound starts before these have been read: silence until then, not the sounds that it is born with.
+        // A session opened while it plays: the ones of before go on until the new ones come
+        if (restoringState) publishBuffer (l.shape, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+        coming[(size_t) l.shape] = { l.file, l.builtIn };
+    }
     if (! toLoad.empty())
     {
         ++loadingJobs;
         WeakReference<Model> weak (this);
-        loader.addJob ([weak, toLoad, this]
+        loader.addJob ([weak, toLoad, this, load = lastLoad]
         {
             struct Got { int shape; File file; String builtIn; std::shared_ptr<BufferData> data; String error; };
             auto got = std::make_shared<std::vector<Got>>();
@@ -1879,14 +1904,17 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                 std::shared_ptr<BufferData> d ((l.builtIn.isNotEmpty() ? readBuiltIn (l.builtIn, error) : readFile (l.file, error)).release());
                 got->push_back ({ l.shape, l.file, l.builtIn, d, error });
             }
-            MessageManager::callAsync ([weak, got]
+            MessageManager::callAsync ([weak, got, load]
             {
                 auto* m = weak.get();
                 if (m == nullptr) return;
                 --m->loadingJobs;
+                if (load != m->lastLoad) return;
                 StringArray bad;
                 for (auto& g : *got)
                 {
+                    if (! m->coming[(size_t) g.shape].any()) continue;   // imported or emptied meanwhile: the user's
+                    m->coming[(size_t) g.shape] = {};
                     if (g.data == nullptr) { bad.add (g.builtIn.isNotEmpty() ? g.builtIn : g.file.getFileName()); continue; }
                     auto b = std::make_unique<BufferData> (0, g.data->sr);   // takes the loaded samples (no copy)
                     b->capacity = g.data->capacity;
@@ -1979,6 +2007,7 @@ void Model::newSession()
         if (auto* p = apvts.getParameter (d.id); p != nullptr && String (d.id) != "play")
         { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
+    ++lastLoad;
     stopScene();
     scenesFromJson ({});
     resetShapes (true);

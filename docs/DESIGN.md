@@ -174,7 +174,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, badge READY / NEXT BEAT / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
-  3. **SCENES** — eight numbers (empty, full, the one chosen), `Load` | `Save` (ConfirmButton: asks only over a full one), **Time** (0 to 10 s). Folds; open at first.
+  3. **SCENES** — eight numbers (empty, full, the one chosen), `Load` | `Save` (ConfirmButton: asks only over a full one), **Time** (0 to 5 min, exponential). Folds; open at first.
   4. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the
      menu from the start: shapes without `buffer`, so they keep the user's sounds and background image. Folds (guide §3): closed at first, its
      badge then names the session ("None selected", "No sessions").

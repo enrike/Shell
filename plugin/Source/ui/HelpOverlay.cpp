@@ -60,7 +60,7 @@ THE SHAPE CARD
 SCENES
 - A scene keeps how the eight shapes are: place, points, volume, mute, colour, rotation, region, the way of the loop and movements. Not their sounds, nor Protect, the sequence or the settings: those go on as they are.
 - Click a number (1 to 8) to choose a scene; the dark ones are full, the blue ring is the one chosen. Save writes how the shapes are now in it (click twice if there is one there). Load, or a double-click on the number: the shapes go there; the number fills with blue on the way. Right-click a number: load, save, empty it.
-- Time: how long they take to get there, from at once to 10 s (double-click: 2 s). A shape that you touch on the way stays as you put it. Recorded movements that differ stop at the start, and those of the scene begin together at the end; one that is the same in both goes on. The scenes are saved with the session; a preset keeps yours.
+- Time: how long they take to get there, from at once to 5 minutes, finer in the short times (double-click: 2 s). A shape that you touch on the way stays as you put it. Recorded movements that differ stop at the start, and those of the scene begin together at the end; one that is the same in both goes on. The scenes are saved with the session; a preset keeps yours.
 
 SESSIONS
 - The cards of the panel move: drag one by the small bar at its top. SHAPE, SCENES, SESSIONS and SETTINGS fold: click their title line, or double-click the bar (the last two start closed). reset to default puts them back. Closed, SESSIONS shows the session's name and SETTINGS the grid or scale. They stay as you leave them. SAMPLING is always open.

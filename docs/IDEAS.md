@@ -25,8 +25,8 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 
 ## Scenes: what may follow
 
-The scenes are done (DECISIONS). Perhaps: keys, MIDI notes or the host to call them; going from one to the next by themselves every so many bars. Once the owner approves them, tell the guide's session what
-was decided: it has the idea noted for the other apps.
+The scenes are done (DECISIONS). Perhaps: keys, MIDI notes or the host to call them; going from one to the next by themselves every so many bars. The guide's session has been told how they
+are, to evaluate for the owner in which other apps they are worth having (2027-01-01).
 
 ## Loops in time (proposed 2027-01-01, the owner likes it)
 

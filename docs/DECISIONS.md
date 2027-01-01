@@ -321,8 +321,10 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **No Effects on / off** (2027-01-01, owner: it makes no sense): since the effects are out it only switched off the points and the fills. The parameter is gone too (nothing is released yet); a session
   that had it off now sounds with its points and fills.
 - **The points' window can be moved** (2027-01-01, owner), by a strip at its top, as inside it a drag moves the points. By default it is 10 px more to the left.
+- **Silence while the app opens** (owner, 2027-01-01: a noise of 1 or 2 ms of the sounds that Shell is born with). The audio starts before the sounds of the last state have been read, so their shapes are empty until
+  then; a state written meanwhile names what is coming (`Model::coming`). A session opened while it plays is as before: the old sounds go on until the new ones are there.
 - **Scenes** (2027-01-01, the owner's layout: slots to choose, Load and Save, kept in the sessions). Eight numbers and not a menu, so that on stage one sees which are full. A scene is the eight shapes
-  without their sounds nor Protect; the sequence and the settings are not in it. The shapes glide there in Time (2 s at first, 0 = at once), eased. A mute fades; a point comes out of the starting point
+  without their sounds nor Protect; the sequence and the settings are not in it. The shapes glide there in Time (2 s at first, 0 = at once; up to 5 min on an exponential slider, half way is 10 s: owner), eased. A mute fades; a point comes out of the starting point
   or goes back to it; the rotation takes the short way. Movements: one that is the same in both goes on, the others stop where they are and the scene's start together at the end. What the user
   touches on the way is the user's (`Model::stepScene` compares with the last value that it wrote). In the session: `scenes` (null = empty), `scene`, `sceneSeconds`, only when they say something; a preset without them
   keeps the user's. Not yet: keys, MIDI or the host calling them.

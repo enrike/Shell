@@ -353,10 +353,17 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     saveSceneBtn.asks = [this] { return model.scenes[(size_t) model.scene].used; };
     saveSceneBtn.onConfirm = [this] { model.saveScene (model.scene); };
     sceneTimeLbl.setText ("Time");
-    sceneTime.setRange (0.0, MAX_SCENE_SECONDS, 0.0);   // pixel by pixel; shown to 0.1 s
-    sceneTime.setSkewFactorFromMidPoint (2.0);
+    {
+        // exponential: a quarter of the way is 1.6 s, half 10 s, three quarters 56 s, and the end 5 min
+        constexpr double k = 6.7346, low = (double) MAX_SCENE_SECONDS / 840.0;   // exp (k) = 841 = 29 x 29
+        sceneTime.setNormalisableRange ({ 0.0, (double) MAX_SCENE_SECONDS,
+                                          [] (double, double, double at) { return jlimit (0.0, (double) MAX_SCENE_SECONDS, low * (std::exp (k * at) - 1.0)); },
+                                          [] (double, double, double seconds) { return jlimit (0.0, 1.0, std::log (seconds / low + 1.0) / k); },
+                                          [] (double, double, double seconds) { const double step = seconds < 10.0 ? 0.1 : seconds < 60.0 ? 1.0 : 5.0;
+                                                                                return jlimit (0.0, (double) MAX_SCENE_SECONDS, std::round (seconds / step) * step); } });
+    }
     sceneTime.setDoubleClickReturnValue (true, DEFAULT_SCENE_SECONDS);
-    sceneTime.setTooltip ("How long the shapes take to get to the scene: 0 = at once. Double-click: 2 s");
+    sceneTime.setTooltip ("How long the shapes take to get to the scene: from at once to 5 minutes, finer in the short times. Double-click: 2 s");
     sceneTime.onValueChange = [this] { if (! updating) model.setSceneSeconds ((float) sceneTime.getValue()); };
     imgLbl.setText ("Image");
     imgLbl.setTooltip ("A picture behind the field: a score, a graphic score, a map or a photo to play over. Only seen: it does not change the sound");
@@ -513,7 +520,7 @@ void InspectorContent::syncScenes()
     if (saveSceneBtn.isArmed() && armedScene != model.scene) saveSceneBtn.disarm();   // Sure? was about another one
     armedScene = model.scene;
     sceneTime.setValue (model.sceneSeconds, dontSendNotification);
-    sceneTimeVal.setText (model.sceneSeconds < 0.05f ? String ("at once") : String (model.sceneSeconds, 1) + " s");
+    sceneTimeVal.setText (formatSceneTime (model.sceneSeconds));
     for (auto& b : sceneButtons) b->repaint();
     syncFoldBadges();
 }
