@@ -353,6 +353,7 @@ void Model::resetShapes (bool random)
         s.moveSpeed = 1.0f;
         s.detune = 0;
         s.chance = 1.0f;
+        s.start = Shape::Start::Free;
         s.quad = Shape().quad;
         s.on = {};
         s.pointVolume = Shape().pointVolume;
@@ -513,6 +514,7 @@ void Model::pushShape (int i)
     t.mute[n].store (heard (i) ? 0 : 1, relaxed);
     t.reverse[n].store (s.reverse ? 1 : 0, relaxed);
     t.mirror[n].store (s.mirror ? 1 : 0, relaxed);
+    t.loopStart[n].store ((uint8_t) (s.start == Shape::Start::Bar ? BEATS_PER_BAR : s.start == Shape::Start::Beat ? 1 : 0), relaxed);
     t.locked[n].store (s.lock ? 1 : 0, relaxed);
     t.regionStart[n].store (s.regionStart, relaxed);
     t.regionEnd[n].store (s.regionEnd, relaxed);
@@ -736,6 +738,7 @@ String Model::copyText (int i, int k) const
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
 void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = wholeTurn (d); pushShape (i); notifyShapes(); } }
 
+void Model::setLoopStart (int i, Shape::Start w) { if (auto* s = getShape (i)) { s->start = w; pushShape (i); notifyShapes(); } }
 void Model::setChance (int i, float v) { if (auto* s = getShape (i)) { s->chance = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 void Model::setDetune (int i, float st) { if (auto* s = getShape (i)) { s->detune = jlimit (0.0f, DETUNE_MAX_ST, st); pushShape (i); notifyShapes(); } }
 void Model::setMoveSpeed (int i, float v) { if (auto* s = getShape (i)) { s->moveSpeed = jlimit (0.0f, MAX_MOVE_SPEED, v); pushShape (i); notifyShapes(); } }
@@ -1338,6 +1341,7 @@ void Model::copyAll (int from, std::set<int> to)
         t.moveSpeed = s.moveSpeed;
         t.detune = s.detune;
         t.chance = s.chance;
+        t.start = s.start;
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
@@ -1409,6 +1413,7 @@ static void shapeToJson (DynamicObject& object, const Shape& s)
     o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
     o->setProperty ("detune", r4 (s.detune));
     if (s.chance < 1.0f) o->setProperty ("chance", r4 (s.chance));   // not when it says nothing, as `mirror`
+    if (s.start != Shape::Start::Free) o->setProperty ("loopStart", s.start == Shape::Start::Bar ? "bar" : "beat");
     o->setProperty ("moveSpeed", r4 (s.moveSpeed));
     o->setProperty ("mute", s.mute);
     o->setProperty ("reverse", s.reverse);
@@ -1450,6 +1455,7 @@ static void shapeFromJson (Shape& s, const var& v)
     s.rotation = Model::wholeTurn ((float) num (v["rotation"], -360, 360, 0));   // -180..180 in older ones
     s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
     s.chance = (float) num (v["chance"], 0, 1, 1);
+    s.start = v["loopStart"].toString() == "bar" ? Shape::Start::Bar : v["loopStart"].toString() == "beat" ? Shape::Start::Beat : Shape::Start::Free;
     s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
     s.mute = (bool) v["mute"];
     s.mirror = (bool) v["mirror"];
@@ -1549,6 +1555,7 @@ void Model::loadScene (int n)
         if (s.mute && ! to.mute) { s.mute = false; s.volume = 0.0f; }
         s.reverse = to.reverse;
         s.mirror = to.mirror;
+        s.start = to.start;
         g.from = g.last = s;
         pushShape (i);
     }

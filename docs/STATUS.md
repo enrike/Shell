@@ -35,7 +35,8 @@ docs/DESIGN.md.
 - `overdub` is merged into `main` (PR 17, 4052607, 2027-01-01): sampling that adds (DECISIONS). The owner tried the build of run 53117463728: all OK; all the tests clean (g++ 13, g++ 11, asan).
 - A Rec WAV of the owner's that Telegram called empty (2027-01-01) is a good file (24 bits, 48 kHz, 47 s): it was their Telegram, nothing to change here.
 - `scenes` is merged into `main` (PR 18, 3cb7456, 2027-01-01), with `undo-chance` in it: the SCENES card, Undo for the last recording, Chance, silence while the app opens (DECISIONS). The owner tried the
-  build of run 53128792336: all OK; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`. Next: loops in time (IDEAS).
+  build of run 53128792336: all OK; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`.
+- `loops-in-time`: Free / Beat / Bar for each shape (DECISIONS). To be tried by the owner. Only the quick tests so far.
 - Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.

@@ -136,6 +136,7 @@ public:
     void setVolumes (float loudest);
     void toggleOnCard (int which);   // 0 Mute, 2 Protect
     void nextWay();
+    void nextStart();
     std::array<bool, 3> togglesLit {};   // Mute, the loop's way (not forwards), Protect: lit when all of the card's shapes are
     std::map<int, float> volBase, volSet;
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation: its points turned
@@ -150,7 +151,7 @@ public:
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
     ixi::ui::StyledButton overdubBtn { "Overdub", ixi::ui::StyledButton::normal(), 11.0f }, undoBtn { "Undo", ixi::ui::StyledButton::normal(), 11.0f };   // SAMPLING
-    ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Forward", ixi::ui::StyledButton::normal(), 11.0f },
+    ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Forward", ixi::ui::StyledButton::normal(), 11.0f }, startBtn { "Free", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Protect", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f },
         clearMoveBtn { "Clear movement", ixi::ui::StyledButton::normal(), 11.0f };   // enabled while a shape of the card moves
