@@ -329,6 +329,24 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   and there is silence until the next (the owner's choice; the other was to go round until the beat, and be cut). A pass that would end less than 1/16 of a beat after the beat is cut there, or a sound of
   one beat would sound every two with a little Detune (`EARLY_BEATS`). No Smooth loops in it: nothing follows the end. Each point sounds once in each pass, as late as it is, also over the next one; in Free
   it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Session key `loopStart` ("beat", "bar"), only when it is not Free.
+- **The SHAPE card in parts** (2027-01-01, owner: Speed belongs with Edit Paths and Clear movement, in a part called movement; they chose this order from a picture): the shape (Mute, Isolate, Protect; how its loop goes; Volume, Detune, Fill),
+  POINT VOICES (what each point is, Chance, Rotation, and Reset and Random, which the owner saw that are of the points only: what does nothing without points; the owner chose the name: as the voices of a canon, the same sound, each coming in at its time and pitch. Not "echoes", which die away, nor "sequencer", which is the bar at the top), MOVEMENT (Edit Paths, Clear movement, Speed) and the sound (Region, Import, Clear). No new controls, and not a card of its own.
+- **The points' window in Mirror, Beat and Bar** (2027-01-01, owner, from drawings). Mirror: the sound once, and the playhead goes back over it, in place of twice the beats with a line where it turned; each point sounds as the
+  line goes and as it comes back. Beat and Bar: the whole repetition with its silence in grey, where points can be, unlike in Free; there a point is a place in the bar, and stays on its beat whatever the pitch. Changing
+  from one to another leaves the points where they are in the window. This replaces "no points after the end of the sound, also in Beat and Bar" below.
+  The line where the sound ends only when it ends before the last beat (owner). The owner asked whether the region goes well with all of this: 135 cases in the engine tests (`testVoicesRegion`), which found that with Mirror
+  in Beat and Bar, away from the sound's own pitch, points came in at the wrong time in the first repetition (now they go with the loop, as in Free), and clicks as the region was closed to some samples.
+- **The starting point shows when the loop begins** (2027-01-01, owner), as the points do, in the window and on the field.
+- **Recorded movements of the points** (2027-01-01): the owner asked to look at them, and doubts that they are needed. One that went across against the loop could miss it at every pass and never sound: fixed
+  (`Voice::copyMoves`). In Beat and Bar, each repetition takes the points as they are when it begins.
+- **A point sounds once in each pass** (2027-01-01, owner, with a recording: more sounds were heard than points, and glitches while points were dragged). A voice higher than the loop began again to fill the pass; now there
+  is silence after it, which a sustained sound shows (said to the owner). A voice was also tied to the place of its point and jumped in the sound at every quarter of a beat of a drag; now what sounds is left alone, and only
+  its pitch follows. Beat and Bar already did so.
+- **The points' window measures the sound, in beats** (2027-01-01, owner: a point in the middle has to be half the sound; then, that the window measures beats and shows where the sound ends): before it was
+  always 2 beats. The place of a point is a part of the sound, so half way stays half way with another recording, another tempo, and up or down the field (told to the owner before making it). No points after the
+  end of the sound, also in Beat and Bar, where there may be silence there. They go on the quarters of a beat as they are dragged, or to the end. Older sessions sound as they did; the four presets
+  are read with the new measure. The playhead in the window is the owner's idea, with the doubt of the CPU: some 0.4 % of a core while it plays, nothing else of the window is painted.
+- **The middle line of the points' window** (2027-01-01, owner: not seen on some backgrounds): black or white, as much of it as that colour needs (`QuadEditor::lineInk`), not a grey of its own.
 - **Each recording has a file of its own, which is not written over** (2027-01-01, from the audit; the owner accepted its points 1 to 7 and 11): `<session>-buffer<n>-<date>-<time>.wav` beside a session,
   `buffer<n>-<date>-<time>.wav` in the folder of the plugin state. A saved project, another session, a copied shape or a duplicated track may be naming the file, and nobody can know it. Taken here:
   - Shell deletes only what it has written for its own state of every second, when the shape has another recording already and no host has been given that state (`Model::dropFiles`): before, those were written over.
@@ -350,7 +368,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Chance** (2027-01-01, proposed here, the owner liked it), a slider of the SHAPE card, 100 % at first. In a session only when it is less. At first it left out whole passes, loop and points;
   the owner, the same day: the loop is the base and always sounds, and chance is for the layers that the points add. So in each pass of a point it sounds or not, each on its own. The level of the loop does
   not change with it. Without points it does nothing.
-  In the window, a point flashes each time it begins to sound (owner, to see how it works), with or without chance: the guide's trigger feedback in its colour, 260 ms, 30 frames a second and painting only round it.
+  In the window, a point flashes each time it begins to sound (owner, to see how it works), with or without chance: the guide's trigger feedback in its colour. Since 2027-01-01 (owner) as on the field, a square on its corner for 110 ms, painted twice; before, a ring that opened.
   While a point is dragged, its pitch and how late it is are beside it (owner, chosen from two pictures; the other was fixed marks on the axes): beats, not milliseconds, so that it holds when the tempo changes.
   On the field, where the shapes are small, a square standing on its corner, 11 pixels high, in the point's colour, that appears for 110 ms (owner: simple and light); painted twice, when it comes and when it goes, and nothing else with it.
   With this row the panel no longer fits at 1280 x 960 with SETTINGS open (closed at first): it scrolls.

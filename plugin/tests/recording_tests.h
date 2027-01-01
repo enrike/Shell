@@ -145,7 +145,7 @@ private:
     void run() override
     {
         for (auto part : { &RecordingTests::overTheSoundsInside, &RecordingTests::filesNotWrittenOver, &RecordingTests::filesDoNotPileUp, &RecordingTests::diskFull, &RecordingTests::soundsNotThere,
-                           &RecordingTests::noInput, &RecordingTests::presetKeepsProtect, &RecordingTests::stateIsQuick })
+                           &RecordingTests::oldPoints, &RecordingTests::noInput, &RecordingTests::presetKeepsProtect, &RecordingTests::stateIsQuick })
             if (! threadShouldExit()) (this->*part)();
     }
 
@@ -412,6 +412,44 @@ private:
         double secs = 0;
         on ([&] { secs = e.m().bufferSeconds (0); });
         check (std::abs (secs - 2.5) < 0.01, "a file that could not be read keeps its link too (" + String (secs, 2) + " s)");
+    }
+
+    /** Sessions from before the points' window measured the sound: 0 to 2 beats across. They sound as they did. */
+    void oldPoints()
+    {
+        Shell a (dir.getChildFile ("old")), b (dir.getChildFile ("old"));
+        on ([&] { a.m().importInto ({ 0, 1 }, File (SHELL_TEST_DATA).getChildFile ("newset0_0.wav")); });   // 2.5 s: 5 beats
+        until ([&] { return ! a.m().isLoading(); });
+        var js;
+        on ([&]
+        {
+            auto& m = a.m();
+            m.setParam ("bpm", 120);
+            m.moveShapes ({ { 0, { 0.5f, 0.5f } }, { 1, { 0.5f, 1.0f } } });   // 0 and +12 st
+            for (int i : { 0, 1 }) { m.setRotation (i, 0); m.setPoints (i, { shell::EDIT_SIZE * 0.5f, 60, shell::EDIT_SIZE, 90, 0, 0, 0, 0 }, { true, true, false, false }); }
+            m.saveScene (0);
+            js = juce::JSON::parse (juce::JSON::toString (m.toSessionJson()));
+        });
+        float x[4] {}, now = 0, scene = 0;
+        bool said = false;
+        for (const bool old : { true, false })
+        {
+            on ([&] { if (old) js.getDynamicObject()->removeProperty ("pointsAcross"); else js.getDynamicObject()->setProperty ("pointsAcross", "sound"); b.m().applySessionJson (js, {}); });
+            until ([&] { return ! b.m().isLoading(); });
+            on ([&]
+            {
+                auto at = [&] (const shell::Shape& s, size_t k) { return s.quad[2 * k] / shell::EDIT_SIZE; };
+                const auto& s = b.m().shapes;
+                if (! old) { now = at (s[0], 0); return; }
+                x[0] = at (s[0], 0); x[1] = at (s[0], 1); x[2] = at (s[1], 0); x[3] = at (s[1], 1);
+                scene = at (b.m().scenes[0].shapes[0], 0);
+                said = b.m().toSessionJson()["pointsAcross"].toString() == "sound";
+            });
+        }
+        auto is = [] (float v, float w) { return std::abs (v - w) < 1e-3f; };
+        check (is (x[0], 0.2f) && is (x[1], 0.4f) && is (x[2], 0.4f) && is (x[3], 0.8f) && is (scene, 0.2f) && said,
+               "an older session: 1 and 2 beats late, in a sound of 5 and an octave up in the same (" + String (x[0], 2) + ", " + String (x[1], 2) + "; " + String (x[2], 2) + ", " + String (x[3], 2) + "), its scenes too");
+        check (is (now, 0.5f), "a session of now: as it says");
     }
 
     // ---------------------------------------------------------------- 5

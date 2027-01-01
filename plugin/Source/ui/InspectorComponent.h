@@ -207,6 +207,7 @@ private:
     Txt speedLbl, speedVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt rotLbl, rotVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt fillLbl;
+    Txt pointsHead { ixi::ui::sans (9.5f), ixi::ui::muted }, movementHead { ixi::ui::sans (9.5f), ixi::ui::muted };   // the parts of the card
     int shownRegionShape = -1;
 
     // SAMPLING

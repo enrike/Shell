@@ -100,12 +100,16 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   or slower, so that its end meets its beginning in step (`LoopEnds::stretch`; Smooth loops in SETTINGS, parameter `smoothLoops`, on at first).
 - **Copies** (owner, 2026-12-31; before there were three effect modes): a shape has 0 to 4 **points** and each is a copy of the loop
   (`ShellEngine::renderCopies`), at its own volume (`pointVolume`, 0 = no such point; `copyLevel`: it fades in over the first 6 % of the way from the starting point). Without points the sound is exactly dry. A point
-  keeps its number and colour when others go. Where it is: across how late it is, 0 to 2 beats in
-  quarters (`copyBeats`), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** turns the points round
+  keeps its number and colour when others go. Where it is: across how late it is, 0 to 1 of a pass of
+  the loop (`copyShift`; on the quarters of its beats where it is put, `snapAcross`; what moves or is turned goes on them in the engine), up / down its pitch, an octave each way in semitones or on the notes of the Scale grid (`copyInterval`). The **rotation** turns the points round
   the middle of the edit square (`ShellEngine::turnPoint`), and they are heard as where they get to; the starting point stays. They go on a circle (owner); one that would leave the area, from near a corner, stays at its
-  edge (`keepInside`) and comes back when turned on. `Shape::quad` and the recorded movements are the places before the rotation (`Model::quadOf`); `Model::pointsOf`, the ones seen and heard. A copy is a play head whose place comes from the main one's, so it cannot drift and stays in the region; it jumps with a
-  5 ms crossfade when the pass, its own end or its settings say so. In the first pass it waits for its time. The whole is divided by the root of 1 + Σ gain². Read by
+  edge (`keepInside`) and comes back when turned on. `Shape::quad` and the recorded movements are the places before the rotation (`Model::quadOf`); `Model::pointsOf`, the ones seen and heard. A copy is a play head that begins when the loop goes by its point, once in each pass
+  (`ShellEngine::placeCopies`, `startCopy`), and goes on by itself to the end of the sound (`followCopy`): its pitch follows the point, and where the point is taken meanwhile counts from the next time. The whole is divided by the root of 1 + Σ gain². Read by
   `dsp/CopyReader.h`, a shorter sinc than `CleanReader.h`'s: eight shapes with four copies each take some 14 % of a core at 0 st, and 50 % all at +36 st with every copy an octave over.
+  The points' window (`QuadEditor::Ruler`) measures beats: as many whole ones as the sound needs at its own pitch (`Model::soundBeats`: the region; `windowBeats`: what is measured), so that the sound takes its part of them from
+  the left, and grey after it. In Beat and Bar it is the repetition (`ShellEngine::cycleBeats`, at the sound's own pitch), points can be in its silence, and where the sound ends is as it is heard at that height; with Mirror, the
+  sound once: the loop goes by each point twice (`ShellEngine::twice`), and as it comes back the voice begins at the end, backwards. Bars over 16 beats, parts of a beat under one. A red line says where the loop is (`Status::passPos`); only its two strips are painted. In a session, `pointsAcross: "sound"`; without it
+  the points are from before, 0 to 2 beats, and `Model::renewPoints` puts them where they sound the same, once the sounds are there.
 - **The fill**: `ShellEngine::fillSound (L, S, alpha)` gives a tone (HSL lightness: dark = low-pass, light = high-pass, mid grey / none = neutral) and a soft tanh drive (saturation; at
   four times the sample rate, `Oversampler.h`), both scaled by the fill's alpha. The **hue** is a resonance after the drive (`ShellEngine::fillPeak`, `peakHz`): 180 Hz at red to 4500 Hz at violet, logarithmic, and back down through the
   magentas; the band comes forward and the rest goes back, by saturation × alpha. It also spreads the copies (`ShellEngine::stereoFor (hue, S, alpha)`, -1..1): red = all in the middle, cyan
@@ -168,7 +172,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      original's dock, for shapes that move; they show the fill); a small **Fill** swatch and **Random Colour** under the sliders
      (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
-     with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
+     with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves); in parts, POINT VOICES (with Chance, Rotation, Reset and Random) and MOVEMENT (with Speed) after the shape's own (DECISIONS, 2027-01-01);
      Mute / Forward, Reverse or Mirror / Free, Beat or Bar / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Chance**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
      `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).

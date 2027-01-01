@@ -637,13 +637,27 @@ void Model::setPoints (int i, const std::array<float, 8>& q, const std::array<bo
     if (auto* s = getShape (i)) { s->quad = q; s->on = on; pushShape (i); notifyShapes(); }
 }
 
-void Model::movePoint (int i, int k, float x, float y)
+double Model::soundBeats (int i, const Shape& s) const
+{
+    const auto* b = pool.bufferOf (i);
+    if (b == nullptr || b->len.load() < 2 || ! (b->sr > 0)) return 0;
+    return (double) b->len.load() / b->sr * (double) (s.regionEnd - s.regionStart) * (double) bpmNow() / 60.0;
+}
+
+double Model::windowBeats (const Shape& s, double sound)
+{
+    if (s.start == Shape::Start::Free || s.mirror || ! (sound > 0)) return sound;
+    return ShellEngine::cycleBeats (sound, s.start == Shape::Start::Bar ? BEATS_PER_BAR : 1);
+}
+
+void Model::movePoint (int i, int k, float x, float y, bool onBeats)
 {
     auto* s = getShape (i);
     if (s == nullptr || k < 0 || k >= 4) return;
     if (! s->on[(size_t) k]) s->pointVolume[(size_t) k] = 1.0f;   // a new one
     s->on[(size_t) k] = true;
     x = jlimit (0.0f, EDIT_SIZE, x);
+    if (onBeats) x = ShellEngine::snapAcross (x, windowBeats (i));
     y = jlimit (0.0f, EDIT_SIZE, y);
     ShellEngine::turnPoint (x, y, -s->rotation);
     s->quad[(size_t) (2 * k)] = x;
@@ -728,12 +742,18 @@ String Model::copyText (int i, int k) const
     if (! shapes[(size_t) i].on[(size_t) k]) return "off";
     const auto p = engineParams();
     const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], pitchOfShape (i), p);
-    const int quarters = roundToInt (ShellEngine::copyBeats (q[(size_t) (2 * k)]) * 4.0);
+    const double sound = windowBeats (i), across = sound > 0 ? sound : NO_SOUND_BEATS;
+    const auto& s = shapes[(size_t) i];
+    float x = q[(size_t) (2 * k)];
+    if (s.vertexPaths[(size_t) k].valid() || std::abs (s.rotation) > 1.0e-3f) x = ShellEngine::snapAcross (x, across);   // as the engine
+    const double shift = ShellEngine::copyShift (x), at = shift > 0.9999 ? 0.0 : shift * across;   // a whole pass late is with the next one
+    const int quarters = roundToInt (at * 4.0);
     static const char* const parts[4] = { "", "1/4", "1/2", "3/4" };
     String late = quarters >= 4 ? String (quarters / 4) : String();
     if (quarters % 4 != 0) late << (late.isEmpty() ? "" : " ") << parts[quarters % 4];
+    if (std::abs (at * 4.0 - quarters) > 0.04) late = String (at, 2);
     const bool whole = std::abs (st - std::round (st)) < 0.005;
-    return (st > 0.004 ? "+" : "") + (whole ? String (roundToInt (st)) : String (st, 1)) + " st  " + (quarters == 0 ? String ("on time") : late + " beat");
+    return (st > 0.004 ? "+" : "") + (whole ? String (roundToInt (st)) : String (st, 1)) + " st  " + (at < 0.005 ? String ("on time") : late + " beat");
 }
 
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
@@ -1218,11 +1238,11 @@ void Model::writeLater (const BufferData& b, int len, const File& f)
     writer.addJob ([weak, copy, len, f, mark = std::make_shared<FilesOnTheWay::Mark> (f)]
     {
         const bool ok = whole::writeWav (f, copy->L.data(), copy->R.data(), len, copy->sr);
-        MessageManager::callAsync ([weak, f, ok] { if (auto* m = weak.get()) m->wroteLater (f, ok); });
+        MessageManager::callAsync ([weak, ok] { if (auto* m = weak.get()) m->wroteLater (ok); });
     });
 }
 
-void Model::wroteLater (const File& f, bool ok)
+void Model::wroteLater (bool ok)
 {
     if (ok)
     {
@@ -1737,6 +1757,48 @@ void Model::scenesFromJson (const var& data)
             }
 }
 
+/** In a session from before, across was 0 to 2 beats, whatever the sound and its pitch. Each point goes to the place of its sound where it is heard at the same time as then. */
+void Model::renewPoints()
+{
+    if (! std::exchange (pointsAreOld, false)) return;
+    const auto p = engineParams();
+    auto renew = [&] (int i, Shape& s)
+    {
+        const double sound = soundBeats (i, s);
+        if (! (sound > 0)) return;
+        double across = windowBeats (s, sound);   // in time, in beats as then
+        if ((s.start == Shape::Start::Free || s.mirror) && ! s.moving()) across /= std::exp2 (ShellEngine::pitchFor (s.y, p) / 12.0);
+        for (size_t k = 0; k < 4; ++k)
+        {
+            if (! s.on[k]) continue;
+            if (auto& path = s.vertexPaths[k]; path.valid())
+            {
+                for (auto& x : path.x) x = (float) std::min ((double) EDIT_SIZE, x * 2.0 / across);
+                s.quad[2 * k] = path.x.front();
+                continue;
+            }
+            float x = s.quad[2 * k], y = s.quad[2 * k + 1];
+            ShellEngine::turnPoint (x, y, s.rotation);
+            ShellEngine::keepInside (x, y);
+            double at = std::round (x / EDIT_SIZE * 8.0) / 4.0 / across;
+            if (at > 1.0) at -= std::floor (at);   // later than the sound is long, it went round
+            x = (float) at * EDIT_SIZE;
+            ShellEngine::turnPoint (x, y, -s.rotation);
+            s.quad[2 * k] = x;
+            s.quad[2 * k + 1] = y;
+        }
+    };
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        auto& s = shapes[(size_t) i];
+        renew (i, s);
+        for (int k = 0; k < 4; ++k) if (s.vertexPaths[(size_t) k].valid()) pool.setVertexPath (i, k, std::make_unique<PathData> (s.vertexPaths[(size_t) k]));
+        pushShape (i);
+        for (auto& sc : scenes) if (sc.used) renew (i, sc.shapes[(size_t) i]);
+    }
+    notifyShapes();
+}
+
 // ---------------------------------------------------------------- sessions
 var Model::toSessionJson (const File& bufferDir, const String& prefix, bool backgroundWrite)
 {
@@ -1812,6 +1874,7 @@ var Model::sessionJson (const SoundLinks& sounds, StateText* text) const
     root->setProperty ("app", SESSION_APP_ID);
     root->setProperty ("version", SESSION_VERSION);
     root->setProperty ("savedAt", Time::getCurrentTime().toISO8601 (true));
+    if (! pointsAreOld) root->setProperty ("pointsAcross", "sound");   // 0..199 is the whole sound; without it, two beats (renewPoints)
 
     auto settings = std::make_unique<DynamicObject>();
     settings->setProperty ("masterVolumeDb", std::round (param ("masterVolume") * 10.0f) / 10.0f);
@@ -1986,7 +2049,11 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
     shown = (int) num (data["shown"], 0, NUM_SHAPES - 1, 0);
 
-    if (! preset) ++lastLoad;
+    if (! preset)
+    {
+        ++lastLoad;
+        pointsAreOld = data["pointsAcross"].toString() != "sound";
+    }
     for (auto& l : toLoad)
     {
         // opening the app, the sound starts before these have been read: silence until then, not the sounds that it is born with.
@@ -2038,11 +2105,13 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                     if (name.containsIgnoreCase ("buffer") && name.endsWithIgnoreCase (".wav")) name = "recorded";
                     m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File(), g.builtIn);
                 }
+                m->renewPoints();
                 m->notifyBuffers();
                 if (! bad.isEmpty()) m->notifyProblem ("Could not read: " + bad.joinIntoString (", ") + ".");
             });
         });
     }
+    if (toLoad.empty()) renewPoints();
     notifyShapes();
     notifySequence();
     notifySelection();
@@ -2133,6 +2202,7 @@ void Model::newSession()
         { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
     ++lastLoad;
+    pointsAreOld = false;
     stopScene();
     scenesFromJson ({});
     resetShapes (true);

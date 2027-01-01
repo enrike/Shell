@@ -41,10 +41,15 @@ docs/DESIGN.md.
 - A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings where they can stay; each one
   has a file of its own since `keep-recordings`. The guide's new `SessionStore.h` and `SessionRow.h` come with it.
 - `chance-points` is merged into `main` (PR 21, ff4ce74, 2027-01-01): Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS).
-- **`keep-recordings`** (branch, from `main`, 2027-01-01; this repository's session is now session_01UHj6Kb9EHdyBfrYHToAMb5): the faults 1 to 7 and 11 of docs/AUDIT.md (DECISIONS, DESIGN §7). Nothing new on the screen
-  but the messages. Tests clean with g++ 13 and g++ 11; `scripts/asan-build.sh` pending. Linux build of f5181fb: run 53163811661, to be tried by the owner. `SHELL_ONLY=recordings` runs only those tests (half a minute).
+- `keep-recordings` is merged into `main` (PR 22, 833559b, 2027-01-01; this repository's session is now session_01UHj6Kb9EHdyBfrYHToAMb5): the faults 1 to 7 and 11 of docs/AUDIT.md (DECISIONS, DESIGN §7). Nothing new on the
+  screen but the messages. The owner tried the build of f5181fb: all OK; all the tests clean (g++ 13, g++ 11, asan). `SHELL_ONLY=recordings` runs only those tests (half a minute).
   The state of every second, with long movements, eight scenes and four such sessions in the list (12 MB): 550 -> 4 ms; the first one after the list changes still takes those 550.
   To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
+- **`shape-card`** (branch, 2027-01-01; `window-line` and `window-beats` are in it): the points' window measures the sound in beats, with a playhead; its middle line is seen on any background; a point that begins to
+  sound is a square on its corner there too; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS). The owner tried the build of bcc565f
+  and heard more sounds than points, glitches while dragging, and saw traces of the playhead: fixed in **`voices-once`** (branch, from `shape-card`; DECISIONS), to be tried. `shape-card` was clean with g++ 13, g++ 11 and asan; `voices-once`, clean too.
+  On top, **`window-modes`** (branch): the window in Mirror, Beat and Bar, the starting point that shows when the loop begins, and moving points that never sounded; quick tests only, to be tried. Asked to the owner: keep the
+  recorded movements of the points, or only up and down.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
 - Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed

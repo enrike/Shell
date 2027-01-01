@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace shell
 {
@@ -79,7 +80,28 @@ float ShellEngine::copyLevel (float x, float y, float volume) noexcept
     return gainFor (volume) * clampf (std::hypot (x - START_X, y - START_Y) / (EDIT_SIZE * 0.06f), 0.0f, 1.0f);
 }
 
-double ShellEngine::copyBeats (float x) noexcept { return std::round (clampf (x / EDIT_SIZE, 0.0f, 1.0f) * COPY_MAX_BEATS * 4.0) / 4.0; }
+double ShellEngine::copyShift (float x) noexcept { return ! std::isfinite (x) ? 0.0 : (double) clampf (x / EDIT_SIZE, 0.0f, 1.0f); }
+
+double ShellEngine::stepFor (double beats) noexcept
+{
+    double step = 0.25;
+    while (beats < 3.9 * step && step > 1.0e-3) step *= 0.5;   // four places at least
+    return step;
+}
+
+double ShellEngine::cycleBeats (double sound, int grid) noexcept
+{
+    const double g = std::max (1, grid);
+    return g * std::max (1.0, std::ceil ((sound - EARLY_BEATS) / g));
+}
+
+float ShellEngine::snapAcross (float x, double beats) noexcept
+{
+    const double at = copyShift (x);
+    if (! (beats > 0)) return (float) at * EDIT_SIZE;
+    const double step = stepFor (beats) / beats, near = std::round (at / step) * step;
+    return (float) (near > 1.0 - 1.0e-3 || 1.0 - at < std::abs (at - near) ? 1.0 : near) * EDIT_SIZE;
+}
 
 double ShellEngine::copyInterval (float y, double shapeSt, const Params& p) noexcept
 {
@@ -368,7 +390,7 @@ void ShellEngine::leave (Voice& v, bool keep) noexcept
             auto& h = v.oldCopies[(size_t) (2 * c + t)];
             h = t == 0 ? v.copies[(size_t) c].head : v.copies[(size_t) c].tail;
             h.on = h.on && v.started;
-            h.amp *= v.level[c] * v.copyNorm * v.copies[(size_t) c].gain;
+            h.amp *= v.level[c] * v.copyNorm;
             h.step = (float) (-h.amp / xfadeN);
         }
 }
@@ -468,13 +490,29 @@ void ShellEngine::control (const Params& p) noexcept
         }
 
         const double st = pitchFor (v.py, p);
+        double soundBeats = 0;
+        if (v.buf != nullptr)
+        {
+            int s0 = 0, s1 = 0;
+            region (v, v.buf->len.load (std::memory_order_relaxed), s0, s1);
+            soundBeats = (double) (s1 - s0) / v.buf->sr * curBpm / 60.0;
+            // in time it is the repetition that is measured, with its silence; with mirror, always the sound: the loop goes there and back over it
+            if (const int grid = (int) shapes.loopStart[i].load (std::memory_order_relaxed); grid > 0)
+            {
+                v.cycle = cycleBeats (soundBeats, grid);
+                if (shapes.mirror[i].load (std::memory_order_relaxed) == 0) soundBeats = v.cycle;
+            }
+        }
         const float turned = shapes.rotation[i].load (std::memory_order_relaxed);
         for (int k = 0; k < 4; ++k)
         {
             float x = v.quad[2 * k], y = v.quad[2 * k + 1];
             if (std::isfinite (turned)) turnPoint (x, y, turned);
             keepInside (x, y);
-            v.copyBeats[k] = copyBeats (x);
+            // what moves, or is turned, goes from one place of the beat to the next; what stands still is where it was put, also at another tempo
+            const PathData* vp = shapes.vertexPath[i][(size_t) k].load (std::memory_order_acquire);
+            v.copyMoves[k] = vp != nullptr && vp->valid();
+            v.copyAt[k] = copyShift (v.copyMoves[k] || std::abs (turned) > 1.0e-3f ? snapAcross (x, soundBeats) : x);
             v.copySt[k] = copyInterval (y, st, p);
             v.levelT[k] = copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed));
         }
@@ -647,7 +685,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     {
         v.timed = true;
         v.resting = false;
-        for (auto& c : v.copies) { c.waiting = false; c.due.fill (NOT_DUE); }
+        for (auto& c : v.copies) c.due.fill (NOT_DUE);
     }
     const double speed = std::max (1.0e-6, std::abs (v.rate));
     auto endMain = [&]
@@ -690,9 +728,12 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
 
     drawDetune (v);
     const double late = ahead * std::abs (v.rate);
-    for (int k = 0; k < 4; ++k)
-        for (auto& due : v.copies[(size_t) k].due)
-            if (due >= NOT_DUE) { due = beatNow - ahead * beatStep + v.copyBeats[k]; break; }
+    v.passBeat = beatNow - ahead * beatStep;
+    status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
+    if (! (fold.span > 0))   // there and back, the points are where the loop goes by them (placeCopies)
+        for (int k = 0; k < 4; ++k)
+            for (auto& due : v.copies[(size_t) k].due)
+                if (due >= NOT_DUE) { due = v.passBeat + v.copyAt[k] * v.cycle; break; }
     if (late >= (double) (s1 - s0)) return true;
     v.main = {};
     v.main.fold = fold;
@@ -703,106 +744,107 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     return true;
 }
 
+/** A point's voice begins: the sound from its beginning, once. */
+void ShellEngine::startCopy (Voice& v, int k, int s0, int s1, double late, bool back) noexcept
+{
+    auto& c = v.copies[(size_t) k];
+    auto& h = c.head;
+    if (h.on && (h.amp < 1.0f || c.tail.on)) return;   // it has just begun: the point has been taken across the end of the pass, or the region is being closed to some samples
+    if (! drawChance (v)) return;   // left out, it does not begin: the one before goes on to its end
+    if (h.on) endCopy (c);   // lower than the loop, it may not have ended
+    status.pointStarts[(size_t) (&v - voice.data())][(size_t) k].fetch_add (1, std::memory_order_relaxed);
+    c.st = v.copySt[k];
+    c.ratio = std::exp2 (c.st / 12.0);
+    c.fade = std::max (std::max (1.0, 0.2 * xfadeN), std::min (xfadeN, 0.25 * (s1 - s0) / std::max (1.0e-6, std::abs (v.rate) * c.ratio)));   // shorter in a sound of some ms, or two would meet
+    h = {};
+    h.fold = v.main.fold;
+    h.rate = v.rate * c.ratio;
+    h.pos = (back ? h.fold.from + h.fold.span : v.rate >= 0 ? (double) s0 : (double) s1 - 1.0) + late * c.ratio * (v.rate >= 0 ? 1.0 : -1.0);
+    h.step = (float) (1.0 / (c.tail.on ? c.fade : 0.4 * c.fade));   // out of silence: 2 ms, for what strikes
+    h.on = true;
+}
+
+void ShellEngine::endCopy (Copy& c) noexcept
+{
+    c.tail = c.head;
+    c.tail.step = (float) (-1.0 / c.fade);
+    c.head.on = false;
+}
+
+/** What sounds goes on by itself, at the pitch that its point has now, and ends with the sound: it never jumps, wherever the point is taken meanwhile. */
+void ShellEngine::followCopy (Voice& v, int k, int s0, int s1, double speed) noexcept
+{
+    auto& c = v.copies[(size_t) k];
+    auto& h = c.head;
+    if (! (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f)) h.on = c.tail.on = false;
+    if (! h.on) return;
+    if (! (std::abs (c.st - v.copySt[k]) <= 1.0e-9)) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
+    h.rate = v.rate * speed * c.ratio;
+    // mirror switched meanwhile: it ends as it began
+    double from = s0, to = s1;
+    if (h.fold.span > 0) { from = h.fold.from; to = from + 2.0 * h.fold.span; }
+    else if (v.main.fold.span > 0) { from = v.main.fold.from; to = from + v.main.fold.span + 1.0; }
+    else if (v.rate < 0) from -= v.stretch;
+    else to += v.stretch;
+    if (! (h.pos >= from && h.pos < to) && ! c.tail.on) endCopy (c);   // the region dragged over it twice in some ms: the one that fades ends before, or it is cut with a click
+}
+
 void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
 {
+    v.passWas = v.resting ? 1.0 : std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0), 0.0, 1.0);   // for when it is free again
     for (int k = 0; k < 4; ++k)
     {
         auto& c = v.copies[(size_t) k];
-        const bool there = v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f;
-        auto& h = c.head;
-        auto end = [&] { c.tail = h; c.tail.step = (float) (-1.0 / xfadeN); h.on = false; };
-        if (! there) h.on = c.tail.on = false;
-        if (h.on)
-        {
-            if (c.st != v.copySt[k]) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
-            h.rate = v.rate * c.ratio;
-            if (h.pos < s0 || h.pos >= s1) end();   // once in each pass, as the loop
-        }
+        followCopy (v, k, s0, s1, 1.0);
         for (auto& due : c.due)
         {
-            if (due >= NOT_DUE) continue;
-            if (due - beatNow > COPY_MAX_BEATS + 0.01) { due = NOT_DUE; continue; }   // the host has gone back
-            if (due - beatNow > 0.5 * beatStep) continue;
+            if (due >= NOT_DUE || due - beatNow > 0.5 * beatStep) continue;
             due = NOT_DUE;
-            if (! there || ! drawChance (v)) continue;   // left out, it does not begin: the one before goes on to its end
-            if (h.on) end();   // lower than the loop, it may not have ended
-            c.tail.amp *= c.gain;
-            c.gain = c.gainT = 1.0f;
-            status.pointStarts[(size_t) (&v - voice.data())][(size_t) k].fetch_add (1, std::memory_order_relaxed);
-            c.st = v.copySt[k];
-            c.ratio = std::exp2 (c.st / 12.0);
-            h = {};
-            h.fold = v.main.fold;
-            h.rate = v.rate * c.ratio;
-            h.pos = v.rate >= 0 ? (double) s0 : (double) s1 - 1.0;
-            h.step = (float) (1.0 / (c.tail.on ? xfadeN : 0.4 * xfadeN));
-            h.on = true;
+            if (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f) startCopy (v, k, s0, s1, 0);
         }
     }
 }
 
+/** Mirror: does the loop go by a point once more as it comes back? Not at the two ends, where it turns. */
+bool ShellEngine::twice (double at) noexcept { return at > 1.0e-3 && at < 1.0 - 1.0e-3; }
+
+/** Free: a point's voice begins when the loop passes by it, once in each pass (there and back: once each way) (owner: no more sounds than points), as the playhead of its window shows it. Higher than the loop it ends before,
+    and there is silence until the next pass; lower, the next one takes its place. */
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
-    v.placed = true;
-    const double span = (double) (s1 - s0), reach = span + v.stretch, speed = std::max (1.0e-6, std::abs (v.rate));
-    const double pass = span / speed;   // samples of output
-    const bool back = v.rate < 0;
-    const double now = std::clamp ((back ? s1 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
+    const double span = (double) (s1 - s0), reach = span + v.stretch;
+    const double now = v.resting ? 1.0 : std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
+    const double was = std::exchange (v.passWas, now);
+    const bool again = now < was - 0.5;
+    if (! v.timed && (again || was < 0)) status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
     for (int k = 0; k < 4; ++k)
     {
-        auto& c = v.copies[(size_t) k];
-        if (v.level[k] < 1.0e-4f && v.levelT[k] < 1.0e-4f) { c.head.on = c.tail.on = false; c.waiting = false; continue; }
-
-        // How late it is counts from the start of its own pass, so that it holds while the pitch of the shape glides
-        auto phase = [&] { const double u = now - c.shift; return u < 0 ? u + 1.0 : u; };
-        double u = phase();
-        const bool again = u < c.last - 0.5;
-        if (again || c.beats != v.copyBeats[k] || ! c.head.on)
+        followCopy (v, k, s0, s1, reach / span);
+        if (! (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f)) continue;
+        auto pass = [&] (double at, bool back)
         {
-            c.beats = v.copyBeats[k];
-            c.shift = std::fmod (c.beats * 60.0 / std::max (1.0, curBpm) * srD / pass, 1.0);
-            u = phase();
-        }
-        c.last = u;
-        const bool first = c.waiting;
-        if (first && ! again && c.shift > 0) continue;
-        c.waiting = false;
-        if (first || again)
+            if (again ? at > was || at <= now : at > was && at <= now) startCopy (v, k, s0, s1, (again && at > was ? now + 1.0 - at : now - at) * reach, back);
+        };
+        const double at = v.copyAt[k], before = std::exchange (v.copyWas[k], at);
+        if (v.copyMoves[k] && ! again && at < before)
         {
-            c.gainT = drawChance (v) ? 1.0f : 0.0f;
-            if (c.gainT > 0) status.pointStarts[(size_t) (&v - voice.data())][(size_t) k].fetch_add (1, std::memory_order_relaxed);
+            // it goes against the loop, a quarter of a beat at a time: they can have met in between, and neither has gone by the other
+            const bool twoWays = v.main.fold.span > 0;
+            const double going = twoWays ? 0.5 * at : at, goingBefore = twoWays ? 0.5 * before : before;
+            if (was < goingBefore && was >= going) { startCopy (v, k, s0, s1, 0); continue; }
         }
-        if (first) c.gain = c.gainT;
-
-        // Higher than the loop it gets to the end before, and begins again; lower, it is cut: either way it starts with the loop's next pass
-        if (c.st != v.copySt[k]) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
-        const double ratio = c.ratio, turns = u * ratio, at = (turns - std::floor (turns)) * reach;
-        const double target = back ? s1 - at : s0 + at, step = v.rate * reach / span * ratio;
-        const double fade = std::max (1.0, std::min (xfadeN, 0.25 * pass / std::max (1.0, ratio)));
-        auto& h = c.head;
-        if (! h.on || ((! (h.fold == v.main.fold) || std::abs (target - h.pos) > 32.0 + 2.0 * std::abs (step)) && ! c.tail.on && h.amp >= 1.0f))
-        {
-            if (h.on)
-            {
-                c.tail = h;
-                c.tail.step = (float) (-1.0 / fade);
-            }
-            h.pos = target;
-            h.fold = v.main.fold;
-            h.amp = 0;
-            h.step = (float) (1.0 / fade);
-            h.on = true;
-        }
-        h.rate = step;
+        else if (v.copyMoves[k] && ! again && at > before && v.main.fold.span > 0 && was < 1.0 - 0.5 * before && was >= 1.0 - 0.5 * at) { startCopy (v, k, s0, s1, 0, true); continue; }
+        if (! (v.main.fold.span > 0)) { pass (at, false); continue; }
+        pass (0.5 * at, false);   // the pass is there and back
+        if (twice (at)) pass (1.0 - 0.5 * at, true);
     }
 }
 
 void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, float& outL, float& outR) noexcept
 {
-    // where each one has to be is looked at every 8 samples: in between it goes on by itself
-    if (v.timed) timeCopies (v, s0, s1);
-    else if (frameCounter % 8 == 0 || ! v.placed) placeCopies (v, s0, s1);
-    const bool every = shapes.chance[(size_t) (&v - voice.data())].load (std::memory_order_relaxed) >= 1.0f;
+    // whether the loop has passed by one is looked at every 8 samples: in between they go on by themselves
+    if (v.timed && ! (v.main.fold.span > 0)) timeCopies (v, s0, s1);
+    else if (frameCounter % 8 == 0 || v.passWas < 0) placeCopies (v, s0, s1);
     float power = 1;   // also with those that are left out: the loop keeps its level
     for (int k = 0; k < 4; ++k)
     {
@@ -810,10 +852,8 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
         const float level = v.level[k];
         power += level * level;
         if (! c.head.on && ! c.tail.on) continue;
-        if (every) c.gainT = 1.0f;   // at once, not at the next pass
-        c.gain += std::clamp (c.gainT - c.gain, (float) (-1.0 / xfadeN), (float) (1.0 / xfadeN));   // with the crossfade of the passes
         // the fill's stereo phase opens them: 1 and 3 to one side, 2 and 4 to the other
-        const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level * c.gain, gR = std::min (1.0f, 1.0f + pan) * level * c.gain;
+        const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
         for (Head* p : { &c.head, &c.tail })
         {
             if (! p->on) continue;
@@ -865,11 +905,16 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             fitLoop (v, *b, s0, s1);
         }
         const bool playing = grid <= 0 || timeVoice (v, s0, s1, fold, grid);
+        if (frameCounter % CONTROL_N == 0)
+        {
+            const double pass = v.resting ? 0.0 : std::clamp ((v.rate < 0 ? s1 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0 + v.stretch), 0.0, 1.0);
+            const double repetition = (beatNow - v.passBeat) / v.cycle;
+            v.passAt = ! playing ? -1.0 : fold.span > 0 ? 1.0 - std::abs (1.0 - 2.0 * pass) : grid <= 0 ? pass : repetition >= 0 && repetition <= 1.0 ? repetition : -1.0;
+        }
         if (grid <= 0 && v.timed)
         {
             // in time no more: if it was waiting, it begins now
             v.timed = false;
-            v.placed = false;
             if (v.started && v.resting)
             {
                 v.main = {};
@@ -895,8 +940,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.main.on = true;
             v.tail.on = false;
             v.started = true;
-            for (auto& c : v.copies) { c = {}; c.waiting = true; }
-            v.placed = false;
+            v.copies = {};
+            v.passWas = -1;
         }
         if (grid <= 0) wrap (v, s0, s1);
         float cL = 0, cR = 0;
@@ -1047,6 +1092,11 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         if (! synced) beatPos = 0;
         for (auto& v : voice) if (env <= 0) v.started = false;
     }
+    if (playing)
+    {
+        if (beatPos < blockBeat - 1.0e-6) for (auto& v : voice) for (auto& c : v.copies) c.due.fill (NOT_DUE);
+        blockBeat = beatPos;
+    }
     // beat edges: on the first sample if Play starts on a beat; a host that jumps back starts counting again
     if (playing && (! wasPlaying || beatPos < lastBeat)) lastBeat = std::ceil (beatPos - 1e-9) - 1.0;
     wasPlaying = playing;
@@ -1191,6 +1241,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         status.level[i].store (vo.g * env, std::memory_order_relaxed);
         const int len = vo.buf != nullptr ? vo.buf->len.load (std::memory_order_relaxed) : 0;
         status.playPos[i].store (len > 0 && vo.started ? clampf ((float) (vo.main.fold.at (vo.main.pos) / len), 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
+        status.passPos[i].store (len > 0 && vo.started && env > 0 ? (float) vo.passAt : -1.0f, std::memory_order_relaxed);
         buffers.current[i].store (vo.buf, std::memory_order_release);
         buffers.fading[i].store (vo.old, std::memory_order_release);
     }

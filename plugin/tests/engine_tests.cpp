@@ -723,7 +723,7 @@ void testRotation()
         Rig r;
         r.shape (0, 0.5f, 0.5f, makeBuffer (r.frames (1.5), SR, tone));
         float q[4] = { 60, 30, 150, 140 };
-        if (byHand) for (int k = 0; k < 2; ++k) { ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees); ShellEngine::keepInside (q[2 * k], q[2 * k + 1]); }
+        if (byHand) for (int k = 0; k < 2; ++k) { ShellEngine::turnPoint (q[2 * k], q[2 * k + 1], degrees); ShellEngine::keepInside (q[2 * k], q[2 * k + 1]); q[2 * k] = ShellEngine::snapAcross (q[2 * k], 3.0); }   // what is turned goes on the quarters of a beat
         else r.e->shapes.rotation[0] = degrees;
         setPoints (r, 0, q, 2);
         r.run (r.frames (3.0));
@@ -739,7 +739,9 @@ void testCopies()
 {
     Params p;
     p.pitchMin = -12; p.pitchMax = 12;
-    check (ShellEngine::copyBeats (0) == 0 && ShellEngine::copyBeats (EDIT_SIZE) == 2.0 && near (ShellEngine::copyBeats (EDIT_SIZE * 0.26f), 0.5, 1e-9), "copies: across, 0 to 2 beats in quarters");
+    auto snap = [] (double part, double beats) { return ShellEngine::snapAcross ((float) part * EDIT_SIZE, beats) / EDIT_SIZE * beats; };
+    check (ShellEngine::copyShift (0) == 0 && ShellEngine::copyShift (EDIT_SIZE) == 1.0 && near (snap (0.26, 2), 0.5, 1e-5) && near (snap (0.51, 4), 2, 1e-5) && near (snap (0.5, 3.5), 1.75, 1e-5)
+               && near (snap (0.99, 3.4), 3.4, 1e-5) && near (snap (0.95, 3.4), 3.25, 1e-5) && near (snap (0.3, 0.5), 0.125, 1e-5), "copies: across, a part of the sound, on the quarters of its beats or at its end");
     check (ShellEngine::copyInterval (0, 0, p) == 12.0 && ShellEngine::copyInterval (EDIT_SIZE, 0, p) == -12.0 && ShellEngine::copyInterval (EDIT_SIZE * 0.5f, 3.3, p) == 0.0, "copies: up and down, an octave each way");
     p.pitchGrid = PitchGrid::Scale;
     bool notes = true;
@@ -771,7 +773,7 @@ void testCopies()
     const float mid = EDIT_SIZE * 0.5f;
     {
         // in the first pass it is heard only when its time comes; then it keeps its place in the loop
-        const auto r = run (EDIT_SIZE * 0.5f, mid, false, 6.0, blip);
+        const auto r = run (EDIT_SIZE * 2.0f / 3.0f, mid, false, 6.0, blip);
         auto at = [&] (int pass, int offset) { const size_t f = (size_t) (pass * len + offset + in); return r->peak (f, f + (size_t) w); };
         bool place = true, only = true;
         for (int k = 1; k < 7; ++k)
@@ -783,10 +785,17 @@ void testCopies()
         check (place && only && at (0, beat) > 0.005f, "copies: a beat later, in every pass, and nothing in between");
     }
     {
-        // two beats in a loop of one and a half: half a beat into the next pass
-        const auto r = run (EDIT_SIZE, mid, false, 6.0, blip);
-        const size_t f = (size_t) (4 * len + beat / 2 + in);
-        check (r->peak (f, f + (size_t) w) > 0.02f, "copies: later than the loop is long, it goes round");
+        // in the middle: half the sound, at any pitch and tempo; and at the end, with the next pass
+        for (const float y : { 0.5f, 0.75f, 0.3f })
+            for (const float bpm : { 120.0f, 77.0f })
+            {
+                const auto r = run (EDIT_SIZE * 0.5f, mid, false, 6.0, blip, [&] (Rig& g) { g.p.bpm = bpm; g.e->shapes.y[0] = y; });
+                const double speed = std::exp2 (ShellEngine::pitchFor (y, r->p) / 12.0), pass = len / speed, at = 4.5 * pass + in / speed + r->e->latency();
+                check (r->peak ((size_t) at, (size_t) (at + w / speed)) > 0.02f && r->peak ((size_t) (at + 2 * w / speed), (size_t) (at + 4 * w / speed)) < 1e-3f, "copies: in the middle, half the sound later (at " + std::to_string (y) + ", " + std::to_string (bpm) + " bpm)");
+            }
+        const auto r = run (EDIT_SIZE, mid, false, 6.0, blip), dry = run (0, 0, false, 6.0, blip);
+        const size_t f = (size_t) (4 * len + in + r->e->latency());
+        check (r->peak (f, f + (size_t) w) > 0.1f && r->peak (f + (size_t) (3 * w), f + (size_t) (len - 2 * w)) < 1e-3f, "copies: at the end of the sound, with the loop");
     }
     // its pitch: a tone of 300 Hz, and the copy a fifth over it, also reversed
     auto power = [] (const std::vector<float>& x, size_t from, size_t n, double hz)
@@ -1250,31 +1259,50 @@ void testLoopsInTime()
         check (step < 0.02f, "in time: no clicks (" + std::to_string (step) + ")");
     }
     {
-        // a point three quarters of a beat late sounds once in each pass, also over the next one
+        // a point in the silence: the window is the repetition. Two beats and a half... into a bar, whatever the pitch of the shape
+        for (const float y : { 0.5f, 0.8f })
+        {
+            Rig b;
+            b.p.bpm = 120;
+            b.e->shapes.loopStart[0] = 4;
+            b.shape (0, y, 1.0f, makeBuffer ((int) (beat * 0.2), SR, [] (int) { return 0.4f; }));
+            b.e->shapes.quad[0][0] = EDIT_SIZE * 2.5f / 4.0f;
+            b.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
+            b.e->shapes.pointVolume[0][0] = 1.0f;
+            b.run (beat * 12);
+            bool right = true;
+            for (int q = 1; q < 48; ++q)
+            {
+                const double at = q * 0.25 + 0.05, in = std::fmod (at, 4.0);
+                right = right && (level (b, at * beat + lat (b)) > 0.05f) == (in < 0.1 || (in > 2.5 && in < 2.6));
+            }
+            check (right, "in time: a point in the silence of a bar, on its beat (" + std::to_string (y) + ")");
+        }
+        // a point a fifth of a beat late, at the end of a sound as long
         Rig r;
         r.p.bpm = 120;
         r.e->shapes.loopStart[0] = 1;
         r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.2), SR, [] (int) { return 0.4f; }));
-        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.625f;   // 1 1/4 beats
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.2f;
         r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
         r.e->shapes.pointVolume[0][0] = 1.0f;
         r.run (beat * 8);
         auto on = [&] (double at) { return level (r, at * beat + lat (r)) > 0.05f; };
-        check (on (0.1) && ! on (0.35) && on (1.1) && on (1.35) && ! on (1.7) && on (5.1) && on (5.35) && ! on (5.6), "in time: a point comes late, once in each pass");
+        check (on (0.1) && on (0.3) && ! on (0.5) && on (1.1) && on (1.3) && ! on (1.7) && on (5.1) && on (5.3) && ! on (5.6), "in time: a point comes late, once in each pass");
     }
     {
-        // chance: the loop on every beat; its point, half a beat late, in some
+        // chance: the loop on every beat; its point, as it ends, in some
         Rig r;
         r.p.bpm = 120;
         r.e->shapes.loopStart[0] = 1;
         r.e->shapes.chance[0] = 0.5f;
         r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.3), SR, [] (int) { return 0.4f; }));
-        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.25f;
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.3f;
         r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
         r.e->shapes.pointVolume[0][0] = 1.0f;
         r.run (beat * 61);
         int loop = 0, point = 0;
-        for (int k = 0; k < 60; ++k) { loop += level (r, (k + 0.15) * beat + lat (r)) > 0.1f; point += level (r, (k + 0.65) * beat + lat (r)) > 0.05f; }
+        for (int k = 0; k < 60; ++k) { loop += level (r, (k + 0.15) * beat + lat (r)) > 0.1f; point += level (r, (k + 0.45) * beat + lat (r)) > 0.05f; }
         check ((int) r.e->status.pointStarts[0][0].load() == point || (int) r.e->status.pointStarts[0][0].load() == point + 1, "in time: a start is told for each time the point sounds");
         check (loop == 60 && point > 15 && point < 45, "in time: chance leaves out the point, never the loop (" + std::to_string (loop) + " and " + std::to_string (point) + " of 60)");
     }
@@ -1295,10 +1323,240 @@ void testLoopsInTime()
     }
 }
 
+/** As many sounds in each pass as points, and one more, the loop's (owner: more were heard); and a point that is dragged changes nothing of what sounds (owner: glitches). */
+void testVoicesOnce()
+{
+    const int len = (int) (1.5 * SR), in = (int) (0.01 * SR), w = (int) (0.004 * SR);
+    auto rig = [&] (std::function<float (int)> sound)
+    {
+        auto r = std::make_unique<Rig>();
+        r->p.smoothLoops = false;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, std::move (sound)));
+        const float places[8] = { 0.2f, 0.0f, 0.35f, 0.5f - 7.0f / 24.0f, 0.5f, 0.5f, 0.65f, 1.0f };   // +12, +7, 0 and -12 st
+        for (int k = 0; k < 8; ++k) r->e->shapes.quad[0][(size_t) k] = places[k] * EDIT_SIZE;
+        for (auto& v : r->e->shapes.pointVolume[0]) v = 1.0f;
+        return r;
+    };
+    const double ratio[5] = { 1, 2, std::exp2 (7.0 / 12.0), 1, 0.5 };
+    /** What is heard in pass n: how many sounds there are, and whether they are where the points say. */
+    auto heard = [&] (const Rig& r, int n, double moved, int& count)
+    {
+        const double at[5] = { 0, 0.2 + moved, 0.35 + moved, 0.5 + moved, 0.65 + moved };
+        const size_t from = (size_t) (n * len + r.e->latency());
+        bool all = true;
+        for (int k = 0; k < 5; ++k) { const double t = (double) from + at[k] * len + in / ratio[k]; all = all && r.peak ((size_t) (t - 20), (size_t) (t + w / ratio[k] + 20)) > 0.02f; }
+        count = 0;
+        int quiet = 1000000;
+        for (size_t i = from; i < from + (size_t) len && i < r.L.size(); ++i)
+        {
+            if (std::abs (r.L[i]) < 0.01f) { ++quiet; continue; }
+            if (quiet > (int) (0.02 * SR)) ++count;
+            quiet = 0;
+        }
+        return all;
+    };
+    auto blip = [&] (int i) { return i >= in && i < in + w ? 0.5f : 0.0f; };
+    {
+        const auto r = rig (blip);
+        r->run (len * 8);
+        int first = 0, later = 0;
+        const bool a = heard (*r, 0, 0, first), b = heard (*r, 5, 0, later);
+        check (a && b && first == 5 && later == 5, "voices: four points and the loop, five sounds in each pass, the first one too (" + std::to_string (first) + ", " + std::to_string (later) + ")");
+        // all of them to the right, at once, while it plays; then back
+        bool right = true;
+        int most = 0, least = 99;
+        for (const double to : { 0.3, 0.05 })
+        {
+            const double was = r->e->shapes.quad[0][0] / EDIT_SIZE - 0.2;
+            const long start = r->frame;
+            r->run (len * 3, 64, [&] (long f)
+            {
+                const double t = std::min (1.0, (double) (f - start) / (0.4 * SR)), x = was + (to - was) * std::round (t * 12) / 12;
+                const double base[4] = { 0.2, 0.35, 0.5, 0.65 };
+                for (int k = 0; k < 4; ++k) r->e->shapes.quad[0][(size_t) (2 * k)] = (float) (base[k] + x) * EDIT_SIZE;
+            });
+            r->run (len * 3);
+            int n = 0;
+            for (int pass = (int) (r->frame / len) - 3; pass < (int) (r->frame / len) - 1; ++pass) { right = heard (*r, pass, to, n) && right; most = std::max (most, n); least = std::min (least, n); }
+        }
+        check (right && most == 5 && least == 5, "voices: all the points moved at once, each sounds in its new place and nowhere else (" + std::to_string (least) + " to " + std::to_string (most) + " in a pass)");
+    }
+    {
+        // dragged across while it sounds, behind the loop: what is heard is the same as if it had been left alone
+        auto wave = [] (int i) { return 0.4f * (float) std::sin (i * 0.02) * (float) std::cos (i * 0.00031); };
+        auto play = [&] (bool drag)
+        {
+            auto r = rig (wave);
+            for (int k = 1; k < 4; ++k) r->e->shapes.pointVolume[0][(size_t) k] = 0.0f;
+            r->e->shapes.quad[0][1] = EDIT_SIZE;   // an octave under: it sounds the whole pass
+            r->run (len * 3 + len / 2);
+            const double start = (double) r->frame;
+            r->run (len * 2 / 5, 64, [&] (long f) { if (drag) r->e->shapes.quad[0][0] = ShellEngine::snapAcross ((float) (0.25 + 0.125 * std::sin ((f - start) / SR * 12.0)) * EDIT_SIZE, 8); });
+            r->e->shapes.quad[0][0] = 0.2f * EDIT_SIZE;
+            r->run (len * 2);
+            return r;
+        };
+        const auto still = play (false), dragged = play (true);
+        float other = 0;
+        for (size_t i = 0; i < still->L.size(); ++i) other = std::max (other, std::abs (still->L[i] - dragged->L[i]));
+        check (other < 1e-6f, "voices: a point dragged across while it sounds does not touch what sounds (" + std::to_string (other) + ")");
+        // and all of them every way: as many starts as times the loop passes by them
+        const auto r = rig (wave);
+        r->run (len * 3);
+        uint32_t before = 0, after = 0;
+        for (auto& n : r->e->status.pointStarts[0]) before += n.load();
+        r->run (len * 4, 64, [&] (long f)
+        {
+            const double base[4] = { 0.1, 0.3, 0.5, 0.6 };
+            for (int k = 0; k < 4; ++k)
+            {
+                r->e->shapes.quad[0][(size_t) (2 * k)] = ShellEngine::snapAcross ((float) (base[k] + 0.2 + 0.1 * std::sin ((double) f / SR * 9.0)) * EDIT_SIZE, 8);
+                r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * (0.5f + 0.5f * (float) std::cos ((double) f / SR * 7.0));
+            }
+        });
+        for (auto& n : r->e->status.pointStarts[0]) after += n.load();
+        check (after - before <= 24 && maxStep (*r, 0.1) < 0.05f, "voices: dragged every way while they sound (" + std::to_string (after - before) + " starts in four passes, step " + std::to_string (maxStep (*r, 0.1)) + ")");
+    }
+}
+
+/** A recorded movement across: the point sounds when it meets the loop, also one that goes against it in steps (some never sounded). */
+void testVoicesMoving()
+{
+    for (const double seconds : { 1.5, 0.7, 4.0 })
+        for (const bool mirror : { false, true })
+        {
+            Rig r;
+            r.p.bpm = 120;
+            r.e->shapes.mirror[0] = mirror ? 1 : 0;
+            r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (2.0), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.03); }));
+            r.e->shapes.pointVolume[0][0] = 1.0f;
+            auto path = std::make_unique<PathData>();
+            for (int k = 0; k < 60; ++k) { path->t.push_back ((float) (seconds * k / 60)); path->x.push_back (100.0f + 70.0f * (float) std::sin (6.2832 * k / 60)); path->y.push_back (30.0f); }
+            path->duration = seconds;
+            r.pool.setVertexPath (0, 0, std::move (path));
+            r.run (r.frames (24.0), 64);
+            const auto loops = r.e->status.loopStarts[0].load(), starts = r.e->status.pointStarts[0][0].load();
+            const int passes = mirror ? 6 : 12;
+            check ((int) loops >= passes && (int) loops <= passes + 1 && (int) starts >= passes - 2, "voices that move across in " + std::to_string (seconds) + " s" + (mirror ? ", mirror" : "") + ": they sound (" + std::to_string (starts) + " times in " + std::to_string (loops) + " passes)");
+        }
+}
+
+/** The region with every way and every start of a loop, at several heights (owner asked): a point sounds when the loop is seen to go by it, as many times as it should, and only the region is heard. */
+void testVoicesRegion()
+{
+    const int len = (int) (4 * SR);   // 8 beats at 120
+    std::string wrong;
+    int cases = 0;
+    for (const auto& reg : { std::pair<float, float> { 0.0f, 1.0f }, { 0.25f, 0.75f }, { 0.3f, 0.4375f }, { 0.9f, 1.0f }, { 0.5f, 0.505f } })
+        for (const int grid : { 0, 1, 4 })
+            for (const int way : { 0, 1, 2 })   // forward, reverse, mirror
+                for (const float y : { 0.5f, 0.8f, 0.0f })
+                {
+                    ++cases;
+                    Rig r;
+                    r.p.bpm = 120;
+                    r.e->shapes.loopStart[0] = (uint8_t) grid;
+                    r.e->shapes.reverse[0] = way == 1;
+                    r.e->shapes.mirror[0] = way == 2;
+                    r.e->shapes.regionStart[0] = reg.first;
+                    r.e->shapes.regionEnd[0] = reg.second;
+                    const int a = (int) (reg.first * len), b = (int) (reg.second * len);
+                    // loud outside the region: nothing of it is to be heard
+                    r.shape (0, y, 1.0f, makeBuffer (len, SR, [a, b, len] (int i) { return i >= a - 2 && i <= b + 2 ? 0.1f * (float) std::sin (i * 0.05) : i < a - (int) (0.02 * len) || i > b + (int) (0.02 * len) ? 20.0f : 0.1f; }));
+                    const float place = 0.5f;
+                    r.e->shapes.quad[0][0] = place * EDIT_SIZE;
+                    r.e->shapes.quad[0][1] = 0.5f * EDIT_SIZE;
+                    r.e->shapes.pointVolume[0][0] = 1.0f;
+                    const double sound = (reg.second - reg.first) * 8, speed = std::exp2 (ShellEngine::pitchFor (y, r.p) / 12.0), real = sound / speed * (way == 2 ? 2 : 1);
+                    const double every = grid == 0 ? real : ShellEngine::cycleBeats (real, grid), window = ShellEngine::cycleBeats (sound, grid == 0 ? 1 : grid);
+                    const double seconds = std::min (60.0, std::max (4.0, every * 0.5 * 6.2));
+                    uint32_t starts = 0;
+                    double off = 0;
+                    const double step = 32.0 / SR * 2 / (grid > 0 && way != 2 ? window : sound / speed);   // how far the playhead goes in a block
+                    r.run (r.frames (seconds), 32, [&] (long)
+                    {
+                        const auto now = r.e->status.pointStarts[0][0].load();
+                        if (now == starts) return;
+                        starts = now;
+                        const float at = r.e->status.passPos[0].load();
+                        if (every * 1.001 >= window || grid == 0 || way == 2) off = std::max (off, std::abs ((double) at - place) - 3 * step);   // higher, in time, it can be over before: then the point comes in the next one
+                    });
+                    const double passes = seconds * 2 / every;
+                    const double wanted = passes * (way == 2 ? 2 : 1);
+                    bool finite = true;
+                    for (float v : r.L) finite = finite && std::isfinite (v);
+                    const std::string name = " [" + std::to_string (reg.first).substr (0, 4) + "-" + std::to_string (reg.second).substr (0, 5) + (grid == 0 ? " free" : grid == 1 ? " beat" : " bar") + (way == 0 ? " forward" : way == 1 ? " reverse" : " mirror") + " " + std::to_string (y).substr (0, 3) + "]";
+                    if (! finite || r.peak (0, r.L.size()) > 0.6f) wrong += name + " heard outside " + std::to_string (r.peak (0, r.L.size()));
+                    if (off > 0.03) wrong += name + " off by " + std::to_string (off);
+                    if (std::abs ((double) starts - wanted) > 2.1 + 0.01 * wanted) wrong += name + " " + std::to_string (starts) + " starts, not " + std::to_string (wanted);
+                }
+    check (wrong.empty(), "voices: the region, in " + std::to_string (cases) + " cases:" + wrong);
+
+    // and dragged while it plays, with everything else too
+    std::string bad;
+    for (const int grid : { 0, 1, 4 })
+        for (const int way : { 0, 1, 2 })
+        {
+            Rig r;
+            r.p.bpm = 120;
+            r.e->shapes.loopStart[0] = (uint8_t) grid;
+            r.e->shapes.reverse[0] = way == 1;
+            r.e->shapes.mirror[0] = way == 2;
+            r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.01); }));
+            const float places[8] = { 0.2f, 0.3f, 0.5f, 0.5f, 0.8f, 0.7f, 1.0f, 0.4f };
+            for (int k = 0; k < 8; ++k) r.e->shapes.quad[0][(size_t) k] = places[k] * EDIT_SIZE;
+            for (auto& v : r.e->shapes.pointVolume[0]) v = 1.0f;
+            r.run (r.frames (16.0), 64, [&] (long f)
+            {
+                const double t = (double) f / SR;
+                r.e->shapes.regionStart[0] = (float) (0.3 + 0.29 * std::sin (t * 2.1));
+                r.e->shapes.regionEnd[0] = (float) (0.7 + 0.29 * std::sin (t * 3.7));
+            });
+            r.e->shapes.regionStart[0] = 0.0f;
+            r.e->shapes.regionEnd[0] = 0.25f;   // two beats
+            r.run (r.frames (8.0));
+            uint32_t before = 0, after = 0;
+            for (auto& n : r.e->status.pointStarts[0]) before += n.load();
+            r.run (r.frames (8.0));
+            for (auto& n : r.e->status.pointStarts[0]) after += n.load();
+            const double passes = 16.0 / (way == 2 ? 4 : grid == 4 ? 4 : 2), wanted = passes * (way == 2 ? 7 : 4);   // mirror: the one at the end, once
+            const float step = maxStep (r, 0.1);
+            if (step > 0.05f) bad += " step " + std::to_string (step) + " (" + std::to_string (grid) + ", " + std::to_string (way) + ")";
+            if (std::abs (after - before - wanted) > 4) bad += " " + std::to_string (after - before) + " starts after it, not " + std::to_string (wanted) + " (" + std::to_string (grid) + ", " + std::to_string (way) + ")";
+        }
+    check (bad.empty(), "voices: the region dragged while it plays, no clicks and all right after it:" + bad);
+}
+
+/** Mirror: the loop goes by each point twice, there and back, and each time the point sounds the way that the loop goes. */
+void testVoicesMirror()
+{
+    const int beat = (int) std::lround (SR * 0.5), len = 2 * beat, in = (int) (0.01 * SR), w = (int) (0.004 * SR);
+    for (const int grid : { 0, 1 })
+    {
+        Rig r;
+        r.p.smoothLoops = false;
+        r.p.bpm = 120;
+        r.e->shapes.mirror[0] = 1;
+        r.e->shapes.loopStart[0] = (uint8_t) grid;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [&] (int i) { return i >= in && i < in + w ? 0.5f : 0.0f; }));   // a click at its beginning
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.75f;
+        r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
+        r.e->shapes.pointVolume[0][0] = 1.0f;
+        r.run (len * 2 * 6);
+        // the third pass: the loop's click going and coming, and the point's: it begins at three quarters of the sound, and as the loop comes back, from the end backwards: its click is one sound later, in the next pass
+        const double from = 2.0 * 2 * (len - 1) * (grid > 0 ? (double) len / (len - 1) : 1.0) + r.e->latency();
+        auto at = [&] (double sounds, double offset) { const double t = from + sounds * len + offset; return r.peak ((size_t) (t - w), (size_t) (t + 2 * w)); };
+        const bool loop = at (0, in) > 0.1f && at (2, -in) > 0.1f, going = at (0.75, in) > 0.1f, coming = at (0.25, -in) > 0.1f;
+        const uint32_t starts = r.e->status.pointStarts[0][0].load();
+        check (loop && going && coming && starts >= 11 && starts <= 12, std::string ("voices with mirror") + (grid > 0 ? ", in time" : "") + ": a point sounds as the loop goes and as it comes back (" + std::to_string ((int) loop) + std::to_string ((int) going) + std::to_string ((int) coming) + ", " + std::to_string (starts) + " starts in six passes)");
+        check (maxStep (r, 0.05) < 0.5f, "voices with mirror: no more than the clicks of the sound");
+    }
+}
+
 /** Chance: the loop always sounds; in each pass, each point sounds whole or not at all, on its own, as often as it says. */
 void testChance()
 {
-    const int len = (int) (SR * 0.05);   // ten passes in a beat: a point one beat late begins with the loop
+    const int len = (int) (SR * 0.05);   // ten passes in a beat: a point at the end of the sound begins with the loop
     auto rig = [&] (float chance)
     {
         auto r = std::make_unique<Rig>();
@@ -1306,7 +1564,8 @@ void testChance()
         r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int) { return 0.3f; }));
         for (int k = 0; k < 2; ++k)
         {
-            r->e->shapes.quad[0][(size_t) (2 * k)] = r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * 0.5f;
+            r->e->shapes.quad[0][(size_t) (2 * k)] = EDIT_SIZE;
+            r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * 0.5f;
             r->e->shapes.pointVolume[0][(size_t) k] = k == 0 ? 1.0f : 0.5f;
         }
         r->e->shapes.chance[0] = chance;
@@ -1917,7 +2176,7 @@ void testNotANumber()
     const float nan = std::nanf ("");
     Rig r;
     r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (0.3), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
-    r.e->shapes.quad[0][0] = 90.0f;
+    r.e->shapes.quad[0][0] = EDIT_SIZE;
     r.e->shapes.pointVolume[0][0] = 1.0f;
     const Params good = r.p;
     r.p.bpm = r.p.masterDb = r.p.pitchMin = r.p.pitchMax = r.p.recGainDb = nan;
@@ -1933,7 +2192,7 @@ void testNotANumber()
     r.e->shapes.volume[0] = 1.0f;
     r.e->shapes.y[0] = 0.5f;
     r.e->shapes.tone[0] = r.e->shapes.drive[0] = r.e->shapes.stereo[0] = r.e->shapes.peak[0] = r.e->shapes.peakAt[0] = 0.0f;
-    r.e->shapes.quad[0][0] = 90.0f;
+    r.e->shapes.quad[0][0] = EDIT_SIZE;
     r.e->shapes.quad[0][3] = 0.0f;
     r.e->shapes.pointVolume[0][1] = 0.0f;
     r.run (r.frames (0.6));
@@ -2024,6 +2283,10 @@ int main (int argc, char** argv)
     testSampler();
     testOverdub();
     testUndo();
+    testVoicesOnce();
+    testVoicesMirror();
+    testVoicesMoving();
+    testVoicesRegion();
     testChance();
     testLoopsInTime();
     testHostSync();

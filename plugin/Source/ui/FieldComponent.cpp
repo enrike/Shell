@@ -346,7 +346,8 @@ Rectangle<float> FieldComponent::blinkArea (int i, int k) const
 {
     const auto q = model.pointsOf (i);
     const float sz = shapePx (i);
-    const auto at = toPx (model.positionOf (i)) + Point<float> (q[(size_t) (2 * k)] / EDIT_SIZE - 0.5f, q[(size_t) (2 * k + 1)] / EDIT_SIZE - 0.5f) * sz;
+    const auto in = k == Model::START ? Point<float> (START_X, START_Y) : Point<float> (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
+    const auto at = toPx (model.positionOf (i)) + (in / EDIT_SIZE - Point<float> (0.5f, 0.5f)) * sz;
     return Rectangle<float> (11.0f, 11.0f).withCentre (at);
 }
 
@@ -356,12 +357,12 @@ void FieldComponent::lookForStarts()
     const bool playing = model.isPlaying();
     blinked.clear();
     for (int i = 0; i < NUM_SHAPES; ++i)
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k <= Model::START; ++k)
         {
             auto& until = blinkUntil[(size_t) i][(size_t) k];
             const bool was = until > 0;
             const auto starts = model.pointStarts (i, k);
-            if (std::exchange (seenPoints[(size_t) i][(size_t) k], starts) != starts && playing && model.heard (i) && model.shapes[(size_t) i].on[(size_t) k]) until = now + BLINK_MS;
+            if (std::exchange (seenPoints[(size_t) i][(size_t) k], starts) != starts && playing && model.heard (i) && (k == Model::START || model.shapes[(size_t) i].on[(size_t) k])) until = now + BLINK_MS;
             else if (was && now >= until) until = 0;
             if (was != (until > 0)) blinked.add (blinkArea (i, k).getSmallestIntegerContainer().expanded (1));
         }
@@ -625,10 +626,10 @@ void FieldComponent::paintShape (Graphics& g, int i)
     const bool selected = model.selected.count (i) > 0;
     if (! g.clipRegionIntersects (drawn.expanded (selected ? 4.0f : 1.0f).withTrimmedTop (s.lock ? -12.0f : 0.0f).withTrimmedRight (s.lock ? -11.0f : 0.0f).getSmallestIntegerContainer())) return;   // only its line
     drawShape (g, r, model.pointsOf (i), s.on, col, 1.5f, s.fill.withMultipliedAlpha (a));
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k <= Model::START; ++k)
     {
-        if (! s.on[(size_t) k] || ! blinks (i, k)) continue;
-        g.setColour (QuadEditor::vertexColour (k));
+        if ((k != Model::START && ! s.on[(size_t) k]) || ! blinks (i, k)) continue;
+        g.setColour (k == Model::START ? col : QuadEditor::vertexColour (k));
         const auto b = blinkArea (i, k);
         Path square;   // standing on a corner (owner)
         square.addQuadrilateral (b.getCentreX(), b.getY(), b.getRight(), b.getCentreY(), b.getCentreX(), b.getBottom(), b.getX(), b.getCentreY());

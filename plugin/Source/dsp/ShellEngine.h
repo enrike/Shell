@@ -83,7 +83,8 @@ constexpr float MAX_MOVE_SPEED = 2.0f;    // how fast a shape's movements replay
     is the loop itself. Each one is a copy of the loop: across = how late, up / down = its pitch. */
 constexpr float START_X = 0.0f, START_Y = EDIT_SIZE * 0.5f;
 constexpr float POINT_MIN = -0.2072f * EDIT_SIZE, POINT_MAX = 1.2072f * EDIT_SIZE;   // a point before its shape is turned: the circle through the square's corners
-constexpr double COPY_MAX_BEATS = 2.0;    // how late a copy of the loop can be, in quarters of a beat
+constexpr double EARLY_BEATS = 1.0 / 16.0;   // loops in time: a sound this little longer than its beats is cut
+constexpr double NO_SOUND_BEATS = 2.0;    // what the points' window measures while the shape has no sound
 constexpr double COPY_MAX_ST = 12.0;      // and how far its pitch, up and down
 
 constexpr float MIN_DB = -60.0f, MAX_DB = 6.0f;   // volumes in dB, as the other apps; MIN_DB = silence
@@ -211,6 +212,7 @@ struct Status
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // its quad now (also with vertex paths)
     std::array<std::atomic<float>, NUM_SHAPES> level {};                    // 0..1 gain now (drawing)
     std::array<std::atomic<float>, NUM_SHAPES> playPos {};                  // 0..1 in the buffer
+    std::array<std::atomic<float>, NUM_SHAPES> passPos {};                  // where the loop is in the points' window, 0..1: of the sound (there and back: it goes back), or of the repetition of a loop in time; -1: silent
     std::array<std::atomic<uint32_t>, NUM_SHAPES> placed {};                // +1 when shape n gets a recording
     std::array<std::atomic<uint8_t>, NUM_SHAPES> hadBefore {};              // 1: it took the place of a sound, which BufferSlots::previous has once it has faded out; 2: no longer
     std::atomic<int32_t> samplerState { 0 };                                // SamplerState
@@ -220,6 +222,7 @@ struct Status
     std::atomic<int32_t> recBeats { 0 };                                    // its length in beats (the slot can change meanwhile)
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
     std::array<std::array<std::atomic<uint32_t>, 4>, NUM_SHAPES> pointStarts {};   // goes up each time a point of a shape begins to sound (not in the passes that chance leaves out)
+    std::array<std::atomic<uint32_t>, NUM_SHAPES> loopStarts {};            // and each time the loop itself does
     std::atomic<uint8_t> playing { 0 };
     std::atomic<uint8_t> synced { 0 };                                      // tempo and transport from the host
     std::atomic<float> bpm { DEFAULT_BPM };                                 // the tempo in use (host or own)
@@ -284,9 +287,14 @@ public:
     static void turnPoint (float& x, float& y, float degrees) noexcept;
     static void keepInside (float& x, float& y) noexcept;
     /** Copies, from where a point is in the edit area: its gain (from its volume; it fades out close to the starting point), how late in beats, and its pitch against the shape's, which
-        is at `shapeSt`: in semitones, or on the notes of the Scale grid. */
+        is at `shapeSt`: in semitones, or on the notes of the Scale grid. Late: 0 to 1 of a pass, so that the middle is half the sound whatever its length, its pitch and the tempo. */
     static float copyLevel (float x, float y, float volume) noexcept;
-    static double copyBeats (float x) noexcept;
+    static double copyShift (float x) noexcept;
+    /** The nearest place across on the beats of a sound that lasts `beats` (at the shape's own pitch 0): in quarters of a beat, or less in a short one; or its end. */
+    static float snapAcross (float x, double beats) noexcept;
+    static double stepFor (double beats) noexcept;
+    /** Loops in time: the beats from one repetition to the next, of a sound that lasts `sound` (grid: 1 beat, or a bar). What is left is silence. */
+    static double cycleBeats (double sound, int grid) noexcept;
     static double copyInterval (float y, double shapeSt, const Params& p) noexcept;
     /** Samples of one slot recording at this tempo. */
     static int slotSamples (int beats, double bpm, double sampleRate, int unit = 1) noexcept;   // unit: beats in each
@@ -326,16 +334,13 @@ private:
         }
         void clear() noexcept { ic1 = ic2 = Stereo(); }
     };
-    /** One more play head on the loop, tied to the main one: it starts again with every pass, `shift` of a pass later. */
+    /** The voice of a point: one more play head on the sound, that begins once in each pass of the loop. */
     struct Copy
     {
         Head head, tail;
-        bool waiting = false;           // the loop has just started: its first pass has not come yet
-        double shift = 0, last = 0;     // both 0..1 of a pass
-        double beats = 0;
         double st = 0;                  // the interval of `ratio`
         double ratio = 1;
-        float gain = 1, gainT = 1;      // this pass sounds, or it is left out (chance); glides to gainT
+        double fade = 1;                // of its crossfades, in samples
         std::array<double, 4> due {};   // loops in time: the beats where its next plays begin (NOT_DUE: none)
     };
     static constexpr double NOT_DUE = 1.0e18;
@@ -343,8 +348,13 @@ private:
     {
         std::array<Copy, 4> copies {};
         std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
-        double copyBeats[4] {}, copySt[4] {};
-        bool placed = false;            // the copies, since the loop started
+        double copyAt[4] {}, copySt[4] {};   // where they are across, 0..1: of the sound, or of the repetition of a loop in time
+        double copyWas[4] { -1, -1, -1, -1 };   // and where they were when the loop was looked at last
+        bool copyMoves[4] {};           // they replay a movement
+        double cycle = 1;               // how long that is, in beats (cycleBeats)
+        double passBeat = 0;            // where this repetition began
+        double passAt = -1;             // where the loop is across, as copyAt; -1: nowhere
+        double passWas = -1;            // where the loop was in its pass when the copies were looked at last; -1: it has just started
 
         float level[4] {}, levelT[4] {};    // glides to levelT
         float copyNorm = 1;
@@ -416,8 +426,11 @@ private:
         sound of one beat goes on every beat although its detune or its rounding makes it a little longer. True while there is something to play. */
     bool timeVoice (Voice& v, int s0, int s1, const Fold& fold, int grid) noexcept;
     void timeCopies (Voice& v, int s0, int s1) noexcept;
+    void startCopy (Voice& v, int k, int s0, int s1, double late, bool back = false) noexcept;   // late: how much of the sound has gone by already; back: from its end, as the loop comes back
+    void endCopy (Copy& c) noexcept;
+    static bool twice (double at) noexcept;
+    void followCopy (Voice& v, int k, int s0, int s1, double speed) noexcept;
     bool onGrid (int grid) const noexcept { return grid <= 1 || ! (std::abs (lastBeat - (double) grid * std::floor (lastBeat / (double) grid)) > 0.5); }   // the last beat seen
-    static constexpr double EARLY_BEATS = 1.0 / 16.0;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;
 
     std::array<Voice, NUM_SHAPES> voice {};
@@ -435,6 +448,7 @@ private:
 
     // clock and sampler
     double beatPos = 0, lastBeat = -1;   // lastBeat: the last beat whose edge was seen
+    double blockBeat = 0;                // where the block before began: when it goes back, the copies that were to come in time go
     bool beatEdge = false;               // this sample is the first one of a beat
     double beatNow = 0, beatStep = 0;    // where this sample is, in beats, and how far to the next one
     bool wasSyncedPlaying = false;

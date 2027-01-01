@@ -200,8 +200,10 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     };
 
     // ---------------- SHAPE
-    add ({ &shapeHead, &shapeBadge, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
+    add ({ &shapeHead, &shapeBadge, &pointsHead, &movementHead, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn });
+    pointsHead.setText ("POINT VOICES");
+    movementHead.setText ("MOVEMENT");
     fillLbl.setText ("Fill");
     randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
     randomFillBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomFill (k); };
@@ -477,7 +479,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- the cards (guide §3): they move, and all but SAMPLING fold (owner)
     std::vector<Component*> shapeBody;
     for (auto& b : shapeButtons) shapeBody.push_back (b.get());
-    for (Component* c : std::initializer_list<Component*> { &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn,
+    for (Component* c : std::initializer_list<Component*> { &pointsHead, &movementHead, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn,
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
                           &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn })
         shapeBody.push_back (c);
@@ -993,33 +995,42 @@ int InspectorContent::layShape (Rectangle<int> area)
             shapeButtons[(size_t) i]->setBounds (ix + i * (bw + gap), y, i == NUM_SHAPES - 1 ? ix + iw - (ix + i * (bw + gap)) : bw, bw + 2);
         y += bw + 2 + 6;
     }
+    // what each shape is; then what its points do, and its movement, each under its name (owner, 2027-01-01); last, its sound
+    at.rowOf ({ &muteBtn, &soloBtn, &lockBtn }, btnH);
+    y += 4;
+    at.rowOf ({ &reverseBtn, &startBtn }, btnH);   // how its loop goes
+    y += 4;
+    at.labelled (volLbl, volSlider, &volVal, 52, 56, 20);
+    y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
+    at.labelled (detuneLbl, detuneSlider, &detuneVal, 52, 56, 20);
+    y += 3;
+    fillLbl.setBounds (ix, y + 2, 52, 20);
+    fillSwatch.setBounds (ix + 64, y + 2, 34, 20);
+    randomFillBtn.setBounds (ix + 64 + 34 + 8, y, iw - 64 - 34 - 8, btnH);
+    y += btnH;
+    auto part = [&] (Txt& name)
+    {
+        sep();
+        name.setBounds (ix, y - 2, iw, 12);
+        y += 12 + 1;
+    };
+    part (pointsHead);
     // the values of the points, whose window is over the field (ShellEditor::placeSquare)
     values.setBounds (ix, y, iw / 2, 13);
     values2.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
     y += 13;
     values3.setBounds (ix, y, iw / 2, 13);
     values4.setBounds (ix + iw / 2, y, iw - iw / 2, 13);
-    y += 13 + 5;
-    at.rowOf ({ &editPathsBtn, &clearMoveBtn }, btnH);
-    y += 4;
-    at.rowOf ({ &muteBtn, &soloBtn, &reverseBtn, &startBtn }, btnH);
-    y += 4;
-    at.rowOf ({ &lockBtn, &resetBtn, &randomBtn }, btnH);
-    y += 4;
-    at.labelled (volLbl, volSlider, &volVal, 52, 56, 20);
-    y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
-    at.labelled (detuneLbl, detuneSlider, &detuneVal, 52, 56, 20);
-    y += 1;
+    y += 13 + 1;
     at.labelled (chanceLbl, chanceSlider, &chanceVal, 52, 56, 20);
     y += 1;
     at.labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
-    y += 1;
-    at.labelled (speedLbl, speedSlider, &speedVal, 52, 56, 20);
     y += 3;
-    fillLbl.setBounds (ix, y + 2, 52, 20);
-    fillSwatch.setBounds (ix + 64, y + 2, 34, 20);
-    randomFillBtn.setBounds (ix + 64 + 34 + 8, y, iw - 64 - 34 - 8, btnH);
-    y += btnH;
+    at.rowOf ({ &resetBtn, &randomBtn }, btnH);   // of the points only
+    part (movementHead);
+    at.rowOf ({ &editPathsBtn, &clearMoveBtn }, btnH);
+    y += 3;
+    at.labelled (speedLbl, speedSlider, &speedVal, 52, 56, 20);
     sep();
     region.setBounds (ix, y, iw, RegionSection::kHeight);
     y += RegionSection::kHeight + 4;
