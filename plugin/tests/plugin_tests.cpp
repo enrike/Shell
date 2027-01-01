@@ -2251,6 +2251,19 @@ struct Runner : private Timer
                             check (std::abs (at - 0.5f) < 1e-3f + (each > 30 ? 0.01f : 0.0f), "half way in a sound of " + String (each) + " beats: " + q.model.copyText (0, 0));
                             if (shots != File()) { auto f = shots.getChildFile ("beats-" + String (++k) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (sq.getBounds(), true, 2.0f), os); }
                         }
+                        {
+                            // Mirror: there and back, twice the beats, with a line where it turns; the playhead goes on to the right
+                            sound (3.5);
+                            const auto at = q.model.shapes[0].quad[0];
+                            q.model.setWay (0, Shape::Way::Mirror);
+                            const auto r = sq.ruler();
+                            const auto im = ed->createComponentSnapshot (sq.getBounds());
+                            const int turn = (int) sq.soundArea().getCentreX();
+                            check (is (r.sound, 7) && is (r.beats, 7) && exactlyEqual (q.model.shapes[0].quad[0], at) && QuadEditor::contrast (im.getPixelAt (turn, QuadEditor::BAR + 1), im.getPixelAt (turn + 4, QuadEditor::BAR + 1)) > 1.5f,
+                                   "the points' window with Mirror: the sound there and back, and where it turns");
+                            if (shots != File()) { auto f = shots.getChildFile ("mirror-window.png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (sq.getBounds(), true, 2.0f), os); }
+                            q.model.setWay (0, Shape::Way::Forward);
+                        }
                         sound (3.5);
                         sq.mouseDown (mouseAt (sq, sq.toPx (EDIT_SIZE * 0.5f, q.model.shapes[0].quad[1])));
                         sq.mouseDrag (dragAt (sq, sq.toPx (EDIT_SIZE * 0.5f, 100), { (float) sq.getWidth() - 4.0f, 60.0f }));

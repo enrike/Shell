@@ -201,6 +201,12 @@ public:
                     g.setColour (ink.withMultipliedAlpha (0.45f));
                     g.fillRect (juce::Rectangle<float> (end, (float) BAR, (float) getWidth() - 1.0f - end, (float) getHeight() - 1.0f - BAR));
                 }
+                if (model.shapes[(size_t) i].mirror)   // there and back: a pass is twice the sound, and here it turns
+                {
+                    g.setColour (ink);
+                    const float turn = std::floor (sound.getCentreX());
+                    for (float y = (float) BAR; y < (float) getHeight() - 16.0f; y += 7.0f) g.fillRect (turn, y, 1.0f, 4.0f);
+                }
                 g.setColour (ink);
                 g.fillRect (juce::Rectangle<float> (end, (float) BAR, 2.0f, (float) getHeight() - 1.0f - BAR));
             }
