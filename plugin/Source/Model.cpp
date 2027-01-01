@@ -2259,7 +2259,7 @@ void Model::resetToDefault()
     notifySettings();
     notifyShapes();
     setSolo (false);
-    notifyToast ("Reset to default: every setting (shapes, scenes, buffers and sessions kept).");
+    notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");
 }
 
 // ---------------------------------------------------------------- plugin state

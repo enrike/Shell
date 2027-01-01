@@ -286,7 +286,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     lockBtn.onClick = [this] { toggleOnCard (2); };
     importBtn.setTooltip ("Import an audio file into the shape's buffer, instead of recording it. The next round of sampling records over it, unless the shape is protected (Protect). Also: drop audio files on the window. Acts on the selected shapes, or on all of them when none is selected.");
     importBtn.onClick = [this] { if (onImport) onImport (model.cardTargets()); };
-    clearSoundBtn.setTooltip ("Empty the shape's buffer; the shape, its effect and its movements stay. Acts on the selected shapes, or on all of them when none is selected (then it asks: click twice).");
+    clearSoundBtn.setTooltip ("Empty the shape's buffer; the shape, its points and its movements stay. Acts on the selected shapes, or on all of them when none is selected (then it asks: click twice).");
     clearSoundBtn.asks = [this] { return model.cardActsOnAll(); };
     clearSoundBtn.minGapMs = 600;
     clearSoundBtn.onConfirm = [this] { model.clearSound (model.cardTargets()); };
@@ -349,12 +349,12 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     resetDefaultsBtn.onConfirm = [this] { model.resetToDefault(); };
 
     // ---------------- SCENES
-    add ({ &scenesHead, &scenesBadge, &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal });
+    if (withScenes) add ({ &scenesHead, &scenesBadge, &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal });
     for (int i = 0; i < NUM_SCENES; ++i)
     {
         sceneButtons.push_back (std::make_unique<SceneButton> (model, i));
         sceneButtons.back()->setTooltip ("Scene " + String (i + 1) + ": how the eight shapes are (place, points, volume, colour, movements...), without their sounds. Click to choose it, double-click to load it. Right-click: load, save, empty");
-        addAndMakeVisible (*sceneButtons.back());
+        if (withScenes) addAndMakeVisible (*sceneButtons.back());
     }
     loadSceneBtn.setTooltip ("The shapes go to the scene chosen, in the time below. Sounds and sampling go on as they are");
     loadSceneBtn.onClick = [this] { model.loadScene (model.scene); };
@@ -487,7 +487,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
     std::vector<Component*> scenesBody { &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal };
     for (auto& b : sceneButtons) scenesBody.push_back (b.get());
-    cards.add ("scenes", scenesBody, [this] (Rectangle<int> r) { return layScenes (r); });
+    if (withScenes) cards.add ("scenes", scenesBody, [this] (Rectangle<int> r) { return layScenes (r); });
     cards.add ("sessions", {}, [this] (Rectangle<int> r) { return laySessions (r); });
     cards.add ("settings", {}, [this] (Rectangle<int> r) { return laySettings (r); });
     cards.onHeight = [this] { model.cardOrder = cards.getOrder(); setCardOpen (-1, true); };   // the order first, or the next sync puts the old one back
@@ -608,7 +608,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     if (model.cardActsOnAll())
     {
         shapeBadge.set ("ALL SHAPES", Badge::Tone::all);
-        shapeBadge.setTooltip (none ? "No shape selected: this card acts on all eight (select one to edit its square and region)"
+        shapeBadge.setTooltip (none ? "No shape selected: this card acts on all eight (select one to edit its points and region)"
                                     : "All eight shapes are selected: this card acts on all of them");
     }
     else if (one)
@@ -892,6 +892,7 @@ void InspectorContent::paint (Graphics& g)
     // the folding cards' triangles: closed ▸, open ▾ (8 px, before the title)
     for (int card = 0; card < 4; ++card)
     {
+        if (card == 3 && ! withScenes) continue;
         const bool open = card == 0 ? model.sessionsOpen : card == 1 ? model.settingsOpen : card == 2 ? model.shapeOpen : model.scenesOpen;
         const auto c = Rectangle<float> ((float) foldLine (card).getX() + 10.0f, (float) foldLine (card).getY() + (float) FoldHead::kPad + 3.0f, 8.0f, 8.0f);
         Path tri;

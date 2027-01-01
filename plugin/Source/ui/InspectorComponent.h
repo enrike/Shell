@@ -114,6 +114,8 @@ public:
     // for the tests
     ixi::ui::Badge shapeBadge;                                   // SHAPE 3 GREEN / 3 SHAPES / ALL SHAPES
     std::vector<std::unique_ptr<ShapeButton>> shapeButtons;
+    /** The SCENES card is hidden for now (owner, 2027-01-01: to think well about it later). What it does stays in the model, and the sessions keep the scenes that they have. Before the editor is made. */
+    static inline bool withScenes = false;
     std::vector<std::unique_ptr<SceneButton>> sceneButtons;
     ixi::ui::StyledButton loadSceneBtn { "Load", ixi::ui::StyledButton::dark(), 11.0f };
     ixi::ui::ConfirmButton saveSceneBtn { "Save", ixi::ui::StyledButton::normal(), 11.0f };   // asks before it writes over one

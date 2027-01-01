@@ -25,6 +25,8 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 
 ## Scenes: what may follow
 
+**Hidden since 2027-01-01** (owner: to think well about it later, and whether it gives something to the other apps too). To show the card again: `InspectorContent::withScenes`, and its part of the help (in git, before that day).
+
 The scenes are done (DECISIONS). Perhaps: keys, MIDI notes or the host to call them; going from one to the next by themselves every so many bars. The guide's session has been told how they
 are, to evaluate for the owner in which other apps they are worth having (2027-01-01).
 
