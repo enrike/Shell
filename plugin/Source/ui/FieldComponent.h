@@ -133,6 +133,7 @@ private:
     struct Handles { size_t size = 0; double duration = 0; std::vector<int> at; };
     mutable std::array<Handles, NUM_SHAPES> handles;        // worked out once for each recording: they stay while it is edited
     ClickOrDrag clickOrDrag;                                // Drag::Shapes
+    std::vector<std::pair<int, juce::Point<float>>> dragGiven;  // the same with the heights that they had been given (Esc)
     std::vector<std::pair<int, juce::Point<float>>> dragFrom;   // index -> normalised position at mouse down
     juce::Rectangle<float> box;
     bool boxAdds = false, moved = false, clickedInGroup = false, modClick = false, addedOnDown = false;

@@ -56,7 +56,7 @@ inside a DAW, on Windows, macOS and Linux.
   its slots start on the song's beats.
 - **Full screen** (V, F11 or the last icon of the top bar): only the field, for playing live or projecting; in a plugin the field fills the
   plugin's window. Esc (or V, F11) comes back without stopping the sound.
-- **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid. There are 16
+- **Pitch Grid.** Off, Cents, Scale or Harmonic, as in the other ixi apps: a dragged shape sticks to the grid, and with Scale or Harmonic the ones that stand still go to their nearest note. There are 16
   scales; Pelog's notes lie between the semitones.
 - **Background image**: a score, a graphic score, a map or a photo behind the field, to play over it (Image in
   SETTINGS, or drop a PNG / JPG on the window). It is only seen; sessions link the file.

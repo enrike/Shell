@@ -321,6 +321,11 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **No Effects on / off** (2027-01-01, owner: it makes no sense): since the effects are out it only switched off the points and the fills. The parameter is gone too (nothing is released yet); a session
   that had it off now sounds with its points and fills.
 - **The points' window can be moved** (2027-01-01, owner), by a strip at its top, as inside it a drag moves the points. By default it is 10 px more to the left.
+- **What stands still goes to its note** (2027-01-01, owner, decided in the guide's session and tried here first): with Scale or Harmonic a still shape is seen at the height of the note that it plays
+  (`Model::noteHeight`), in a glide of 150 ms. The height that the user gave stays in `Shape::y`, and the engine and the sessions have that one: no sound changes, trying scales does not carry a shape
+  away, and Grid Off or Pitch OFF brings it back. A new height is given by a drag, or by the arrows, which with notes go to the next one; moving a shape only sideways keeps the height given.
+  A recorded movement goes on as it was; when it stops or is cleared, the shape goes to its note. Esc in a drag puts back the height given too. **Cents** is as before: only a drag sticks
+  to it, the sound stays as placed. A host that automates Grid, Scale or Pitch Range gets nothing back: the glide is only drawing.
 - **Ctrl + drag records a movement, and no longer M** (2026-12-31, owner: on a laptop's trackpad M + drag did not move the shape). Linux stops the trackpad while a letter is held, not while Ctrl, Shift,
   Alt or Super is (libinput 1.25, `tp_key_is_modifier` in evdev-mt-touchpad.c). Not kept: M pressed before the drag, as in the first Lauki (one could not tell when it was on). Ctrl + click still adds to
   the selection or takes out: only a drag records, and of a shape that was not selected, that one alone.

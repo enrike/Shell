@@ -421,8 +421,47 @@ float Model::bpmNow() const
 Point<float> Model::positionOf (int i) const
 {
     const auto& s = shapes[(size_t) i];
-    if (! s.moving()) return { s.x, s.y };
+    if (! s.moving())
+    {
+        auto& gl = glides[(size_t) i];
+        const float to = noteHeight (s.y);
+        const double now = Time::getMillisecondCounterHiRes();
+        auto at = [&gl, now]
+        {
+            const float t = (float) jlimit (0.0, 1.0, (now - gl.start) / NOTE_GLIDE_MS);
+            return gl.from + (gl.to - gl.from) * t * t * (3.0f - 2.0f * t);
+        };
+        if (! exactlyEqual (gl.given, s.y)) gl = { s.y, to, to, 0.0 };      // it has been placed: there at once
+        else if (! exactlyEqual (gl.to, to)) gl = { s.y, at(), to, now };   // the note has changed
+        return { s.x, at() };
+    }
     return { engine.status.x[(size_t) i].load (relaxed), engine.status.y[(size_t) i].load (relaxed) };
+}
+
+float Model::noteHeight (float y) const
+{
+    const auto p = engineParams();
+    if (! p.pitchOn || (p.pitchGrid != PitchGrid::Scale && p.pitchGrid != PitchGrid::Harmonic)) return y;   // Cents: a drag sticks to it, the sound stays as placed
+    return ShellEngine::yForPitch (ShellEngine::pitchFor (y, p), p);
+}
+
+bool Model::gliding() const
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    bool any = false;
+    for (int i = 0; i < NUM_SHAPES; ++i)   // all of them: being asked is what makes them set off
+    {
+        if (shapes[(size_t) i].moving()) continue;
+        positionOf (i);
+        any = any || now - glides[(size_t) i].start < NOTE_GLIDE_MS;
+    }
+    return any;
+}
+
+double Model::pitchOfShape (int i) const
+{
+    const auto& s = shapes[(size_t) i];
+    return pitchOf (s.moving() ? positionOf (i).y : s.y);
 }
 
 std::array<float, 8> Model::turned (std::array<float, 8> q, float degrees)
@@ -543,14 +582,15 @@ void Model::show (int i)
     notifySelection();
 }
 
-void Model::moveShapes (const std::vector<std::pair<int, Point<float>>>& positions)
+void Model::moveShapes (const std::vector<std::pair<int, Point<float>>>& positions, bool given)
 {
     for (auto& [i, p] : positions)
     {
         auto* s = getShape (i);
         if (s == nullptr) continue;
         s->x = jlimit (0.0f, 1.0f, p.x);
-        s->y = jlimit (0.0f, 1.0f, p.y);
+        const float y = jlimit (0.0f, 1.0f, p.y);
+        if (given || std::abs (y - noteHeight (s->y)) > 1e-5f) s->y = y;   // only moved sideways: the height that it was given stays
         pushShape (i);
     }
     notifyShapes();
@@ -568,7 +608,19 @@ void Model::nudgeSelected (float dx, float dy)
         dy = jlimit (-p.y, 1.0f - p.y, dy);
     }
     std::vector<std::pair<int, Point<float>>> pos;
-    for (int i : selected) pos.push_back ({ i, positionOf (i) + Point<float> (dx, dy) });
+    for (int i : selected)
+    {
+        const auto& s = shapes[(size_t) i];
+        const float from = noteHeight (s.y);   // not from where it is on its way to its note
+        float y = from + dy;
+        if (std::abs (dy) > 1e-7f)
+        {
+            // with notes: to the next one that way at least, or a small step would always fall back onto its own
+            while (std::abs (noteHeight (y) - from) < 1e-5f && y > 0 && y < 1) y += dy > 0 ? 0.002f : -0.002f;
+            y = noteHeight (jlimit (0.0f, 1.0f, y));
+        }
+        pos.push_back ({ i, { s.x + dx, y } });
+    }
     moveShapes (pos);
 }
 
@@ -658,7 +710,7 @@ String Model::copyText (int i, int k) const
     const auto q = pointsOf (i);
     if (! shapes[(size_t) i].on[(size_t) k]) return "off";
     const auto p = engineParams();
-    const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], ShellEngine::pitchFor (positionOf (i).y, p), p);
+    const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], pitchOfShape (i), p);
     const int quarters = roundToInt (ShellEngine::copyBeats (q[(size_t) (2 * k)]) * 4.0);
     static const char* const parts[4] = { "", "1/4", "1/2", "3/4" };
     String late = quarters >= 4 ? String (quarters / 4) : String();
@@ -758,6 +810,7 @@ void Model::stopMovement (int i)
     pool.setMovePath (i, nullptr);
     s->x = now.x;
     s->y = now.y;
+    glides[(size_t) i] = { now.y, now.y, now.y, 0.0 };   // still now: from here to its note
     pushShape (i);
     notifyShapes();
 }
@@ -1301,9 +1354,8 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     {
         const int i = s.index;
         auto o = std::make_unique<DynamicObject>();
-        const auto pos = positionOf (i);
-        o->setProperty ("x", r4 (s.moving() ? s.x : pos.x));
-        o->setProperty ("y", r4 (s.moving() ? s.y : pos.y));
+        o->setProperty ("x", r4 (s.x));
+        o->setProperty ("y", r4 (s.y));   // the height given, not its note's
         Array<var> points;   // one entry for each of the four: null = no such point
         for (size_t k = 0; k < 4; ++k)
         {

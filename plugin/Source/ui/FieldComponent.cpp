@@ -263,7 +263,7 @@ void FieldComponent::updateFrameRate()
 {
     // 60 frames a second while something moves, 30 while a shape sounds (the oscilloscope under it) or a slot records (its bar falls), 15 otherwise. Only on a change: startTimer begins its wait again, and
     // the mouse moving over the field would hold every frame back.
-    bool moving = drag != Drag::None;
+    bool moving = drag != Drag::None || model.gliding();
     for (const auto& s : model.shapes) moving = moving || s.moving() || s.vertexMoving();
     bool sounding = model.recSlot() >= 0;
     if (! moving && model.isPlaying())
@@ -277,7 +277,7 @@ FieldComponent::Frame FieldComponent::nextFrame()
     // Drawing the whole field, 30 or 60 times a second, is most of what the app costs: with everything still only the lines under the shapes and the metronome's dot
     // change, and of what moves, its shape. Idle, nothing is drawn.
     const double now = Time::getMillisecondCounterHiRes();
-    bool whole = drag != Drag::None || recordingPath || ! dropTo.empty() || model.isLoading() || now - finishedAt < FINISHED_MS + 100.0;
+    bool whole = drag != Drag::None || recordingPath || ! dropTo.empty() || model.isLoading() || model.gliding() || now - finishedAt < FINISHED_MS + 100.0;
     bool parts = model.isPlaying() || model.isSampling();
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
@@ -823,16 +823,14 @@ bool FieldComponent::cancelDrag()
 {
     if (drag == Drag::None) return false;
     const auto what = drag;
-    const auto from = dragFrom;
+    const auto back = dragGiven;
     const auto stopped = std::move (stoppedPaths);
     recordingPath = false;   // a movement being recorded is dropped
     paths.clear();
     endDrag();
     if (what == Drag::Shapes && (moved || ! stopped.empty()))
     {
-        std::vector<std::pair<int, Point<float>>> back;
-        for (auto& [index, p] : from) back.push_back ({ index, p });
-        model.moveShapes (back);
+        model.moveShapes (back, true);
         model.setMovePaths (stopped);   // the ones that were moving go on
     }
     else if (what == Drag::PathPoint && moved && model.shapes[(size_t) pathPoint.shape].movePath.t.size() == pathWas.t.size()) model.changeMovePath (pathPoint.shape, pathWas);
@@ -859,6 +857,7 @@ void FieldComponent::grabShapes (bool stop)
 {
     // a drag stops the shapes that move; a click does not (owner: they lost their movement)
     dragFrom.clear();
+    dragGiven.clear();
     for (int i : model.selected)
     {
         if (stop && model.shapes[(size_t) i].moving())
@@ -866,7 +865,10 @@ void FieldComponent::grabShapes (bool stop)
             stoppedPaths.push_back ({ i, model.shapes[(size_t) i].movePath });
             model.stopMovement (i);
         }
-        dragFrom.push_back ({ i, model.positionOf (i) });
+        const auto at = model.positionOf (i);
+        const auto& s = model.shapes[(size_t) i];
+        dragFrom.push_back ({ i, { at.x, s.moving() ? at.y : model.noteHeight (s.y) } });
+        dragGiven.push_back ({ i, s.moving() ? at : Point<float> (s.x, s.y) });
     }
 }
 
@@ -1239,7 +1241,7 @@ String FieldComponent::getTooltip()
     String t;
     t << "Shape " << (i + 1) << " (" << SHAPE_COLOUR_NAMES[i] << ")" << (s.mute ? ", muted" : model.heard (i) ? "" : ", left out by Isolate") << (s.lock ? ", protected" : "")
       << (s.reverse ? ", reversed" : "") << "\n"
-      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOf (pos.y)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
+      << "pitch: " << (p.pitchOn ? formatPitch (model.pitchOfShape (i)) : String ("off")) << (p.pitchOn && s.detune > 0 ? ", detune +/-" + String (roundToInt (s.detune * 100.0f)) + " ct" : String()) << "\n"
       << "pan: " << (std::abs (pan) < 0.005f ? String ("centre") : (pan < 0 ? "L " : "R ") + String (std::abs (pan), 2)) << "\n"
       << "volume: " << (gain > 0 ? formatDb (Decibels::gainToDecibels (gain)) : formatDb (MIN_DB)) << " (mouse wheel)\n"
       << "buffer: " << (model.bufferSeconds (i) > 0 ? formatSeconds (model.bufferSeconds (i)) + (model.info[(size_t) i].name.isNotEmpty() ? " (" + model.info[(size_t) i].name + ")" : String())
