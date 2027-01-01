@@ -2476,6 +2476,27 @@ struct Runner : private Timer
                             m.selectOnly (2);
                             setSquare (m, 2, { EDIT_SIZE * 0.3f, EDIT_SIZE * 0.25f, EDIT_SIZE * 0.8f, EDIT_SIZE * 0.8f, EDIT_SIZE * 0.8f, EDIT_SIZE * 0.2f, EDIT_SIZE * 0.3f, EDIT_SIZE * 0.75f });
                             snapshot ("no_crossing.png");
+                            {
+                                // a point flashes when it begins to sound, only that one, and not with the shape muted
+                                auto& qe = editor->getInspector().content.quad;
+                                const bool was = m.param ("play") > 0.5f;
+                                auto& starts = proc->engine.status.pointStarts[2];
+                                m.setPlaying (true);
+                                qe.lookForStarts (true);
+                                const bool before = qe.flash (1) >= 1.0f;
+                                ++starts[1];
+                                const bool goesOn = qe.lookForStarts (true);
+                                const bool one = qe.flash (1) < 1.0f && qe.flash (0) >= 1.0f && qe.flash (2) >= 1.0f;
+                                Thread::sleep (60);
+                                snapshot ("point_flash.png");
+                                Thread::sleep (250);
+                                m.setMute (2, true);
+                                ++starts[1];
+                                const bool rests = ! qe.lookForStarts (true) && qe.flash (1) >= 1.0f;
+                                m.setMute (2, false);
+                                check (before && goesOn && one && rests, "points: one flashes when it begins to sound, and none with the shape muted (" + String ((int) before) + String ((int) goesOn) + String ((int) one) + String ((int) rests) + ")");
+                                m.setPlaying (was);
+                            }
                             m.setPoints (2, was.quad, was.on);
                         }
                         {

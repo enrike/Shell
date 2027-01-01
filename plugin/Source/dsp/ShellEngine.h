@@ -216,6 +216,7 @@ struct Status
     std::atomic<float> recProgress { 0 };                                   // 0..1 of that recording
     std::atomic<int32_t> recBeats { 0 };                                    // its length in beats (the slot can change meanwhile)
     std::atomic<int32_t> lastRecorded { -1 };                               // the slot that has just recorded
+    std::array<std::array<std::atomic<uint32_t>, 4>, NUM_SHAPES> pointStarts {};   // goes up each time a point of a shape begins to sound (not in the passes that chance leaves out)
     std::atomic<uint8_t> playing { 0 };
     std::atomic<uint8_t> synced { 0 };                                      // tempo and transport from the host
     std::atomic<float> bpm { DEFAULT_BPM };                                 // the tempo in use (host or own)

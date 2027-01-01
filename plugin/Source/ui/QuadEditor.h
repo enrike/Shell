@@ -50,6 +50,36 @@ public:
     juce::Point<float> toPx (float x, float y) const { const auto a = area(); return { a.getX() + x * scale(), a.getY() + y * scale() }; }
     juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = area(); return { (p.x - a.getX()) / scale(), (p.y - a.getY()) / scale() }; }
 
+    static constexpr double FLASH_MS = 260.0;
+    static constexpr float FLASH_RADIUS = 18.0f;
+    /** 0..1 since point k of the shown shape began to sound; 1: it is over. */
+    float flash (int k) const { return (float) juce::jlimit (0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - flashAt[(size_t) k]) / FLASH_MS); }
+
+    /** The points of the shown shape that have begun to sound. Only round them is painted. True while there may be more. */
+    bool lookForStarts (bool showing)
+    {
+        const int i = model.shown;
+        const auto& s = model.shapes[(size_t) i];
+        const bool sounding = showing && model.isPlaying() && model.heard (i);
+        const auto q = model.pointsOf (i);
+        const bool same = std::exchange (flashesOf, i) == i;
+        bool any = false;
+        for (int k = 0; k < 4; ++k)
+        {
+            const auto n = (size_t) k;
+            const auto starts = model.pointStarts (i, k);
+            const bool began = std::exchange (seenStarts[n], starts) != starts;
+            if (! same) flashAt[n] = 0;
+            if (! s.on[n]) continue;
+            any = true;
+            if (same && began && sounding) flashAt[n] = juce::Time::getMillisecondCounterHiRes();
+            const bool on = flash (k) < 1.0f;
+            if (on || flashing[n]) repaint (juce::Rectangle<float> (2.0f * FLASH_RADIUS + 4.0f, 2.0f * FLASH_RADIUS + 4.0f).withCentre (toPx (q[2 * n], q[2 * n + 1])).getSmallestIntegerContainer());
+            flashing[n] = on;   // once more when it is over, to take it away
+        }
+        return any && sounding;
+    }
+
     static constexpr int START = 4;   // the starting point, for pointAt
     /** The point (0..3) under the pointer, START, or -1. */
     int pointAt (juce::Point<float> px) const
@@ -115,6 +145,15 @@ public:
             g.setColour (vertexColour (k));
             const float vol = s.pointVolume[(size_t) k], rad = 2.5f + 3.5f * vol;   // its volume
             g.fillEllipse (p.x - rad, p.y - rad, 2.0f * rad, 2.0f * rad);
+            if (const float t = flash (k); t < 1.0f)   // it has just begun to sound: a flash and a ring that opens, in its colour (guide, "Trigger feedback")
+            {
+                const float halo = rad + 5.0f, ring = rad + 2.0f + (FLASH_RADIUS - rad - 3.0f) * t;
+                g.setColour (vertexColour (k).withAlpha (0.55f * (1.0f - t)));
+                g.fillEllipse (p.x - halo, p.y - halo, 2.0f * halo, 2.0f * halo);
+                g.setColour (vertexColour (k).withAlpha (0.9f * (1.0f - t)));
+                g.drawEllipse (p.x - ring, p.y - ring, 2.0f * ring, 2.0f * ring, 2.0f);
+                g.setColour (vertexColour (k));
+            }
             if (moving)   // it replays a movement: a red ring
             {
                 g.setColour (juce::Colour (0xffdc2626));
@@ -345,8 +384,9 @@ private:
         // the quad repaints when the model changes; here the recording, and the vertices that move by themselves
         if (recording) record();
         const bool moving = isShowing() && model.shapes[(size_t) model.shown].vertexMoving();
+        const bool flashes = lookForStarts (isShowing());
         if (moving) repaint();
-        const int ms = 1000 / (moving || ! targets.empty() ? 60 : 15);
+        const int ms = 1000 / (moving || ! targets.empty() ? 60 : flashes ? 30 : 15);
         if (getTimerInterval() != ms) startTimer (ms);
     }
 
@@ -383,6 +423,10 @@ private:
     bool dragged = false;   // more than a click
     bool recording = false;
     double recStart = 0;
+    int flashesOf = -1;
+    std::array<juce::uint32, 4> seenStarts {};
+    std::array<double, 4> flashAt {};
+    std::array<bool, 4> flashing {};
 };
 
 } // namespace shell

@@ -1275,6 +1275,7 @@ void testLoopsInTime()
         r.run (beat * 61);
         int loop = 0, point = 0;
         for (int k = 0; k < 60; ++k) { loop += level (r, (k + 0.15) * beat + lat (r)) > 0.1f; point += level (r, (k + 0.65) * beat + lat (r)) > 0.05f; }
+        check ((int) r.e->status.pointStarts[0][0].load() == point || (int) r.e->status.pointStarts[0][0].load() == point + 1, "in time: a start is told for each time the point sounds");
         check (loop == 60 && point > 15 && point < 45, "in time: chance leaves out the point, never the loop (" + std::to_string (loop) + " and " + std::to_string (point) + " of 60)");
     }
     {
@@ -1332,6 +1333,8 @@ void testChance()
         }
         int often = 0, lowest = 99;
         for (auto& [level, n] : levels) { often += n > 10; lowest = std::min (lowest, level); }
+        const double told = (double) r->e->status.pointStarts[0][0].load() / 400.0;
+        check (std::abs (told - chance) < 0.1 && r->e->status.pointStarts[0][2].load() == 0, "chance: the starts that are told are those that sound (" + std::to_string (told) + ")");
         check (levels.size() == 4 && often == 4 && lowest == 0, "chance " + std::to_string (chance) + ": none, one, the other or both points, never by halves (" + std::to_string (levels.size()) + " levels)");
         check (std::abs (mean - chance) < 0.1, "chance " + std::to_string (chance) + ": as often as it says (" + std::to_string (mean) + ")");
         check (maxStep (*r, 0.1) < 0.02f, "chance: no click when a point is left out");

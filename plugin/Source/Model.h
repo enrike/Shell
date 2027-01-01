@@ -283,6 +283,7 @@ public:
     void setSlotOn (int slot, bool on);
 
     // ---- play and sampling ----
+    uint32_t pointStarts (int shape, int point) const { return engine.status.pointStarts[(size_t) shape][(size_t) point].load (std::memory_order_relaxed); }   // each time it begins to sound
     bool isPlaying() const;                        // as the engine plays (the host's transport when synced)
     void setPlaying (bool on);                     // Stop also stops sampling
     void togglePlay() { setPlaying (! flag ("play")); }

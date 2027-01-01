@@ -702,6 +702,7 @@ void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
             if (h.on) end();   // lower than the loop, it may not have ended
             c.tail.amp *= c.gain;
             c.gain = c.gainT = 1.0f;
+            status.pointStarts[(size_t) (&v - voice.data())][(size_t) k].fetch_add (1, std::memory_order_relaxed);
             c.st = v.copySt[k];
             c.ratio = std::exp2 (c.st / 12.0);
             h = {};
@@ -740,7 +741,11 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
         const bool first = c.waiting;
         if (first && ! again && c.shift > 0) continue;
         c.waiting = false;
-        if (first || again) c.gainT = drawChance (v) ? 1.0f : 0.0f;
+        if (first || again)
+        {
+            c.gainT = drawChance (v) ? 1.0f : 0.0f;
+            if (c.gainT > 0) status.pointStarts[(size_t) (&v - voice.data())][(size_t) k].fetch_add (1, std::memory_order_relaxed);
+        }
         if (first) c.gain = c.gainT;
 
         // Higher than the loop it gets to the end before, and begins again; lower, it is cut: either way it starts with the loop's next pass
