@@ -1151,22 +1151,79 @@ void testOverdub()
         r.run (beat * 2, 256, [&] (long) { r.pool.collect(); });
         check (near (at(), 0.1, 1e-5), "overdub off: a recording replaces the sound");
     }
-    {   // the sound changed in the middle (an import, or emptied), or the shape protected: nothing freed is read, and the next shape gets it
+    {   // the sound changed in the middle (an import, emptied, undone): the slot begins again at the next beat, on top of the new one; nothing freed is read
         SamplerRig r;
-        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = 2; r.e->shapes.locked[(size_t) n] = n < 2 ? 0 : 1; }
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = 2; r.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
         r.shape (0, 0.5f, 0.0f, makeBuffer (beat * 3, SR, [] (int) { return 0.4f; }));
         r.pool.ensureBlanks (beat * 4, SR);
         r.input = [] (long) { return 0.1f; };
         r.p.overdub = true;
         r.p.sampling = true;
-        r.run (beat, 256, [&] (long) { r.pool.collect(); });
+        auto collect = [&] (long) { r.pool.collect(); };
+        r.run (beat / 2, 256, collect);
         r.shape (0, 0.5f, 0.0f, makeBuffer (beat, SR, [] (int) { return 0.2f; }));
-        r.run (beat / 2, 256, [&] (long) { r.pool.collect(); });
-        r.e->shapes.locked[0] = 1;
-        r.run (r.e->latency() + 10 + beat / 2, 256, [&] (long) { r.pool.collect(); });
-        const auto* b = r.pool.bufferOf (1);
-        check (r.e->status.placed[0].load() == 0 && r.e->status.placed[1].load() == 1 && b != nullptr && b->len.load() == beat * 2 && near (b->L[(size_t) (beat * 2 - 100)], 0.1, 1e-5) && near (r.pool.bufferOf (0)->L[10], 0.2, 1e-6),
-               "overdub: the sound changed and protected meanwhile");
+        r.run (beat * 2, 256, collect);   // without the change it would have ended
+        const bool not_yet = r.e->status.placed[0].load() == 0;
+        r.run (beat / 2 + r.e->latency() + 10, 256, collect);
+        const auto* b = r.pool.bufferOf (0);
+        check (not_yet && r.e->status.placed[0].load() == 1 && b->len.load() == beat * 2 && near (b->L[(size_t) (beat / 2)], 0.1 + 0.2 * OVERDUB_KEEP, 1e-5) && near (b->L[10], 0.1 + 0.2 * OVERDUB_KEEP, 1e-5),
+               "overdub: the sound changed meanwhile, the slot begins again on top of the new one");
+    }
+}
+
+/** Undo: the sound that the last recording took the place of comes back, without a click. */
+void testUndo()
+{
+    const int beat = (int) std::lround (SR * 0.5);
+    for (bool overdub : { false, true })
+    {
+        SamplerRig r;
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = 1; r.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
+        auto first = makeBuffer (beat, SR, [] (int i) { return 0.3f * (float) std::sin (2.0 * 3.14159265358979 * 40.0 * i / SR); });
+        const auto id = first->id;
+        r.shape (0, 0.5f, 1.0f, std::move (first));
+        r.pool.ensureBlanks (beat, SR);
+        r.input = [] (long f) { return 0.3f * (float) std::sin (2.0 * 3.14159265358979 * 120.0 * (double) f / SR); };
+        r.p.overdub = overdub;
+        auto keep = [&] (long) { r.pool.collect(); r.pool.ensureBlanks (beat, SR); };
+        r.run (beat / 2, 64, keep);
+        check (r.pool.undo (0) == nullptr, "undo: nothing recorded, nothing to undo");
+        r.p.sampling = true;
+        r.run (beat + beat / 2 + r.e->latency() + r.frames (0.02), 64, keep);
+        const auto recorded = r.pool.bufferOf (0)->id;
+        r.p.sampling = false;
+        const auto* back = r.pool.undo (0);
+        const bool same = back != nullptr && back->id == id;
+        r.run (beat * 3, 64, keep);
+        check (r.e->status.placed[0].load() >= 1 && recorded != id && same && (overdub || r.e->status.placed[0].load() == 2 || r.pool.bufferOf (0)->id == id), std::string ("undo: the sound of before comes back") + (overdub ? ", overdub" : ""));
+        check (r.pool.undo (0) == nullptr || r.e->status.placed[0].load() == 2, "undo: once for each recording");
+        const float step = maxStep (r, 0.1);
+        check (step < 0.05f, "undo: no click (" + std::to_string (step) + ")");
+        check (r.pool.ownedBuffers() <= 13, "undo: the sounds kept do not pile up (" + std::to_string (r.pool.ownedBuffers()) + ")");
+    }
+}
+
+/** Chance: each pass sounds whole or not at all, as often as it says. */
+void testChance()
+{
+    const int len = (int) (SR * 0.05);
+    for (const float chance : { 1.0f, 0.33f, 0.0f })
+    {
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int) { return 0.5f; }));
+        r.e->shapes.chance[0] = chance;
+        r.run (len * 400);
+        int on = 0, half = 0;
+        for (int k = 2; k < 400; ++k)
+        {
+            const float v = std::abs (r.L[(size_t) (k * len - len / 3)]);   // well after the glide of its beginning
+            if (v > 0.2f) ++on; else if (v > 0.002f) ++half;
+        }
+        check (half == 0 && std::abs (on / 398.0 - chance) < 0.08, "chance " + std::to_string (chance) + ": " + std::to_string (on) + " of 398 passes sound, " + std::to_string (half) + " by halves");
+        check (maxStep (r, 0.1) < 0.02f, "chance: no click when a pass is left out");
+        r.e->shapes.chance[0] = 1.0f;
+        r.run (r.frames (0.03));
+        check (std::abs (r.L.back()) > 0.2f, "chance back to 100 %: it sounds at once");
     }
 }
 
@@ -1507,14 +1564,14 @@ void testPool()
 {
     Rig r;
     r.shape (0, 0.5f, 1.0f, makeBuffer (1000, SR, [] (int) { return 0.1f; }));
-    r.run (256);
+    r.run (r.frames (0.01));   // longer than the crossfade
     r.pool.publish (0, makeBuffer (1000, SR, [] (int) { return 0.2f; }));
     r.pool.publish (0, makeBuffer (1000, SR, [] (int) { return 0.3f; }));   // the previous one was never taken
     r.pool.collect();
     check (r.pool.ownedBuffers() == 2, "a buffer never taken is freed at once");
-    r.run (256);
+    r.run (r.frames (0.01));   // longer than the crossfade
     r.pool.collect();
-    check (r.pool.ownedBuffers() == 1 && r.pool.bufferOf (0)->L[0] == 0.3f, "the replaced buffer is freed after a block");
+    check (r.pool.ownedBuffers() == 1 && r.pool.bufferOf (0)->L[0] == 0.3f, "the replaced buffer is freed once it has faded out");
     auto blanks = [&] { int n = 0; for (auto& b : r.e->buffers.blank) n += b.load() != nullptr ? 1 : 0; return n; };
     r.pool.ensureBlanks (500, SR);
     check (blanks() == 9, "blanks: two, and one for each shape whose buffer cannot be used again (" + std::to_string (blanks()) + ")");
@@ -1524,7 +1581,7 @@ void testPool()
     for (auto& b : r.e->buffers.blank) if (auto* p = b.load()) room = room && p->capacity >= 5000;
     check (room && blanks() == 10 && r.pool.ownedBuffers() == 11, "longer ones when they are needed, the others freed");
     for (int n = 0; n < NUM_SHAPES; ++n) r.pool.publish (n, std::make_unique<BufferData> (6000, SR));
-    r.run (256);
+    r.run (r.frames (0.01));   // longer than the crossfade
     r.pool.ensureBlanks (5000, SR);
     r.pool.collect();
     check (blanks() == 2 && r.pool.ownedBuffers() == 10, "the ones that are not needed are freed");
@@ -1536,7 +1593,8 @@ void testPool()
     s.p.sampling = true;
     size_t most = 0;
     s.run (s.frames (20.0), 256, [&] (long f) { if (f % 2560 == 0) { s.pool.collect(); s.prepareBuffers(); most = std::max (most, s.pool.ownedBuffers()); } });
-    check (most <= 12 && s.e->status.placed[0].load() >= 4, "forty recordings: at most " + std::to_string (most) + " buffers");
+    check (most <= 20 && s.e->status.placed[0].load() >= 4, "forty recordings: at most " + std::to_string (most) + " buffers");
+    // (eight that play, eight kept for Undo, the one that records, two blanks and one that goes)
     // and without the message thread (a render faster than real time) none is lost
     SamplerRig q;
     for (auto& b : q.e->shapes.beats) b = 1;
@@ -1755,6 +1813,8 @@ int main (int argc, char** argv)
     testBlockSizeIndependence();
     testSampler();
     testOverdub();
+    testUndo();
+    testChance();
     testHostSync();
     testPaths();
     testAliasing();

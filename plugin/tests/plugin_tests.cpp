@@ -2381,6 +2381,58 @@ struct Runner : private Timer
                         check (m.engineParams().overdub, "overdub: its button");
                         ins.overdubBtn.onClick();
                         check (! m.engineParams().overdub, "overdub: off again");
+                        {
+                            // Undo: recordings in two shapes, back in the order they came; names, files and the toast with them
+                            ShellProcessor up;
+                            up.setRateAndBufferSizeDetails (48000.0, 512);
+                            up.prepareToPlay (48000.0, 512);
+                            auto& um = up.model;
+                            const File wav = dir.getChildFile ("before undo.wav");
+                            um.newSession();
+                            for (int k = 0; k < NUM_SHAPES; ++k) um.shapes[(size_t) k].lock = k >= 2;
+                            um.setLock (7, true);
+                            for (int k = 0; k < NUM_SHAPES; ++k) { um.setBeats (k, 1); um.pushShape (k); }
+                            um.setParam ("syncToHost", 0.0f);
+                            um.setParam ("bpm", 240.0f);
+                            auto imp = std::make_unique<BufferData> (4800, 48000.0);
+                            imp->len = 4800;
+                            imp->imported = true;
+                            const auto impId = imp->id;
+                            um.publishBuffer (0, std::move (imp), "before undo.wav", wav);
+                            um.lookAtRecordings();
+                            um.setPlaying (true);
+                            auto go = [&] (double seconds)
+                            {
+                                AudioBuffer<float> b (2, 512);
+                                MidiBuffer midi;
+                                for (int k = 0; k < (int) (seconds * 48000.0 / 512.0); ++k) { b.clear(); up.processBlock (b, midi); if (k % 10 == 0) { um.lookAtRecordings(); } }
+                            };
+                            go (0.1);
+                            const bool none = ! um.canUndo();
+                            um.setParam ("sampling", 1.0f);
+                            for (int k = 0; k < 400 && up.engine.status.placed[1].load() == 0; ++k) go (0.0107);
+                            um.setParam ("sampling", 0.0f);
+                            um.setPlaying (false);   // the one that had begun is dropped
+                            go (0.1);
+                            um.lookAtRecordings();
+                            const bool both = um.info[0].name == "recorded" && um.info[1].name == "recorded" && um.bufferSeconds (1) > 0.2 && up.engine.status.placed[0].load() == 1;
+                            um.undoRecording(); go (0.05); um.lookAtRecordings();
+                            const bool second = um.bufferSeconds (1) <= 0 && um.info[0].name == "recorded";
+                            um.undoRecording(); go (0.05); um.lookAtRecordings();
+                            check (none && both && second && ! um.canUndo(), "undo: the last recording first, and a shape that was empty is empty again");
+                            check (um.bufferId (0) == impId && um.info[0].name == "before undo.wav" && um.info[0].file == wav, "undo: an imported sound comes back with its name and its file (" + um.info[0].name + ")");
+                            um.undoRecording();
+                            up.releaseResources();
+                        }
+                        {
+                            auto& uc = editor->getInspector().content;
+                            m.selectOnly (2);
+                            uc.chanceSlider.setValue (40.0, sendNotificationSync);
+                            const var js = m.toSessionJson();
+                            check (std::abs (m.shapes[2].chance - 0.4f) < 1e-4f && std::abs (proc->engine.shapes.chance[2].load() - 0.4f) < 1e-4f && std::abs ((double) js["shapes"][2]["chance"] - 0.4) < 1e-4 && js["shapes"][3]["chance"].isVoid(),
+                                   "chance: the card, the engine and the session, where it says nothing when it is 100 %");
+                            uc.chanceSlider.setValue (100.0, sendNotificationSync);
+                        }
                         check (toEngine && kept && pm.flag ("smoothLoops"), "session: Smooth loops is saved; an older one opens with it on");
                     }
                     check (std::abs (pm.shapes[0].moveSpeed - 1.0f) < 1e-6f, "session: an older one, without Speed, moves as recorded");

@@ -22,3 +22,10 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 - Today the recordings are written next to the session and the imported sounds are only named by their path: a session that is moved, or whose sounds are, loses them. One file solves both.
 - JUCE has what it takes (`ZipFile`, `FlacAudioFormat`). A zip alone saves little on sound. FLAC saves more without losing anything, but it has no floating point: the recordings would become 24 bits.
 - To settle: whether the imported sounds always go in, and that the folders of today's sessions still open. Sessions are common to the ixi apps: for the guide, before any code.
+
+## Scenes, and loops in time (proposed 2027-01-01, the owner likes both)
+
+- **Scenes**: how the shapes are now (place, points, volume) kept in a button, and then in another; pressing one, the shapes glide there in some seconds. To settle: how many, how long the glide
+  lasts, and what happens to recorded movements (a shape that moves has no single place).
+- **Loops in time**: a switch for each shape so that every pass begins on a beat or a bar. Today the pitch changes the length, so the shapes drift from each other, which is often what is nice: off at
+  first. To settle: what fills the time when the pass is shorter than the beat (silence, or it goes round), and that a longer one is cut or waits for the next.

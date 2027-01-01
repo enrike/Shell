@@ -321,6 +321,13 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **No Effects on / off** (2027-01-01, owner: it makes no sense): since the effects are out it only switched off the points and the fills. The parameter is gone too (nothing is released yet); a session
   that had it off now sounds with its points and fills.
 - **The points' window can be moved** (2027-01-01, owner), by a strip at its top, as inside it a drag moves the points. By default it is 10 px more to the left.
+- **Undo for the last recording** (2027-01-01, proposed here, the owner liked it), Ctrl / Cmd + Z and a button beside Overdub: one for each shape, the last recorded first. Only recordings: an import, a
+  copy or emptying a shape drops what was kept. The audio thread keeps the sound replaced (`BufferSlots::previous`) instead of using its buffer again, so Undo copies nothing; a render faster than real
+  time that runs out of buffers takes the oldest one kept. Undone in the middle of an overdub, its slot begins again at the next beat, as what it had was on top of the sound undone; the same now with
+  an import. Every change of a buffer fades now (5 ms); before, only the recordings.
+- **Chance** (2027-01-01, proposed here, the owner liked it), a slider of the SHAPE card: each pass of the loop sounds or not, at random, 100 % at first. With its copies. In a session only when it is less.
+  With this row the panel no longer fits at 1280 x 960 with SETTINGS open (closed at first): it scrolls.
+- **Not wanted** (owner, 2027-01-01): a region that moves by itself. Still to do, they like both: scenes, and loops in time with the beat (IDEAS).
 - **Overdub** (2027-01-01, owner: sampling that adds to what the buffer has, building up), a button beside Sample, off at first; a host parameter, and as the rest of SAMPLING not in the sessions.
   Taken here, for the owner to judge: what was there goes down 1.4 dB at every recording over it (`OVERDUB_KEEP`), so that it never ends up too loud; a sound shorter than the slot goes round under it; both begin together.
   The slot says how long the result is, also when it is shorter than what was there, which is then cut (owner; the first build kept the longer of the two whole). No undo: Protect keeps a sound.

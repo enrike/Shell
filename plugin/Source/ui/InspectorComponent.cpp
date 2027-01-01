@@ -161,7 +161,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
 
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
-           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch, &randomFillBtn });
+           &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn });
     fillLbl.setText ("Fill");
     randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
     randomFillBtn.onClick = [this] { for (int k : model.cardTargets()) model.randomFill (k); };
@@ -182,6 +182,11 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
         const float deg = (float) rotSlider.getValue();   // read once: the first change refreshes the slider with the shown shape's
         for (int k : model.cardTargets()) model.setRotation (k, deg);
     };
+    chanceLbl.setText ("Chance");
+    chanceSlider.setRange (0.0, 100.0, 0.0);   // %, pixel by pixel
+    chanceSlider.setDoubleClickReturnValue (true, 100.0);
+    chanceSlider.setTooltip ("How many of the repetitions of its loop sound, at random: 100 %, all of them; 33 %, one in three or so. The others are silent and take as long. Double-click: all");
+    chanceSlider.onValueChange = [this] { if (! updating) for (int k : model.cardTargets()) model.setChance (k, (float) chanceSlider.getValue() / 100.0f); };
     detuneLbl.setText ("Detune");
     detuneSlider.setRange (0.0, DETUNE_MAX_ST * 100.0, 0.0);   // cents
     detuneSlider.setDoubleClickReturnValue (true, 0.0);
@@ -278,11 +283,13 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     overdubBtn.setTooltip ("Sampling adds to the sound that each shape has, instead of replacing it: it builds up round after round, and what was there goes down a little each time. "
                            "The slot says how long it is: a longer sound is cut, a shorter one goes round. Protect a shape to keep its sound as it is");
     overdubBtn.onClick = [this] { model.toggleParam ("overdub"); syncParams(); };
+    undoBtn.setTooltip ("Undo the last recording (Ctrl / Cmd + Z): its shape has the sound of before again. Once more: the recording before it, in another shape");
+    undoBtn.onClick = [this] { model.undoRecording(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
     clearBtn.onConfirm = [this] { model.clearAllBuffers(); };
     seqBtn.setTooltip ("Hide or show the sequence bar at the top of the field (S); sampling goes on while it is hidden");
     seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
-    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recBtn, &overdubBtn, &clearBtn, &seqBtn });
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recBtn, &overdubBtn, &undoBtn, &clearBtn, &seqBtn });
 
     // ---------------- SESSIONS and SETTINGS (ixi template; both fold, guide §3)
     add ({ &sessionsHead, &sessionsBadge, &settingsHead, &settingsBadge, &sessionRow, &resetDefaultsBtn });
@@ -398,7 +405,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     for (auto& b : shapeButtons) shapeBody.push_back (b.get());
     for (Component* c : std::initializer_list<Component*> { &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &lockBtn, &importBtn, &clearSoundBtn,
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
-                          &detuneLbl, &detuneSlider, &detuneVal, &fillLbl, &fillSwatch, &randomFillBtn })
+                          &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn })
         shapeBody.push_back (c);
     cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
@@ -534,6 +541,7 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     togglesLit = { allMute, sameWay && way != Shape::Way::Forward, allLock };
     clearMoveBtn.setEnabled (anyMoves);
     clearSoundBtn.setEnabled (model.anySound (targets));
+    undoBtn.setEnabled (model.canUndo());
     if (clearSoundBtn.isArmed() && (! model.cardActsOnAll() || ! clearSoundBtn.isEnabled())) clearSoundBtn.disarm();   // "Sure?" never stays over another target
     muteBtn.setStyle (allMute ? Btn::active() : Btn::normal());
     soloBtn.setStyle (model.solo ? Btn::play() : Btn::normal());
@@ -551,6 +559,8 @@ void InspectorContent::syncFromModel (bool repaintShapes)
     volSlider.setValue (loudest, dontSendNotification);
     rotSlider.setValue (s.rotation, dontSendNotification);
     speedSlider.setValue (s.moveSpeed, dontSendNotification);
+    chanceSlider.setValue (s.chance * 100.0f, dontSendNotification);
+    chanceVal.setText (String (roundToInt (s.chance * 100.0f)) + " %");
     detuneSlider.setValue (s.detune * 100.0f, dontSendNotification);
     detuneVal.setText (s.detune <= 0 ? String ("off") : String::fromUTF8 ("\xc2\xb1") + String (roundToInt (s.detune * 100.0f)) + " ct");
     speedVal.setText ("x" + String (s.moveSpeed, 2));
@@ -885,6 +895,8 @@ int InspectorContent::layShape (Rectangle<int> area)
     y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
     at.labelled (detuneLbl, detuneSlider, &detuneVal, 52, 56, 20);
     y += 1;
+    at.labelled (chanceLbl, chanceSlider, &chanceVal, 52, 56, 20);
+    y += 1;
     at.labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
     y += 1;
     at.labelled (speedLbl, speedSlider, &speedVal, 52, 56, 20);
@@ -926,8 +938,9 @@ int InspectorContent::laySampling (Rectangle<int> area)
     y += 4;
     at.labelled (recGainLbl, recGain, &recGainVal, 52, 56, 20);
     y += 6;
-    recBtn.setBounds (ix, y, iw - 82, 24);
-    overdubBtn.setBounds (ix + iw - 76, y, 76, 24);   // with Gain the whole panel still fits at 1280 x 960
+    recBtn.setBounds (ix, y, iw - 126, 24);
+    overdubBtn.setBounds (ix + iw - 120, y, 70, 24);
+    undoBtn.setBounds (ix + iw - 44, y, 44, 24);
     y += 24;
     sep();
     at.rowOf ({ &clearBtn, &seqBtn }, btnH);
@@ -1035,7 +1048,7 @@ int InspectorContent::laySettings (Rectangle<int> area)
     row (smoothRow);
     row (limiterRow);
     updateLimiterBadge (0.0f, Time::getMillisecondCounterHiRes());
-    y += 5;   // between the widgets of a card (no separator: the panel still fits at 1280 x 960)
+    y += 5;   // between the widgets of a card (no separator: it is a long panel)
     resetDefaultsBtn.setBounds (ix + iw - 104, y, 104, 20);   // the last row (guide §5)
     y += 20 + cardPad;
     return y;

@@ -123,6 +123,7 @@ public:
     std::map<int, float> volBase, volSet;
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation: its points turned
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
+    juce::Slider chanceSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // how many repetitions sound
     juce::Slider detuneSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };  // its random detune, in cents
     ixi::ui::ConfirmButton clearSoundBtn { "Clear sound", ixi::ui::StyledButton::danger(), 11.0f };   // enabled while a shape of the card has sound
     juce::ComboBox recSourceBox;   // SAMPLING
@@ -131,7 +132,7 @@ public:
     ixi::ui::StyledButton randomFillBtn { "Random Colour", ixi::ui::StyledButton::normal(), 11.0f };
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
-    ixi::ui::StyledButton overdubBtn { "Overdub", ixi::ui::StyledButton::normal(), 11.0f };   // SAMPLING
+    ixi::ui::StyledButton overdubBtn { "Overdub", ixi::ui::StyledButton::normal(), 11.0f }, undoBtn { "Undo", ixi::ui::StyledButton::normal(), 11.0f };   // SAMPLING
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Forward", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Protect", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f },
@@ -181,6 +182,7 @@ private:
     Btn importBtn { juce::String::fromUTF8 ("Import sound\xe2\x80\xa6"), Btn::dark(), 11.0f };
     Txt bufferInfo { ixi::ui::mono (9.0f), ixi::ui::muted };
     Txt volLbl, volVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
+    Txt chanceLbl, chanceVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt detuneLbl, detuneVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt speedLbl, speedVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };
     Txt rotLbl, rotVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };

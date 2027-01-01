@@ -351,6 +351,7 @@ void Model::resetShapes (bool random)
         s.rotation = 0;
         s.moveSpeed = 1.0f;
         s.detune = 0;
+        s.chance = 1.0f;
         s.quad = Shape().quad;
         s.on = {};
         s.pointVolume = Shape().pointVolume;
@@ -502,6 +503,7 @@ void Model::pushShape (int i)
     ShellEngine::fillPeak (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), peak, peakAt);
     t.peak[n].store (peak, relaxed);
     t.peakAt[n].store (peakAt, relaxed);
+    t.chance[n].store (jlimit (0.0f, 1.0f, s.chance), relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.rotation[n].store (s.rotation, relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
@@ -733,6 +735,7 @@ String Model::copyText (int i, int k) const
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
 void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = wholeTurn (d); pushShape (i); notifyShapes(); } }
 
+void Model::setChance (int i, float v) { if (auto* s = getShape (i)) { s->chance = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 void Model::setDetune (int i, float st) { if (auto* s = getShape (i)) { s->detune = jlimit (0.0f, DETUNE_MAX_ST, st); pushShape (i); notifyShapes(); } }
 void Model::setMoveSpeed (int i, float v) { if (auto* s = getShape (i)) { s->moveSpeed = jlimit (0.0f, MAX_MOVE_SPEED, v); pushShape (i); notifyShapes(); } }
 
@@ -1016,15 +1019,21 @@ void Model::ensureCapacities()
 
 void Model::timerCallback()
 {
-    pool.collect();
-    ensureCapacities();
     if (const int cut = recordingCut.exchange (0); cut != 0)
     {
         if ((cut & 2) != 0) { setParam ("sampling", 0.0f); notifySampling(); }
         notifyToast (cut == 1 ? "The sample rate changed: Rec WAV ended, the file holds what came before."
                               : cut == 2 ? "The sample rate changed: sampling ended." : "The sample rate changed: Rec WAV and sampling ended.", true);
     }
+    lookAtRecordings();
+}
+
+void Model::lookAtRecordings()
+{
+    pool.collect();
+    ensureCapacities();
     // a recording that has finished: the buffer is now "recorded" (its file, if any, no longer matches)
+    seeRecordings();
     bool changed = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
@@ -1046,7 +1055,44 @@ void Model::nameIfRecorded (int i, const BufferData* b)
 {
     auto& in = info[(size_t) i];
     if (b != nullptr && (b->id != in.bufferId || b->version.load() != in.version) && ! b->imported.load() && ! b->fromState.load())
+    {
+        if (in.name != "recorded") { in.nameBefore = in.name; in.idBefore = in.bufferId; }
         in.name = "recorded";
+    }
+}
+
+static String shapeLabel (int i);
+
+void Model::seeRecordings()
+{
+    for (int i = 0; i < NUM_SHAPES; ++i)
+        if (const uint32_t placed = engine.status.placed[(size_t) i].load(); placed != std::exchange (seenPlaced[(size_t) i], placed))
+        {
+            recordedIn.erase (std::remove (recordedIn.begin(), recordedIn.end(), i), recordedIn.end());
+            recordedIn.push_back (i);
+        }
+}
+
+void Model::undoRecording()
+{
+    seeRecordings();
+    if (recordedIn.empty()) { notifyToast ("No recording to undo."); return; }
+    const int i = recordedIn.back();
+    const auto* b = pool.undo (i);
+    const int had = engine.status.hadBefore[(size_t) i].load();
+    if (b == nullptr && had == 1) return;   // it is fading out, for some ms: press again
+    recordedIn.pop_back();
+    if (b == nullptr && had == 2) { notifyToast ("The sound of before is no longer kept.", true); return; }
+    if (b != nullptr)
+    {
+        auto& in = info[(size_t) i];
+        in.name = b->len.load() == 0 ? String() : b->id == in.idBefore && in.nameBefore.isNotEmpty() ? in.nameBefore : String ("recorded");
+        shownIds[(size_t) i] = 0;   // look at it again, whatever it was
+        ensureCapacities();
+    }
+    else publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});   // there was nothing before
+    notifyBuffers();
+    notifyToast ("Undone: the last recording in " + shapeLabel (i) + ".");
 }
 
 // ---------------------------------------------------------------- buffers
@@ -1159,6 +1205,8 @@ bool Model::writeWav (const BufferData& b, int len, const File& f) const
 void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& name, const File& file, const String& builtIn)
 {
     auto& in = info[(size_t) i];
+    recordedIn.erase (std::remove (recordedIn.begin(), recordedIn.end(), i), recordedIn.end());
+    seenPlaced[(size_t) i] = engine.status.placed[(size_t) i].load();
     in.name = name;
     in.file = file;
     in.builtIn = builtIn;
@@ -1287,6 +1335,7 @@ void Model::copyAll (int from, std::set<int> to)
         t.rotation = s.rotation;
         t.moveSpeed = s.moveSpeed;
         t.detune = s.detune;
+        t.chance = s.chance;
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
@@ -1384,6 +1433,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
         o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
         o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
         o->setProperty ("detune", r4 (s.detune));
+        if (s.chance < 1.0f) o->setProperty ("chance", r4 (s.chance));   // not when it says nothing, as `mirror`
         o->setProperty ("moveSpeed", r4 (s.moveSpeed));
         o->setProperty ("mute", s.mute);
         o->setProperty ("reverse", s.reverse);
@@ -1525,6 +1575,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
         s.rotation = wholeTurn ((float) num (v["rotation"], -360, 360, 0));   // -180..180 in older ones
         s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
+        s.chance = (float) num (v["chance"], 0, 1, 1);
         s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
         s.mute = (bool) v["mute"];
         s.mirror = (bool) v["mirror"];

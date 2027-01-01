@@ -70,6 +70,7 @@ struct Shape
     float volume = DEFAULT_VOLUME;      // 0..1, drawn as the shape's size (gain = volume³)
     juce::Colour fill { 0x00000000 };   // the polygon's inside: lightness -> tone, saturation -> drive, scaled by alpha
     float rotation = 0.0f;              // degrees, MIN_ROTATION..MAX_ROTATION: its points, turned (pointsOf)
+    float chance = 1.0f;                // how many of the passes of the loop sound, at random
     float detune = 0.0f;                // random detune, +/- semitones (up to DETUNE_MAX_ST), new at every pass of the loop
     float moveSpeed = 1.0f;             // 0..MAX_MOVE_SPEED: how fast its movements replay (field and vertices)
     // its points (0 to 4), copies of the loop: x1 y1 .. x4 y4 in the edit square, before the rotation; which there are (their numbers and colours stay when others go); their volumes
@@ -95,6 +96,8 @@ struct BufferInfo
     juce::File file;                    // a file with this content (imported, loaded or written), if `bufferId` / `version` still match
     juce::String builtIn;               // or a sound inside the app ("newset0_3"), under the same condition
     uint64_t bufferId = 0;              // BufferData::id (0 = none)
+    juce::String nameBefore;            // of the sound that a recording has replaced (Undo), and its id
+    uint64_t idBefore = 0;
     uint32_t version = 0;
     int peaksKey = 0;
     std::vector<float> peaks;
@@ -235,6 +238,7 @@ public:
     void setFill (int i, juce::Colour c);              // transparent = no fill
     void setRotation (int i, float degrees);           // past an end it goes on round: -60 is 300
     static float wholeTurn (float degrees) { return degrees < MIN_ROTATION || degrees > MAX_ROTATION ? degrees - 360.0f * std::floor (degrees / 360.0f) : degrees; }
+    void setChance (int i, float v);                   // 0..1: how many of the passes of its loop sound
     void setDetune (int i, float semitones);           // clamped to 0..DETUNE_MAX_ST
     void setMoveSpeed (int i, float speed);            // clamped to 0..MAX_MOVE_SPEED
     float rotationOf (int i) const { return shapes[(size_t) i].rotation; }
@@ -306,6 +310,11 @@ public:
     void takePeaks (float& l, float& r);
     void takeInputPeaks (float& l, float& r);
     double bufferSeconds (int i) const;            // 0 = empty
+    uint64_t bufferId (int i) const { const auto* b = pool.bufferOf (i); return b != nullptr ? b->id : 0; }
+    /** The last recording goes, and the shape has the sound of before again; then the one before it, in another shape (one for each). */
+    void undoRecording();
+    bool canUndo() const { return ! recordedIn.empty(); }
+    void lookAtRecordings();                       // what the audio thread has recorded meanwhile (the timer does it)
     const std::vector<float>& peaksOf (int i);     // for the Region editor (updated while it records)
 
     // ---- buffers ----
@@ -378,6 +387,9 @@ private:
     std::unique_ptr<BufferData> readFile (const juce::File& f, juce::String& error) const;
     /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */
     void nameIfRecorded (int i, const BufferData* b);
+    void seeRecordings();
+    std::vector<int> recordedIn;                          // the shapes whose last sound is a recording, the last one at the end (Undo)
+    std::array<uint32_t, NUM_SHAPES> seenPlaced {};
     bool writeWav (const BufferData& b, int len, const juce::File& f) const;
     void applySettingsJson (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
     void applyLook (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});

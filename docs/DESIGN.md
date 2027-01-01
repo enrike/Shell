@@ -169,7 +169,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
-     Mute / Forward, Reverse or Mirror / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
+     Mute / Forward, Reverse or Mirror / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Chance**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
      `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, badge READY / NEXT BEAT / ● REC slot n,

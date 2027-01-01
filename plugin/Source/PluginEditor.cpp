@@ -252,6 +252,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
     }
     if (k.isKeyCode (KeyPress::F11Key) && ! mods.isAnyModifierKeyDown()) { setFullView (! fullView); return true; }
     if ((mods.isCommandDown() || mods.isCtrlDown()) && CharacterFunctions::toUpperCase ((juce_wchar) k.getKeyCode()) == 'A') { model.selectAll(); return true; }
+    if ((mods.isCommandDown() || mods.isCtrlDown()) && ! mods.isShiftDown() && ! mods.isAltDown() && CharacterFunctions::toUpperCase ((juce_wchar) k.getKeyCode()) == 'Z') { model.undoRecording(); return true; }
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
 
     const float step = (mods.isShiftDown() ? 5.0f : 1.0f);
