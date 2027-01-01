@@ -202,7 +202,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     // ---------------- SHAPE
     add ({ &shapeHead, &shapeBadge, &pointsHead, &movementHead, &editPathsBtn, &values, &values2, &values3, &values4, &muteBtn, &soloBtn, &reverseBtn, &startBtn, &lockBtn, &importBtn, &clearSoundBtn, &resetBtn, &randomBtn, &clearMoveBtn,
            &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal, &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn });
-    pointsHead.setText ("POINT ECHOES");
+    pointsHead.setText ("POINT VOICES");
     movementHead.setText ("MOVEMENT");
     fillLbl.setText ("Fill");
     randomFillBtn.setTooltip ("A colour and an opacity at random, and with them the sound (each shape its own). Acts on the selected shapes, or on all of them when none is selected. No fill: right-click the swatch");
