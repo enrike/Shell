@@ -32,7 +32,8 @@ docs/DESIGN.md.
 - `mirror` is merged into `main` (PR 16, 25dfd2c, 2027-01-01): Forward / Reverse / Mirror (DECISIONS), and the points' window no longer runs away while it is dragged. The owner tried the build of run
   53112180801: all OK; all the tests clean (g++ 13, g++ 11, asan). A component that moves under the pointer keeps the place it was taken by itself: `getMouseDownPosition()` is given in its coordinates
   as it has moved, and only real events show it (the test in case 23).
-- `overdub`, on top of `mirror`: sampling that adds (DECISIONS, with what was taken without asking). The owner has the build of eae5d5c; after it, a shorter slot shortens the sound (they asked for it). Only the quick tests so far.
+- `overdub` is merged into `main` (PR 17, 4052607, 2027-01-01): sampling that adds (DECISIONS). The owner tried the build of run 53117463728: all OK; all the tests clean (g++ 13, g++ 11, asan).
+- A Rec WAV of the owner's that Telegram called empty (2027-01-01) is a good file (24 bits, 48 kHz, 47 s): it was their Telegram, nothing to change here.
 - Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
