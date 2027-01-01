@@ -331,6 +331,12 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Session key `loopStart` ("beat", "bar"), only when it is not Free.
 - **The SHAPE card in parts** (2027-01-01, owner: Speed belongs with Edit Paths and Clear movement, in a part called movement; they chose this order from a picture): the shape (Mute, Isolate, Protect; how its loop goes; Volume, Detune, Fill),
   POINT VOICES (what each point is, Chance, Rotation, and Reset and Random, which the owner saw that are of the points only: what does nothing without points; the owner chose the name: as the voices of a canon, the same sound, each coming in at its time and pitch. Not "echoes", which die away, nor "sequencer", which is the bar at the top), MOVEMENT (Edit Paths, Clear movement, Speed) and the sound (Region, Import, Clear). No new controls, and not a card of its own.
+- **The points' window in Mirror, Beat and Bar** (2027-01-01, owner, from drawings). Mirror: the sound once, and the playhead goes back over it, in place of twice the beats with a line where it turned; each point sounds as the
+  line goes and as it comes back. Beat and Bar: the whole repetition with its silence in grey, where points can be, unlike in Free; there a point is a place in the bar, and stays on its beat whatever the pitch. Changing
+  from one to another leaves the points where they are in the window. This replaces "no points after the end of the sound, also in Beat and Bar" below.
+- **The starting point shows when the loop begins** (2027-01-01, owner), as the points do, in the window and on the field.
+- **Recorded movements of the points** (2027-01-01): the owner asked to look at them, and doubts that they are needed. One that went across against the loop could miss it at every pass and never sound: fixed
+  (`Voice::copyMoves`). In Beat and Bar, each repetition takes the points as they are when it begins.
 - **A point sounds once in each pass** (2027-01-01, owner, with a recording: more sounds were heard than points, and glitches while points were dragged). A voice higher than the loop began again to fill the pass; now there
   is silence after it, which a sustained sound shows (said to the owner). A voice was also tied to the place of its point and jumped in the sound at every quarter of a beat of a drag; now what sounds is left alone, and only
   its pitch follows. Beat and Bar already did so.

@@ -595,7 +595,7 @@ struct Runner : private Timer
                 const auto v3 = q.toPx (START_X, START_Y);   // where a point is pulled out
                 const auto pull = [&] (Point<float> to) { q.mouseDown (mouseAt (q, v3)); q.mouseDrag (dragAt (q, v3, to)); q.mouseUp (dragAt (q, v3, to)); };
                 const auto points = [&m] (int i) { int n = 0; for (bool on : m.shapes[(size_t) i].on) n += on ? 1 : 0; return n; };
-                const auto stepOf = [&m] (int i) { return 0.25f / (float) m.passBeats (i) * EDIT_SIZE; };   // a quarter of a beat, where points go across
+                const auto stepOf = [&m] (int i) { return 0.25f / (float) m.windowBeats (i) * EDIT_SIZE; };   // a quarter of a beat, where points go across
                 const auto stepPx = [&] { return q.toPx (stepOf (1), 0).x - q.toPx (0, 0).x; };
                 pull (v3 + Point<float> (60, -40));
                 check (points (1) == 1 && std::abs (m.shapes[1].quad[0] - q.toEdit (v3 + Point<float> (60, 0)).x) < 0.51f * stepOf (1) && std::abs (m.shapes[1].quad[1] - (START_Y - 40.0f / q.scale())) < 1.0f
@@ -2237,7 +2237,7 @@ struct Runner : private Timer
                         auto ruler = [&] (double beatsLong) { sound (beatsLong); return sq.ruler(); };
                         const auto r2 = ruler (2), r4 = ruler (4), r35 = ruler (3.5), r1 = ruler (0.5), r40 = ruler (37), near4 = ruler (4.0 + 1.0 / 24000);
                         auto is = [] (double a, double b) { return std::abs (a - b) < 1e-3; };
-                        check (is (r2.beats, 2) && is (r4.beats, 4) && is (r35.beats, 4) && is (r35.sound, 3.5) && is (r1.beats, 0.5) && is (r40.beats, 40) && is (near4.beats, 4), "the points' window: the beats that the sound needs");
+                        check (is (r2.beats, 2) && is (r4.beats, 4) && is (r35.beats, 4) && is (r35.end, 3.5) && is (r1.beats, 0.5) && is (r40.beats, 40) && is (near4.beats, 4), "the points' window: the beats that the sound needs");
                         int k = 0;
                         for (const double each : { 2.0, 4.0, 3.5, 0.5, 37.0 })
                         {
@@ -2252,17 +2252,47 @@ struct Runner : private Timer
                             if (shots != File()) { auto f = shots.getChildFile ("beats-" + String (++k) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (sq.getBounds(), true, 2.0f), os); }
                         }
                         {
-                            // Mirror: there and back, twice the beats, with a line where it turns; the playhead goes on to the right
+                            // Mirror: the sound, and the playhead goes back over it. Beat and Bar: the repetition with its silence, where a point can be; higher up the sound ends before
+                            auto shot = [&] (const char* name) { if (shots == File()) return; auto f = shots.getChildFile (name); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (sq.getBounds(), true, 2.0f), os); };
+                            auto run = [&] (double beatsOn) { AudioBuffer<float> b (2, 480); MidiBuffer none; for (int n = 0; n < (int) (beatsOn * 50); ++n) { b.clear(); q.processBlock (b, none); } };
+                            q.model.moveShapes ({ { 0, { 0.9f, 0.5f } } });
                             sound (3.5);
-                            const auto at = q.model.shapes[0].quad[0];
                             q.model.setWay (0, Shape::Way::Mirror);
-                            const auto r = sq.ruler();
-                            const auto im = ed->createComponentSnapshot (sq.getBounds());
-                            const int turn = (int) sq.soundArea().getCentreX();
-                            check (is (r.sound, 7) && is (r.beats, 7) && exactlyEqual (q.model.shapes[0].quad[0], at) && QuadEditor::contrast (im.getPixelAt (turn, QuadEditor::BAR + 1), im.getPixelAt (turn + 4, QuadEditor::BAR + 1)) > 1.5f,
-                                   "the points' window with Mirror: the sound there and back, and where it turns");
-                            if (shots != File()) { auto f = shots.getChildFile ("mirror-window.png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (sq.getBounds(), true, 2.0f), os); }
+                            const auto there = sq.ruler();
+                            q.model.setPlaying (true);
+                            run (3.0);
+                            const float going = q.model.passPosOf (0);
+                            run (1.5);
+                            const float coming = q.model.passPosOf (0);
+                            sq.moveRuler();
+                            shot ("mirror-window.png");
+                            check (is (there.end, 3.5) && is (there.beats, 4) && std::abs (going - 3.0f / 3.5f) < 0.02f && std::abs (coming - 2.5f / 3.5f) < 0.02f, "the window with Mirror: the sound once, and the playhead goes and comes back (" + String (going, 2) + ", " + String (coming, 2) + ")");
+                            q.model.setPlaying (false);
+                            run (0.5);
                             q.model.setWay (0, Shape::Way::Forward);
+                            sound (1);
+                            q.model.setLoopStart (0, Shape::Start::Bar);
+                            const auto bar = sq.ruler();
+                            q.model.moveShapes ({ { 0, { 0.9f, 1.0f } } });   // +12 st
+                            const auto high = sq.ruler();
+                            q.model.moveShapes ({ { 0, { 0.9f, 0.5f } } });
+                            q.model.removePoints (0);
+                            for (int k = 0; k < 3; ++k) q.model.movePoint (0, k, EDIT_SIZE * 0.26f * (float) (k + 1), 60);
+                            q.model.setPlaying (true);
+                            run (2.5);
+                            const float silent = q.model.passPosOf (0);
+                            sq.moveRuler();
+                            shot ("bar-window.png");
+                            check (is (bar.beats, 4) && is (bar.end, 1) && is (high.end, 0.5) && q.model.copyText (0, 1).endsWith ("  2 beat") && q.model.copyText (0, 2).endsWith ("  3 beat") && std::abs (silent - 2.5f / 4.0f) < 0.02f && sq.playheadX() > 0,
+                                   "the window in Bar: the whole bar, points in the silence, and the playhead goes through it (" + q.model.copyText (0, 2) + ", " + String (silent, 2) + ")");
+                            q.model.setLoopStart (0, Shape::Start::Beat);
+                            sound (1.5);
+                            check (is (sq.ruler().beats, 2) && is (sq.ruler().end, 1.5), "the window in Beat: up to the next beat");
+                            q.model.setPlaying (false);
+                            run (0.5);
+                            q.model.setLoopStart (0, Shape::Start::Free);
+                            q.model.removePoints (0);
+                            q.model.movePoint (0, 0, EDIT_SIZE * 0.5f, 60);
                         }
                         sound (3.5);
                         sq.mouseDown (mouseAt (sq, sq.toPx (EDIT_SIZE * 0.5f, q.model.shapes[0].quad[1])));
@@ -2627,6 +2657,17 @@ struct Runner : private Timer
                                 const bool rests = ! qe.lookForStarts (true) && ! qe.flash (1);
                                 m.setMute (2, false);
                                 check (before && goesOn && one && rests, "points: one flashes when it begins to sound, and none with the shape muted (" + String ((int) before) + String ((int) goesOn) + String ((int) one) + String ((int) rests) + ")");
+                                {
+                                    // and the starting point when the loop itself begins, in the window and on the field
+                                    editor->getField().lookForStarts();
+                                    const bool quietNow = ! qe.flash (QuadEditor::START) && ! editor->getField().blinks (2, Model::START);
+                                    ++proc->engine.status.loopStarts[2];
+                                    qe.lookForStarts (true);
+                                    editor->getField().lookForStarts();
+                                    const bool both = qe.flash (QuadEditor::START) && ! qe.flash (1) && editor->getField().blinks (2, Model::START) && ! editor->getField().blinks (3, Model::START);
+                                    snapshot ("loop_start.png");
+                                    check (quietNow && both, "the loop: the starting point shows when it begins, in the window and on the field");
+                                }
                                 // and on the field a small square blinks there: nothing else is painted for it
                                 auto& fc = editor->getField();
                                 fc.lookForStarts();   // those of before

@@ -47,14 +47,18 @@ public:
         const float s = std::min (body.getWidth(), body.getHeight()) - 16.0f;
         return juce::Rectangle<float> (s, s).withCentre (body.getCentre());
     }
-    /** The window measures beats (owner): as many whole ones as the sound of the shown shape needs, and the sound takes its part of them from the left. Across, a place is a part of the
-        sound (ShellEngine::copyShift), so a point stays half way when the sound, its region or the tempo changes. */
-    struct Ruler { double sound = 0, beats = NO_SOUND_BEATS, mark = 0.25; int number = 1; };   // mark: between two of them; number: every how many beats (or marks, in less than a beat) it says which
+    /** The window measures beats (owner). Free: as many whole ones as the sound of the shown shape needs, and grey after its end: nothing is there, as it begins again at once. Beat and Bar: a whole
+        repetition, and grey where there is silence until the next one: a point can be there. Mirror: the sound, and the playhead goes back over it. A place across is a part of `places`, so a point
+        stays half way when the sound, its region or the tempo changes. */
+    struct Ruler { double places = 0, beats = NO_SOUND_BEATS, end = 0, mark = 0.25; int number = 1; };   // end: of the sound; mark: between two of them; number: every how many beats it says which
     Ruler ruler() const
     {
         Ruler r;
-        r.sound = model.passBeats (model.shown);
-        const double n = r.sound > 0 ? r.sound : NO_SOUND_BEATS;
+        const auto& s = model.shapes[(size_t) model.shown];
+        r.end = model.soundBeats (model.shown);
+        r.places = Model::windowBeats (s, r.end);
+        const double n = r.places > 0 ? r.places : NO_SOUND_BEATS;
+        if (inTime (s)) r.end /= std::exp2 (model.pitchOfShape (model.shown) / 12.0);   // as it is heard there: what is left is silence
         const double whole = n > 16.5 ? 4.0 : n > 1.01 ? 1.0 : ShellEngine::stepFor (n);   // bars in a long one, parts of a beat in a short one
         r.beats = whole * std::max (1.0, std::ceil ((n - 0.01) / whole));   // a recording is a sample longer or shorter than its beats
         r.mark = n > 1.01 ? (r.beats > 8.5 ? 1.0 : r.beats > 4.5 ? 0.5 : 0.25) : whole;
@@ -63,11 +67,13 @@ public:
         while (r.beats / r.number > 8.5) r.number *= 2;
         return r;
     }
+    static bool inTime (const Shape& s) { return s.start != Shape::Start::Free && ! s.mirror; }
+    /** Where the points can be: 0..EDIT_SIZE across. */
     juce::Rectangle<float> soundArea() const
     {
         const auto r = ruler();
         const auto a = area();
-        return r.sound > 0 ? a.withWidth (a.getWidth() * (float) std::min (1.0, r.sound / r.beats)) : a;
+        return r.places > 0 ? a.withWidth (a.getWidth() * (float) std::min (1.0, r.places / r.beats)) : a;
     }
     juce::Point<float> toPx (float x, float y) const { const auto a = soundArea(); return { a.getX() + x * a.getWidth() / EDIT_SIZE, a.getY() + y * scale() }; }
     juce::Point<float> toEdit (juce::Point<float> p) const { const auto a = soundArea(); return { (p.x - a.getX()) * EDIT_SIZE / a.getWidth(), (p.y - a.getY()) / scale() }; }
@@ -100,17 +106,17 @@ public:
         const auto q = model.pointsOf (i);
         const bool same = std::exchange (flashesOf, i) == i;
         bool any = false;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k <= START; ++k)
         {
             const auto n = (size_t) k;
             const auto starts = model.pointStarts (i, k);
             const bool began = std::exchange (seenStarts[n], starts) != starts;
             if (! same) flashAt[n] = 0;
-            if (! s.on[n]) continue;
+            if (k != START && ! s.on[n]) continue;
             any = true;
             if (same && began && sounding) flashAt[n] = juce::Time::getMillisecondCounterHiRes();
             const bool on = flash (k);
-            if (on != flashing[n]) repaint (juce::Rectangle<float> (2.0f * FLASH_SIZE + 4.0f, 2.0f * FLASH_SIZE + 4.0f).withCentre (toPx (q[2 * n], q[2 * n + 1])).getSmallestIntegerContainer());
+            if (on != flashing[n]) repaint (juce::Rectangle<float> (2.0f * FLASH_SIZE + 4.0f, 2.0f * FLASH_SIZE + 4.0f).withCentre (k == START ? toPx (START_X, START_Y) : toPx (q[2 * n], q[2 * n + 1])).getSmallestIntegerContainer());
             flashing[n] = on;   // painted twice: when it begins, and when it is over
         }
         return any && sounding;
@@ -119,7 +125,7 @@ public:
     /** Is point k of the shown shape being dragged? */
     bool carries (int k) const { return down && dragged && vertex == k; }
 
-    static constexpr int START = 4;   // the starting point, for pointAt
+    static constexpr int START = Model::START;   // the starting point, for pointAt
     /** The point (0..3) under the pointer, START, or -1. */
     int pointAt (juce::Point<float> px) const
     {
@@ -180,7 +186,6 @@ public:
         {
             // what the places mean: the line of the shape's own pitch, the beats, and where the sound ends
             const auto r = ruler();
-            const auto sound = soundArea();
             g.setColour (lineInk (under(), model.bgImage.valid() ? 3.0f : 2.1f));   // an image is not the same everywhere
             g.fillRect (a.getX(), std::floor (a.getCentreY()), a.getWidth(), 1.0f);   // on a whole pixel, or it is two rows of half the strength
             const double whole = r.beats > 1.01 ? 1.0 : r.mark;
@@ -192,20 +197,14 @@ public:
                 const float x = std::floor (a.getX() + a.getWidth() * (float) (at / r.beats));
                 g.fillRect (x, a.getCentreY() - h, 1.0f, 2.0f * h);
             }
-            if (r.sound > 0)
+            if (r.end > 0)
             {
                 const auto ink = lineInk (under(), 2.1f);
-                const float end = std::floor (sound.getRight());
-                if (sound.getRight() < a.getRight() - 1.0f)   // it ends before the last beat: nothing of it there
+                const float end = std::floor (a.getX() + a.getWidth() * (float) std::min (1.0, r.end / r.beats));
+                if (end < a.getRight() - 2.0f)   // it ends before the last beat
                 {
                     g.setColour (ink.withMultipliedAlpha (0.45f));
                     g.fillRect (juce::Rectangle<float> (end, (float) BAR, (float) getWidth() - 1.0f - end, (float) getHeight() - 1.0f - BAR));
-                }
-                if (model.shapes[(size_t) i].mirror)   // there and back: a pass is twice the sound, and here it turns
-                {
-                    g.setColour (ink);
-                    const float turn = std::floor (sound.getCentreX());
-                    for (float y = (float) BAR; y < (float) getHeight() - 16.0f; y += 7.0f) g.fillRect (turn, y, 1.0f, 4.0f);
                 }
                 g.setColour (ink);
                 g.fillRect (juce::Rectangle<float> (end, (float) BAR, 2.0f, (float) getHeight() - 1.0f - BAR));
@@ -233,7 +232,14 @@ public:
         // the starting point; a plus while another point can come out of it
         const auto from = toPx (START_X, START_Y);
         g.setColour (colour);
-        g.fillEllipse (from.x - 7.0f, from.y - 7.0f, 14.0f, 14.0f);
+        auto diamond = [&g] (juce::Point<float> p, float half)   // it has just begun to sound
+        {
+            juce::Path square;
+            square.addQuadrilateral (p.x, p.y - half, p.x + half, p.y, p.x, p.y + half, p.x - half, p.y);
+            g.fillPath (square);
+        };
+        if (flash (START)) diamond (from, FLASH_SIZE + 1.0f);
+        else g.fillEllipse (from.x - 7.0f, from.y - 7.0f, 14.0f, 14.0f);
         if (s.freePoint() >= 0)
         {
             g.setColour (colour.getPerceivedBrightness() > 0.6f ? juce::Colours::black : juce::Colours::white);
@@ -248,13 +254,7 @@ public:
             const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
             g.setColour (vertexColour (k));
             const float vol = s.pointVolume[(size_t) k], rad = 2.5f + 3.5f * vol;   // its volume
-            if (flash (k))
-            {
-                const float half = FLASH_SIZE - 6.0f + rad;
-                juce::Path square;
-                square.addQuadrilateral (p.x, p.y - half, p.x + half, p.y, p.x, p.y + half, p.x - half, p.y);
-                g.fillPath (square);
-            }
+            if (flash (k)) diamond (p, FLASH_SIZE - 6.0f + rad);
             else g.fillEllipse (p.x - rad, p.y - rad, 2.0f * rad, 2.0f * rad);
             if (moving)   // it replays a movement: a red ring
             {
@@ -392,7 +392,7 @@ public:
                 dx = juce::jlimit (-from[(size_t) (2 * k)], EDIT_SIZE - from[(size_t) (2 * k)], dx);
                 dy = juce::jlimit (-from[(size_t) (2 * k + 1)], EDIT_SIZE - from[(size_t) (2 * k + 1)], dy);
             }
-            const double beats = recording ? 0.0 : model.passBeats (t.shape);
+            const double beats = recording ? 0.0 : model.windowBeats (t.shape);
             for (int k = 0; k < 4; ++k) if (t.on[(size_t) k]) { q[(size_t) (2 * k)] = ShellEngine::snapAcross (q[(size_t) (2 * k)] + dx, beats); q[(size_t) (2 * k + 1)] += dy; }
             model.setPoints (t.shape, Model::turned (q, -model.rotationOf (t.shape)), t.on);
         }
@@ -479,7 +479,9 @@ public:
     /** What followSound does. */
     bool moveRuler()
     {
-        if (const double now = model.passBeats (model.shown); std::abs (now - std::exchange (shownBeats, now)) > 1.0e-4) repaint();
+        const auto r = ruler();
+        const double now = r.places * 1000.0 + r.end;
+        if (std::abs (now - std::exchange (shownBeats, now)) > 1.0e-2) repaint();   // another measure, or the sound ends in another place
         const float x = playheadX(), was = shownPlayhead;
         if (std::abs (x - was) > 0.5f)
         {
@@ -549,9 +551,9 @@ private:
     bool recording = false;
     double recStart = 0;
     int flashesOf = -1;
-    std::array<juce::uint32, 4> seenStarts {};
-    std::array<double, 4> flashAt {};
-    std::array<bool, 4> flashing {};
+    std::array<juce::uint32, 5> seenStarts {};   // the four, and START: the loop itself
+    std::array<double, 5> flashAt {};
+    std::array<bool, 5> flashing {};
 };
 
 } // namespace shell

@@ -637,12 +637,17 @@ void Model::setPoints (int i, const std::array<float, 8>& q, const std::array<bo
     if (auto* s = getShape (i)) { s->quad = q; s->on = on; pushShape (i); notifyShapes(); }
 }
 
-double Model::passBeats (int i) const
+double Model::soundBeats (int i, const Shape& s) const
 {
     const auto* b = pool.bufferOf (i);
-    const auto& s = shapes[(size_t) i];
     if (b == nullptr || b->len.load() < 2 || ! (b->sr > 0)) return 0;
-    return (double) b->len.load() / b->sr * (double) (s.regionEnd - s.regionStart) * (s.mirror ? 2.0 : 1.0) * (double) bpmNow() / 60.0;
+    return (double) b->len.load() / b->sr * (double) (s.regionEnd - s.regionStart) * (double) bpmNow() / 60.0;
+}
+
+double Model::windowBeats (const Shape& s, double sound)
+{
+    if (s.start == Shape::Start::Free || s.mirror || ! (sound > 0)) return sound;
+    return ShellEngine::cycleBeats (sound, s.start == Shape::Start::Bar ? BEATS_PER_BAR : 1);
 }
 
 void Model::movePoint (int i, int k, float x, float y, bool onBeats)
@@ -652,7 +657,7 @@ void Model::movePoint (int i, int k, float x, float y, bool onBeats)
     if (! s->on[(size_t) k]) s->pointVolume[(size_t) k] = 1.0f;   // a new one
     s->on[(size_t) k] = true;
     x = jlimit (0.0f, EDIT_SIZE, x);
-    if (onBeats) x = ShellEngine::snapAcross (x, passBeats (i));
+    if (onBeats) x = ShellEngine::snapAcross (x, windowBeats (i));
     y = jlimit (0.0f, EDIT_SIZE, y);
     ShellEngine::turnPoint (x, y, -s->rotation);
     s->quad[(size_t) (2 * k)] = x;
@@ -737,7 +742,7 @@ String Model::copyText (int i, int k) const
     if (! shapes[(size_t) i].on[(size_t) k]) return "off";
     const auto p = engineParams();
     const double st = ShellEngine::copyInterval (q[(size_t) (2 * k + 1)], pitchOfShape (i), p);
-    const double sound = passBeats (i), across = sound > 0 ? sound : NO_SOUND_BEATS;
+    const double sound = windowBeats (i), across = sound > 0 ? sound : NO_SOUND_BEATS;
     const auto& s = shapes[(size_t) i];
     float x = q[(size_t) (2 * k)];
     if (s.vertexPaths[(size_t) k].valid() || std::abs (s.rotation) > 1.0e-3f) x = ShellEngine::snapAcross (x, across);   // as the engine
@@ -1759,11 +1764,10 @@ void Model::renewPoints()
     const auto p = engineParams();
     auto renew = [&] (int i, Shape& s)
     {
-        const auto* b = pool.bufferOf (i);
-        const double len = b != nullptr && b->sr > 0 ? b->len.load() / b->sr : 0.0;
-        double across = len * (double) (s.regionEnd - s.regionStart) * (s.mirror ? 2.0 : 1.0) * (double) bpmNow() / 60.0;
-        if (! (across > 0)) return;
-        if (! s.moving()) across /= std::exp2 (ShellEngine::pitchFor (s.y, p) / 12.0);
+        const double sound = soundBeats (i, s);
+        if (! (sound > 0)) return;
+        double across = windowBeats (s, sound);   // in time, in beats as then
+        if ((s.start == Shape::Start::Free || s.mirror) && ! s.moving()) across /= std::exp2 (ShellEngine::pitchFor (s.y, p) / 12.0);
         for (size_t k = 0; k < 4; ++k)
         {
             if (! s.on[k]) continue;

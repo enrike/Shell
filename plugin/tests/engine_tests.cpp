@@ -1259,12 +1259,31 @@ void testLoopsInTime()
         check (step < 0.02f, "in time: no clicks (" + std::to_string (step) + ")");
     }
     {
-        // a point at the end of the sound: it comes as the loop ends, in the silence before the next beat
+        // a point in the silence: the window is the repetition. Two beats and a half... into a bar, whatever the pitch of the shape
+        for (const float y : { 0.5f, 0.8f })
+        {
+            Rig b;
+            b.p.bpm = 120;
+            b.e->shapes.loopStart[0] = 4;
+            b.shape (0, y, 1.0f, makeBuffer ((int) (beat * 0.2), SR, [] (int) { return 0.4f; }));
+            b.e->shapes.quad[0][0] = EDIT_SIZE * 2.5f / 4.0f;
+            b.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
+            b.e->shapes.pointVolume[0][0] = 1.0f;
+            b.run (beat * 12);
+            bool right = true;
+            for (int q = 1; q < 48; ++q)
+            {
+                const double at = q * 0.25 + 0.05, in = std::fmod (at, 4.0);
+                right = right && (level (b, at * beat + lat (b)) > 0.05f) == (in < 0.1 || (in > 2.5 && in < 2.6));
+            }
+            check (right, "in time: a point in the silence of a bar, on its beat (" + std::to_string (y) + ")");
+        }
+        // a point a fifth of a beat late, at the end of a sound as long
         Rig r;
         r.p.bpm = 120;
         r.e->shapes.loopStart[0] = 1;
         r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.2), SR, [] (int) { return 0.4f; }));
-        r.e->shapes.quad[0][0] = EDIT_SIZE;
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.2f;
         r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
         r.e->shapes.pointVolume[0][0] = 1.0f;
         r.run (beat * 8);
@@ -1278,7 +1297,7 @@ void testLoopsInTime()
         r.e->shapes.loopStart[0] = 1;
         r.e->shapes.chance[0] = 0.5f;
         r.shape (0, 0.5f, 1.0f, makeBuffer ((int) (beat * 0.3), SR, [] (int) { return 0.4f; }));
-        r.e->shapes.quad[0][0] = EDIT_SIZE;
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.3f;
         r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
         r.e->shapes.pointVolume[0][0] = 1.0f;
         r.run (beat * 61);
@@ -1397,6 +1416,54 @@ void testVoicesOnce()
         });
         for (auto& n : r->e->status.pointStarts[0]) after += n.load();
         check (after - before <= 24 && maxStep (*r, 0.1) < 0.05f, "voices: dragged every way while they sound (" + std::to_string (after - before) + " starts in four passes, step " + std::to_string (maxStep (*r, 0.1)) + ")");
+    }
+}
+
+/** A recorded movement across: the point sounds when it meets the loop, also one that goes against it in steps (some never sounded). */
+void testVoicesMoving()
+{
+    for (const double seconds : { 1.5, 0.7, 4.0 })
+        for (const bool mirror : { false, true })
+        {
+            Rig r;
+            r.p.bpm = 120;
+            r.e->shapes.mirror[0] = mirror ? 1 : 0;
+            r.shape (0, 0.5f, 1.0f, makeBuffer (r.frames (2.0), SR, [] (int i) { return 0.3f * (float) std::sin (i * 0.03); }));
+            r.e->shapes.pointVolume[0][0] = 1.0f;
+            auto path = std::make_unique<PathData>();
+            for (int k = 0; k < 60; ++k) { path->t.push_back ((float) (seconds * k / 60)); path->x.push_back (100.0f + 70.0f * (float) std::sin (6.2832 * k / 60)); path->y.push_back (30.0f); }
+            path->duration = seconds;
+            r.pool.setVertexPath (0, 0, std::move (path));
+            r.run (r.frames (24.0), 64);
+            const auto loops = r.e->status.loopStarts[0].load(), starts = r.e->status.pointStarts[0][0].load();
+            const int passes = mirror ? 6 : 12;
+            check ((int) loops >= passes && (int) loops <= passes + 1 && (int) starts >= passes - 2, "voices that move across in " + std::to_string (seconds) + " s" + (mirror ? ", mirror" : "") + ": they sound (" + std::to_string (starts) + " times in " + std::to_string (loops) + " passes)");
+        }
+}
+
+/** Mirror: the loop goes by each point twice, there and back, and each time the point sounds the way that the loop goes. */
+void testVoicesMirror()
+{
+    const int beat = (int) std::lround (SR * 0.5), len = 2 * beat, in = (int) (0.01 * SR), w = (int) (0.004 * SR);
+    for (const int grid : { 0, 1 })
+    {
+        Rig r;
+        r.p.smoothLoops = false;
+        r.p.bpm = 120;
+        r.e->shapes.mirror[0] = 1;
+        r.e->shapes.loopStart[0] = (uint8_t) grid;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [&] (int i) { return i >= in && i < in + w ? 0.5f : 0.0f; }));   // a click at its beginning
+        r.e->shapes.quad[0][0] = EDIT_SIZE * 0.75f;
+        r.e->shapes.quad[0][1] = EDIT_SIZE * 0.5f;
+        r.e->shapes.pointVolume[0][0] = 1.0f;
+        r.run (len * 2 * 6);
+        // the third pass: the loop's click going and coming, and the point's: it begins at three quarters of the sound, and as the loop comes back, from the end backwards: its click is one sound later, in the next pass
+        const double from = 2.0 * 2 * (len - 1) * (grid > 0 ? (double) len / (len - 1) : 1.0) + r.e->latency();
+        auto at = [&] (double sounds, double offset) { const double t = from + sounds * len + offset; return r.peak ((size_t) (t - w), (size_t) (t + 2 * w)); };
+        const bool loop = at (0, in) > 0.1f && at (2, -in) > 0.1f, going = at (0.75, in) > 0.1f, coming = at (0.25, -in) > 0.1f;
+        const uint32_t starts = r.e->status.pointStarts[0][0].load();
+        check (loop && going && coming && starts >= 11 && starts <= 12, std::string ("voices with mirror") + (grid > 0 ? ", in time" : "") + ": a point sounds as the loop goes and as it comes back (" + std::to_string ((int) loop) + std::to_string ((int) going) + std::to_string ((int) coming) + ", " + std::to_string (starts) + " starts in six passes)");
+        check (maxStep (r, 0.05) < 0.5f, "voices with mirror: no more than the clicks of the sound");
     }
 }
 
@@ -2131,6 +2198,8 @@ int main (int argc, char** argv)
     testOverdub();
     testUndo();
     testVoicesOnce();
+    testVoicesMirror();
+    testVoicesMoving();
     testChance();
     testLoopsInTime();
     testHostSync();

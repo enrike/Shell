@@ -47,7 +47,9 @@ docs/DESIGN.md.
   To ask the owner some day: who cleans `Music/Shell/state` and the old recordings beside the sessions. Nothing deletes what a project or a session may be naming.
 - **`shape-card`** (branch, 2027-01-01; `window-line` and `window-beats` are in it): the points' window measures the sound in beats, with a playhead; its middle line is seen on any background; a point that begins to
   sound is a square on its corner there too; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS). The owner tried the build of bcc565f
-  and heard more sounds than points, glitches while dragging, and saw traces of the playhead: fixed in **`voices-once`** (branch, from `shape-card`; DECISIONS), to be tried. `shape-card` was clean with g++ 13, g++ 11 and asan; `voices-once`, only the quick tests so far.
+  and heard more sounds than points, glitches while dragging, and saw traces of the playhead: fixed in **`voices-once`** (branch, from `shape-card`; DECISIONS), to be tried. `shape-card` was clean with g++ 13, g++ 11 and asan; `voices-once`, clean too.
+  On top, **`window-modes`** (branch): the window in Mirror, Beat and Bar, the starting point that shows when the loop begins, and moving points that never sounded; quick tests only, to be tried. Asked to the owner: keep the
+  recorded movements of the points, or only up and down.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
 - Another name for the app: an idea of the owner (IDEAS). "Constellations" is taken by other music programs (Factor8, Dead Robot, ejarzo).
 - `after-loops` is merged into `main` (PR 20, e9fa523, 2027-01-01): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed

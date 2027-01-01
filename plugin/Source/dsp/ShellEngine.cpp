@@ -89,6 +89,12 @@ double ShellEngine::stepFor (double beats) noexcept
     return step;
 }
 
+double ShellEngine::cycleBeats (double sound, int grid) noexcept
+{
+    const double g = std::max (1, grid);
+    return g * std::max (1.0, std::ceil ((sound - EARLY_BEATS) / g));
+}
+
 float ShellEngine::snapAcross (float x, double beats) noexcept
 {
     const double at = copyShift (x);
@@ -489,7 +495,13 @@ void ShellEngine::control (const Params& p) noexcept
         {
             int s0 = 0, s1 = 0;
             region (v, v.buf->len.load (std::memory_order_relaxed), s0, s1);
-            soundBeats = (s1 - s0) * (shapes.mirror[i].load (std::memory_order_relaxed) != 0 ? 2.0 : 1.0) / v.buf->sr * curBpm / 60.0;
+            soundBeats = (double) (s1 - s0) / v.buf->sr * curBpm / 60.0;
+            // in time it is the repetition that is measured, with its silence; with mirror, always the sound: the loop goes there and back over it
+            if (const int grid = (int) shapes.loopStart[i].load (std::memory_order_relaxed); grid > 0)
+            {
+                v.cycle = cycleBeats (soundBeats, grid);
+                if (shapes.mirror[i].load (std::memory_order_relaxed) == 0) soundBeats = v.cycle;
+            }
         }
         const float turned = shapes.rotation[i].load (std::memory_order_relaxed);
         for (int k = 0; k < 4; ++k)
@@ -499,7 +511,8 @@ void ShellEngine::control (const Params& p) noexcept
             keepInside (x, y);
             // what moves, or is turned, goes from one place of the beat to the next; what stands still is where it was put, also at another tempo
             const PathData* vp = shapes.vertexPath[i][(size_t) k].load (std::memory_order_acquire);
-            v.copyAt[k] = copyShift ((vp != nullptr && vp->valid()) || std::abs (turned) > 1.0e-3f ? snapAcross (x, soundBeats) : x);
+            v.copyMoves[k] = vp != nullptr && vp->valid();
+            v.copyAt[k] = copyShift (v.copyMoves[k] || std::abs (turned) > 1.0e-3f ? snapAcross (x, soundBeats) : x);
             v.copySt[k] = copyInterval (y, st, p);
             v.levelT[k] = copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed));
         }
@@ -672,7 +685,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     {
         v.timed = true;
         v.resting = false;
-        for (auto& c : v.copies) c.due.fill (NOT_DUE);
+        for (auto& c : v.copies) { c.due.fill (NOT_DUE); c.dueBack.fill (NOT_DUE); }
     }
     const double speed = std::max (1.0e-6, std::abs (v.rate));
     auto endMain = [&]
@@ -704,7 +717,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     {
         v.rate = v.rateT;
         v.copies = {};
-        for (auto& c : v.copies) c.due.fill (NOT_DUE);
+        for (auto& c : v.copies) { c.due.fill (NOT_DUE); c.dueBack.fill (NOT_DUE); }
         v.tail.on = false;
         v.main = {};
         v.resting = true;
@@ -715,9 +728,20 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
 
     drawDetune (v);
     const double late = ahead * std::abs (v.rate);
+    v.passBeat = beatNow - ahead * beatStep;
+    status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
     for (int k = 0; k < 4; ++k)
-        for (auto& due : v.copies[(size_t) k].due)
-            if (due >= NOT_DUE) { due = beatNow - ahead * beatStep + v.copyAt[k] * (double) (s1 - s0) / speed * beatStep; break; }
+    {
+        auto add = [this, &v] (std::array<double, 4>& to, double beats) { for (auto& due : to) if (due >= NOT_DUE) { due = v.passBeat + beats; return; } };
+        auto& c = v.copies[(size_t) k];
+        const double way = 0.5 * (double) (s1 - s0) / speed * beatStep, at = v.copyAt[k];   // there, or back
+        if (! (fold.span > 0)) add (c.due, at * v.cycle);
+        else
+        {
+            add (c.due, at * way);
+            if (twice (at)) add (c.dueBack, (2.0 - at) * way);
+        }
+    }
     if (late >= (double) (s1 - s0)) return true;
     v.main = {};
     v.main.fold = fold;
@@ -729,7 +753,7 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
 }
 
 /** A point's voice begins: the sound from its beginning, once. */
-void ShellEngine::startCopy (Voice& v, int k, int s0, int s1, double late) noexcept
+void ShellEngine::startCopy (Voice& v, int k, int s0, int s1, double late, bool back) noexcept
 {
     auto& c = v.copies[(size_t) k];
     auto& h = c.head;
@@ -743,7 +767,7 @@ void ShellEngine::startCopy (Voice& v, int k, int s0, int s1, double late) noexc
     h = {};
     h.fold = v.main.fold;
     h.rate = v.rate * c.ratio;
-    h.pos = (v.rate >= 0 ? (double) s0 : (double) s1 - 1.0) + late * c.ratio * (v.rate >= 0 ? 1.0 : -1.0);
+    h.pos = (back ? h.fold.from + h.fold.span : v.rate >= 0 ? (double) s0 : (double) s1 - 1.0) + late * c.ratio * (v.rate >= 0 ? 1.0 : -1.0);
     h.step = (float) (1.0 / (c.tail.on ? c.fade : 0.4 * c.fade));   // out of silence: 2 ms, for what strikes
     h.on = true;
 }
@@ -775,6 +799,7 @@ void ShellEngine::followCopy (Voice& v, int k, int s0, int s1, double speed) noe
 
 void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
 {
+    const bool mirrored = v.main.fold.span > 0;
     v.passWas = v.resting ? 1.0 : std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0), 0.0, 1.0);   // for when it is free again
     for (int k = 0; k < 4; ++k)
     {
@@ -786,10 +811,19 @@ void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
             due = NOT_DUE;
             if (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f) startCopy (v, k, s0, s1, 0);
         }
+        for (auto& due : c.dueBack)
+        {
+            if (due >= NOT_DUE || due - beatNow > 0.5 * beatStep) continue;
+            due = NOT_DUE;
+            if (mirrored && (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f)) startCopy (v, k, s0, s1, 0, true);
+        }
     }
 }
 
-/** Free: a point's voice begins when the loop passes by it, once in each pass (owner: no more sounds than points), as the playhead of its window shows it. Higher than the loop it ends before,
+/** Mirror: does the loop go by a point once more as it comes back? Not at the two ends, where it turns. */
+bool ShellEngine::twice (double at) noexcept { return at > 1.0e-3 && at < 1.0 - 1.0e-3; }
+
+/** Free: a point's voice begins when the loop passes by it, once in each pass (there and back: once each way) (owner: no more sounds than points), as the playhead of its window shows it. Higher than the loop it ends before,
     and there is silence until the next pass; lower, the next one takes its place. */
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
 {
@@ -797,12 +831,27 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
     const double now = std::clamp ((v.rate < 0 ? s1 - 1.0 - v.main.pos : v.main.pos - s0) / reach, 0.0, 1.0);   // how far the loop is in this pass
     const double was = std::exchange (v.passWas, now);
     const bool again = now < was - 0.5;
+    if (again || was < 0) status.loopStarts[(size_t) (&v - voice.data())].fetch_add (1, std::memory_order_relaxed);
     for (int k = 0; k < 4; ++k)
     {
         followCopy (v, k, s0, s1, reach / span);
-        const double at = v.copyAt[k];
-        const bool passed = again ? at > was || at <= now : at > was && at <= now;
-        if (passed && (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f)) startCopy (v, k, s0, s1, (again && at > was ? now + 1.0 - at : now - at) * reach);
+        if (! (v.level[k] >= 1.0e-4f || v.levelT[k] >= 1.0e-4f)) continue;
+        auto pass = [&] (double at, bool back)
+        {
+            if (again ? at > was || at <= now : at > was && at <= now) startCopy (v, k, s0, s1, (again && at > was ? now + 1.0 - at : now - at) * reach, back);
+        };
+        const double at = v.copyAt[k], before = std::exchange (v.copyWas[k], at);
+        if (v.copyMoves[k] && ! again && at < before)
+        {
+            // it goes against the loop, a quarter of a beat at a time: they can have met in between, and neither has gone by the other
+            const bool twoWays = v.main.fold.span > 0;
+            const double going = twoWays ? 0.5 * at : at, goingBefore = twoWays ? 0.5 * before : before;
+            if (was < goingBefore && was >= going) { startCopy (v, k, s0, s1, 0); continue; }
+        }
+        else if (v.copyMoves[k] && ! again && at > before && v.main.fold.span > 0 && was < 1.0 - 0.5 * before && was >= 1.0 - 0.5 * at) { startCopy (v, k, s0, s1, 0, true); continue; }
+        if (! (v.main.fold.span > 0)) { pass (at, false); continue; }
+        pass (0.5 * at, false);   // the pass is there and back
+        if (twice (at)) pass (1.0 - 0.5 * at, true);
     }
 }
 
@@ -872,7 +921,11 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         }
         const bool playing = grid <= 0 || timeVoice (v, s0, s1, fold, grid);
         if (frameCounter % CONTROL_N == 0)
-            v.passAt = ! playing || (grid > 0 && v.resting) ? -1.0 : std::clamp ((v.rate < 0 ? s1 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0 + v.stretch), 0.0, 1.0);
+        {
+            const double pass = v.resting ? 0.0 : std::clamp ((v.rate < 0 ? s1 - v.main.pos : v.main.pos - s0) / (double) (s1 - s0 + v.stretch), 0.0, 1.0);
+            const double repetition = (beatNow - v.passBeat) / v.cycle;
+            v.passAt = ! playing ? -1.0 : fold.span > 0 ? 1.0 - std::abs (1.0 - 2.0 * pass) : grid <= 0 ? pass : repetition >= 0 && repetition <= 1.0 ? repetition : -1.0;
+        }
         if (grid <= 0 && v.timed)
         {
             // in time no more: if it was waiting, it begins now
@@ -1056,7 +1109,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     }
     if (playing)
     {
-        if (beatPos < blockBeat - 1.0e-6) for (auto& v : voice) for (auto& c : v.copies) c.due.fill (NOT_DUE);
+        if (beatPos < blockBeat - 1.0e-6) for (auto& v : voice) for (auto& c : v.copies) { c.due.fill (NOT_DUE); c.dueBack.fill (NOT_DUE); }
         blockBeat = beatPos;
     }
     // beat edges: on the first sample if Play starts on a beat; a host that jumps back starts counting again

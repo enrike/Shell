@@ -242,9 +242,14 @@ public:
     bool setLocks (const std::set<int>& targets, bool on);
     void setVolume (int i, float volume);              // 0..1
     float volumeOf (int i) const { return shapes[(size_t) i].volume; }
-    /** How long a pass of its loop is in beats, at the sound's own pitch: its region, twice with Mirror. What the points' window measures; 0 = no sound. */
-    double passBeats (int i) const;
-    float passPosOf (int i) const { return engine.status.passPos[(size_t) i].load (std::memory_order_relaxed); }   // 0..1 of its pass; -1: silent
+    /** How long its sound is in beats, at its own pitch: the region; 0 = none. */
+    double soundBeats (int i) const { return soundBeats (i, shapes[(size_t) i]); }
+    double soundBeats (int i, const Shape& s) const;   // with the region that s says (a scene's)
+    /** What the points' window measures, in beats, and the places across are parts of: the sound (Free, and with Mirror, that goes there and back over it), or a whole repetition
+        with its silence (Beat, Bar). 0 = no sound. */
+    double windowBeats (int i) const { return windowBeats (shapes[(size_t) i], soundBeats (i)); }
+    static double windowBeats (const Shape& s, double sound);
+    float passPosOf (int i) const { return engine.status.passPos[(size_t) i].load (std::memory_order_relaxed); }   // where its loop is in that window, 0..1; -1: nowhere
     /** What vertex k's copy is now, "+7 st  1/2 beat"; "off" if there is no such point. */
     juce::String copyText (int i, int k) const;
     void setFill (int i, juce::Colour c);              // transparent = no fill
@@ -287,7 +292,8 @@ public:
     void setSlotOn (int slot, bool on);
 
     // ---- play and sampling ----
-    uint32_t pointStarts (int shape, int point) const { return engine.status.pointStarts[(size_t) shape][(size_t) point].load (std::memory_order_relaxed); }   // each time it begins to sound
+    static constexpr int START = 4;                // for pointStarts: the starting point, which is the loop itself
+    uint32_t pointStarts (int shape, int point) const { return point == START ? engine.status.loopStarts[(size_t) shape].load (std::memory_order_relaxed) : engine.status.pointStarts[(size_t) shape][(size_t) point].load (std::memory_order_relaxed); }   // each time it begins to sound
     bool isPlaying() const;                        // as the engine plays (the host's transport when synced)
     void setPlaying (bool on);                     // Stop also stops sampling
     void togglePlay() { setPlaying (! flag ("play")); }
