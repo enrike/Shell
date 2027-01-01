@@ -87,10 +87,9 @@ public:
         return std::floor (a.getX() + a.getWidth() * at);
     }
 
-    static constexpr double FLASH_MS = 260.0;
-    static constexpr float FLASH_RADIUS = 18.0f;
-    /** 0..1 since point k of the shown shape began to sound; 1: it is over. */
-    float flash (int k) const { return (float) juce::jlimit (0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - flashAt[(size_t) k]) / FLASH_MS); }
+    static constexpr float FLASH_SIZE = 11.0f;   // half of it, on a point at its whole volume
+    /** Point k of the shown shape has just begun to sound: it is a square standing on its corner meanwhile, as on the field (owner). */
+    bool flash (int k) const { return juce::Time::getMillisecondCounterHiRes() - flashAt[(size_t) k] < FieldComponent::BLINK_MS; }
 
     /** The points of the shown shape that have begun to sound. Only round them is painted. True while there may be more. */
     bool lookForStarts (bool showing)
@@ -110,9 +109,9 @@ public:
             if (! s.on[n]) continue;
             any = true;
             if (same && began && sounding) flashAt[n] = juce::Time::getMillisecondCounterHiRes();
-            const bool on = flash (k) < 1.0f;
-            if (on || flashing[n]) repaint (juce::Rectangle<float> (2.0f * FLASH_RADIUS + 4.0f, 2.0f * FLASH_RADIUS + 4.0f).withCentre (toPx (q[2 * n], q[2 * n + 1])).getSmallestIntegerContainer());
-            flashing[n] = on;   // once more when it is over, to take it away
+            const bool on = flash (k);
+            if (on != flashing[n]) repaint (juce::Rectangle<float> (2.0f * FLASH_SIZE + 4.0f, 2.0f * FLASH_SIZE + 4.0f).withCentre (toPx (q[2 * n], q[2 * n + 1])).getSmallestIntegerContainer());
+            flashing[n] = on;   // painted twice: when it begins, and when it is over
         }
         return any && sounding;
     }
@@ -243,16 +242,14 @@ public:
             const bool moving = model.shapes[(size_t) i].vertexPaths[(size_t) k].valid();
             g.setColour (vertexColour (k));
             const float vol = s.pointVolume[(size_t) k], rad = 2.5f + 3.5f * vol;   // its volume
-            g.fillEllipse (p.x - rad, p.y - rad, 2.0f * rad, 2.0f * rad);
-            if (const float t = flash (k); t < 1.0f)   // it has just begun to sound: a flash and a ring that opens, in its colour (guide, "Trigger feedback")
+            if (flash (k))
             {
-                const float halo = rad + 5.0f, ring = rad + 2.0f + (FLASH_RADIUS - rad - 3.0f) * t;
-                g.setColour (vertexColour (k).withAlpha (0.55f * (1.0f - t)));
-                g.fillEllipse (p.x - halo, p.y - halo, 2.0f * halo, 2.0f * halo);
-                g.setColour (vertexColour (k).withAlpha (0.9f * (1.0f - t)));
-                g.drawEllipse (p.x - ring, p.y - ring, 2.0f * ring, 2.0f * ring, 2.0f);
-                g.setColour (vertexColour (k));
+                const float half = FLASH_SIZE - 6.0f + rad;
+                juce::Path square;
+                square.addQuadrilateral (p.x, p.y - half, p.x + half, p.y, p.x, p.y + half, p.x - half, p.y);
+                g.fillPath (square);
             }
+            else g.fillEllipse (p.x - rad, p.y - rad, 2.0f * rad, 2.0f * rad);
             if (moving)   // it replays a movement: a red ring
             {
                 g.setColour (juce::Colour (0xffdc2626));

@@ -329,6 +329,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   and there is silence until the next (the owner's choice; the other was to go round until the beat, and be cut). A pass that would end less than 1/16 of a beat after the beat is cut there, or a sound of
   one beat would sound every two with a little Detune (`EARLY_BEATS`). No Smooth loops in it: nothing follows the end. Each point sounds once in each pass, as late as it is, also over the next one; in Free
   it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Session key `loopStart` ("beat", "bar"), only when it is not Free.
+- **The SHAPE card in parts** (2027-01-01, owner: Speed belongs with Edit Paths and Clear movement, in a part called movement; they chose this order from a picture): the shape (Mute... Random, Volume, Detune, Fill),
+  POINTS (what each one is, Chance, Rotation: what does nothing without points), MOVEMENT (Edit Paths, Clear movement, Speed) and the sound (Region, Import, Clear). No new controls, and not a card of its own.
 - **The points' window measures the sound, in beats** (2027-01-01, owner: a point in the middle has to be half the sound; then, that the window measures beats and shows where the sound ends): before it was
   always 2 beats. The place of a point is a part of the sound, so half way stays half way with another recording, another tempo, and up or down the field (told to the owner before making it). No points after the
   end of the sound, also in Beat and Bar, where there may be silence there. They go on the quarters of a beat as they are dragged, or to the end. Older sessions sound as they did; the four presets
@@ -355,7 +357,7 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **Chance** (2027-01-01, proposed here, the owner liked it), a slider of the SHAPE card, 100 % at first. In a session only when it is less. At first it left out whole passes, loop and points;
   the owner, the same day: the loop is the base and always sounds, and chance is for the layers that the points add. So in each pass of a point it sounds or not, each on its own. The level of the loop does
   not change with it. Without points it does nothing.
-  In the window, a point flashes each time it begins to sound (owner, to see how it works), with or without chance: the guide's trigger feedback in its colour, 260 ms, 30 frames a second and painting only round it.
+  In the window, a point flashes each time it begins to sound (owner, to see how it works), with or without chance: the guide's trigger feedback in its colour. Since 2027-01-01 (owner) as on the field, a square on its corner for 110 ms, painted twice; before, a ring that opened.
   While a point is dragged, its pitch and how late it is are beside it (owner, chosen from two pictures; the other was fixed marks on the axes): beats, not milliseconds, so that it holds when the tempo changes.
   On the field, where the shapes are small, a square standing on its corner, 11 pixels high, in the point's colour, that appears for 110 ms (owner: simple and light); painted twice, when it comes and when it goes, and nothing else with it.
   With this row the panel no longer fits at 1280 x 960 with SETTINGS open (closed at first): it scrolls.

@@ -93,8 +93,7 @@ struct Runner : private Timer
 
     void start()
     {
-        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("shell_plugin_tests");
-        dir.deleteRecursively();
+        dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("shell_plugin_tests_" + Uuid().toString().substring (0, 8));   // its own: two at once deleted each other's files
         dir.createDirectory();
         data = File (SHELL_TEST_DATA);
         check (data.getChildFile ("newset0_0.wav").existsAsFile(), "the original's demo sounds are there");
@@ -1761,6 +1760,12 @@ struct Runner : private Timer
                 // ---- layout: the whole panel fits at the default size
                 const int need = editor->getInspector().content.idealHeight();
                 check (need <= 960 - 44, "the panel fits without scrolling at 1280x960, SETTINGS closed (" + String (need) + " px)");
+                {
+                    // the SHAPE card in parts (owner): what acts on the points under POINTS, and on the movements under MOVEMENT
+                    auto& c = editor->getInspector().content;
+                    const int chance = c.chanceSlider.getY(), turn = c.rotSlider.getY(), edit = c.editPathsBtn.getY(), speed = c.speedSlider.getY(), region = c.region.getY();
+                    check (c.randomFillBtn.getBottom() < chance && chance < turn && turn < edit && edit == c.clearMoveBtn.getY() && edit < speed && speed < region, "the SHAPE card: the points, the movement and the sound, each in its part");
+                }
                 // ---- a dark background
                 m.background = Colour (0xff202020);
                 m.notifySettings();
@@ -2585,16 +2590,16 @@ struct Runner : private Timer
                                 auto& starts = proc->engine.status.pointStarts[2];
                                 m.setPlaying (true);
                                 qe.lookForStarts (true);
-                                const bool before = qe.flash (1) >= 1.0f;
+                                const bool before = ! qe.flash (1);
                                 ++starts[1];
                                 const bool goesOn = qe.lookForStarts (true);
-                                const bool one = qe.flash (1) < 1.0f && qe.flash (0) >= 1.0f && qe.flash (2) >= 1.0f;
-                                Thread::sleep (60);
+                                const bool one = qe.flash (1) && ! qe.flash (0) && ! qe.flash (2);
+                                Thread::sleep (10);
                                 snapshot ("point_flash.png");
                                 Thread::sleep (250);
                                 m.setMute (2, true);
                                 ++starts[1];
-                                const bool rests = ! qe.lookForStarts (true) && qe.flash (1) >= 1.0f;
+                                const bool rests = ! qe.lookForStarts (true) && ! qe.flash (1);
                                 m.setMute (2, false);
                                 check (before && goesOn && one && rests, "points: one flashes when it begins to sound, and none with the shape muted (" + String ((int) before) + String ((int) goesOn) + String ((int) one) + String ((int) rests) + ")");
                                 // and on the field a small square blinks there: nothing else is painted for it
