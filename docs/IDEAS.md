@@ -22,9 +22,3 @@ One compressed file with the JSON and the sounds, instead of a JSON with WAVs ne
 - Today the recordings are written next to the session and the imported sounds are only named by their path: a session that is moved, or whose sounds are, loses them. One file solves both.
 - JUCE has what it takes (`ZipFile`, `FlacAudioFormat`). A zip alone saves little on sound. FLAC saves more without losing anything, but it has no floating point: the recordings would become 24 bits.
 - To settle: whether the imported sounds always go in, and that the folders of today's sessions still open. Sessions are common to the ixi apps: for the guide, before any code.
-
-## Sampling on top of what is there (owner, 2027-01-01, for some time later)
-
-A sampling mode that adds to the sound that the buffer already has, so that it builds up pass after pass, instead of replacing it.
-
-- To settle: what happens when the slot is longer or shorter than the sound; whether what was there goes down a little at every pass (or it ends up too loud); and a way back, as the old sound is gone.

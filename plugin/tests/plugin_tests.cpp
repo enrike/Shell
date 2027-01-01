@@ -2375,6 +2375,12 @@ struct Runner : private Timer
                         const bool kept = ! pm.flag ("smoothLoops");
                         off["settings"].getDynamicObject()->removeProperty ("smoothLoops");
                         pm.applySessionJson (off, File());
+                        auto& ins = editor->getInspector().content;
+                        m.setParam ("overdub", 0.0f);
+                        ins.overdubBtn.onClick();
+                        check (m.engineParams().overdub, "overdub: its button");
+                        ins.overdubBtn.onClick();
+                        check (! m.engineParams().overdub, "overdub: off again");
                         check (toEngine && kept && pm.flag ("smoothLoops"), "session: Smooth loops is saved; an older one opens with it on");
                     }
                     check (std::abs (pm.shapes[0].moveSpeed - 1.0f) < 1e-6f, "session: an older one, without Speed, moves as recorded");

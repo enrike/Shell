@@ -275,11 +275,14 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                                          "beats as it is long, and then its sound goes to the next shape that is not protected; round and round, until you stop it. "
                                          "Slot lengths and BPM: the bar at the top of the field"));
     recBtn.onClick = [this] { model.toggleSampling(); };
+    overdubBtn.setTooltip ("Sampling adds to the sound that each shape has, instead of replacing it: it builds up round after round, and what was there goes down a little each time. "
+                           "The slot says how long it is: a longer sound is cut, a shorter one goes round. Protect a shape to keep its sound as it is");
+    overdubBtn.onClick = [this] { model.toggleParam ("overdub"); syncParams(); };
     clearBtn.setTooltip ("Empty the eight buffers (click twice)");
     clearBtn.onConfirm = [this] { model.clearAllBuffers(); };
     seqBtn.setTooltip ("Hide or show the sequence bar at the top of the field (S); sampling goes on while it is hidden");
     seqBtn.onClick = [this] { if (onToggleSequence) onToggleSequence(); };
-    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recBtn, &clearBtn, &seqBtn });
+    add ({ &recSourceLbl, &recSourceBox, &recGainLbl, &recGain, &recGainVal, &recBtn, &overdubBtn, &clearBtn, &seqBtn });
 
     // ---------------- SESSIONS and SETTINGS (ixi template; both fold, guide §3)
     add ({ &sessionsHead, &sessionsBadge, &settingsHead, &settingsBadge, &sessionRow, &resetDefaultsBtn });
@@ -666,6 +669,7 @@ void InspectorContent::syncParams()
     syncRow.seg.setState (model.flag ("syncToHost"));
     limiterRow.seg.setState (model.flag ("limiter"));
     smoothRow.seg.setState (model.flag ("smoothLoops"));
+    overdubBtn.setStyle (model.flag ("overdub") ? Btn::active() : Btn::normal());
     syncFoldBadges();
 }
 
@@ -922,7 +926,8 @@ int InspectorContent::laySampling (Rectangle<int> area)
     y += 4;
     at.labelled (recGainLbl, recGain, &recGainVal, 52, 56, 20);
     y += 6;
-    recBtn.setBounds (ix, y, iw, 24);   // with Gain the whole panel still fits at 1280 x 960
+    recBtn.setBounds (ix, y, iw - 82, 24);
+    overdubBtn.setBounds (ix + iw - 76, y, 76, 24);   // with Gain the whole panel still fits at 1280 x 960
     y += 24;
     sep();
     at.rowOf ({ &clearBtn, &seqBtn }, btnH);

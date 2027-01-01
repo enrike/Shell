@@ -28,6 +28,7 @@ ShellProcessor::ShellProcessor()
     pPitchOn = apvts.getRawParameterValue ("pitchOn");
     pLimiter = apvts.getRawParameterValue ("limiter");
     pSmoothLoops = apvts.getRawParameterValue ("smoothLoops");
+    pOverdub = apvts.getRawParameterValue ("overdub");
     writerThread.startThread();
     if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
         refreshStateCache();
@@ -93,6 +94,7 @@ void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     p.pitchOn = ld (pPitchOn) >= 0.5f;
     p.limiter = ld (pLimiter) >= 0.5f;
     p.smoothLoops = ld (pSmoothLoops) >= 0.5f;
+    p.overdub = ld (pOverdub) >= 0.5f;
     p.source = (shell::RecSource) jlimit (0, shell::kNumRecSources - 1, model.source.load (std::memory_order_relaxed));
     p.recGainDb = model.recGains[(size_t) p.source].load (std::memory_order_relaxed);
     p.numInputs = numIn;

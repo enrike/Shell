@@ -216,7 +216,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 6. Host parameters (APVTS, automatable)
 
-play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, limiter, smooth loops.
+play, sampling, master Vol, BPM, sync to host, pitch min, pitch max, grid, scale, pitch on / off, limiter, overdub, smooth loops.
 Shape positions, quads, paths, regions and slots are **state, not parameters** (guide §6: they move by themselves).
 
 ## 7. Sessions and state

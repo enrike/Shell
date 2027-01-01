@@ -393,6 +393,7 @@ Params Model::engineParams() const
     p.pitchOn = flag ("pitchOn");
     p.limiter = flag ("limiter");
     p.smoothLoops = flag ("smoothLoops");
+    p.overdub = flag ("overdub");
     p.source = recSource();
     p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();

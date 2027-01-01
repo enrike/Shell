@@ -36,6 +36,7 @@ inline constexpr ParamDef PARAMS[] = {
     { "scale",        "Scale",           0.0f,    (float) (kNumScales - 1), (float) kDefaultScale, 1.0f, "", ParamDef::Choice },
     { "pitchOn",      "Pitch",           0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
     { "limiter",      "Limiter",         0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
+    { "overdub",      "Overdub",         0.0f,    1.0f,    0.0f,   1.0f, "",    ParamDef::Bool },
     { "smoothLoops",  "Smooth Loops",    0.0f,    1.0f,    1.0f,   1.0f, "",    ParamDef::Bool },
 };
 
