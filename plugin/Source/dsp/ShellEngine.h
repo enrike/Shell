@@ -169,6 +169,10 @@ struct BufferSlots
     std::atomic<uint32_t> blockSeq { 0 };                           // odd while the audio thread is in process()
 };
 
+/** Overdub: what was there goes down this much at every recording over it, so that it can go on for ever without ending up too loud; and the longest sound that it keeps whole. */
+constexpr float OVERDUB_KEEP = 0.85f;
+constexpr double OVERDUB_MAX_S = 30.0;
+
 struct Params
 {
     bool play = false;                 // Play / Stop (Space)
@@ -186,6 +190,7 @@ struct Params
     RecSource source = RecSource::Input12;
     float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)
+    bool overdub = false;              // a recording is added to the sound of its shape instead of replacing it
     bool smoothLoops = true;           // the end of a loop meets its beginning in step (LoopEnds::stretch)
     bool limiter = true;               // the limiter at the output (its delay is there also when it is off)
     bool lowCut = true;                // nothing under 20 Hz at the output: it is not heard and takes the room of what is
@@ -412,6 +417,12 @@ private:
     SamplerState sState = SamplerState::Idle;
     int nextSlot = 0, recSlot = -1;      // two rounds, each at its own pace (as the original): the slots that are on...
     int nextShape = 0;                   // ...and the shapes that are not locked
+    // Overdub: the sound under the recording is added to it sample by sample as it goes, so that nothing big is left for the moment in which it ends
+    int overShape = -1;                 // whose sound it is, and who gets the recording
+    const BufferData* over = nullptr;   // nullptr: a plain recording, or the sound was changed meanwhile
+    double overRate = 1;                // of that sound, in samples of it per sample here
+    int overLen = 0, overDone = 0;      // its length here; and how far what comes after the slot is copied
+    void overAt (int k, float& l, float& r) const noexcept;
     int recPos = 0, recLen = 0;
     int scopeCount = 0, scopeEvery = 4;  // samples in the scope's next point, and how many make one
     BufferData* recBuf = nullptr;

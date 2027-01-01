@@ -38,6 +38,7 @@ SAMPLING
 - Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops.
 - Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter shows the level after Gain.
 - Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
+- Overdub: what is sampled is added to the sound that the shape has, instead of replacing it, so that it builds up round after round. What was there goes down a little each time (1.4 dB), or it would end up too loud. The longer of the two is kept whole (up to 30 s); a sound shorter than the slot goes round under it. Protect a shape to keep its sound. With Shell output as the source, what you hear is added to itself: lower the Gain.
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 
 THE SHAPE CARD

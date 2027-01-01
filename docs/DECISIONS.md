@@ -321,6 +321,10 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **No Effects on / off** (2027-01-01, owner: it makes no sense): since the effects are out it only switched off the points and the fills. The parameter is gone too (nothing is released yet); a session
   that had it off now sounds with its points and fills.
 - **The points' window can be moved** (2027-01-01, owner), by a strip at its top, as inside it a drag moves the points. By default it is 10 px more to the left.
+- **Overdub** (2027-01-01, owner: sampling that adds to what the buffer has, building up), a button beside Sample, off at first; a host parameter, and as the rest of SAMPLING not in the sessions.
+  Taken here, for the owner to judge: what was there goes down 1.4 dB at every recording over it (`OVERDUB_KEEP`), so that it never ends up too loud; the longer of the two is kept whole, up to 30 s
+  (`OVERDUB_MAX_S`: every blank buffer has that room); a sound shorter than the slot goes round under it; both begin together. No undo: Protect keeps a sound.
+  The old sound is added while it records, not at the end, which would be a lot at once for the audio thread; so its shape is chosen when the slot begins.
 - **Mirror** (2027-01-01, owner): the loop goes there and back, 0 to 1 and 1 to 0. One button with three states, Forward, Reverse, Mirror (owner: three states; the words chosen with them:
   not "Play", which is the top bar's), instead of Reverse; Mixed when the shapes of the card differ. In the engine the head goes forwards over twice the region and what it reads is folded at the
   ends (`ShellEngine::Fold`): a pass, for the copies' delay and for the detune, is there and back. Nothing for Smooth loops to fit. In a session, `mirror` is written only when on.

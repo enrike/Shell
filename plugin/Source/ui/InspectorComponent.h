@@ -131,6 +131,7 @@ public:
     ixi::ui::StyledButton randomFillBtn { "Random Colour", ixi::ui::StyledButton::normal(), 11.0f };
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
+    ixi::ui::StyledButton overdubBtn { "Overdub", ixi::ui::StyledButton::normal(), 11.0f };   // SAMPLING
     ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Forward", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Protect", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f },

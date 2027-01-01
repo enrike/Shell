@@ -1103,6 +1103,73 @@ void testSamplingGain()
     }
 }
 
+/** Overdub: shape 0 alone gets every recording. */
+void testOverdub()
+{
+    const int beat = (int) std::lround (SR * 0.5);
+    struct Case { const char* name; int beats; double oldBeats; double oldSr; };
+    for (const auto& c : { Case { "the same length", 2, 2, SR }, Case { "a longer sound", 1, 2.5, SR }, Case { "a shorter sound", 4, 1.5, SR }, Case { "a file at another rate", 2, 3, SR * 0.5 } })
+    {
+        SamplerRig r;
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = c.beats; r.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
+        const int oldLen = (int) (c.oldBeats * 0.5 * c.oldSr);
+        r.shape (0, 0.5f, 0.0f, makeBuffer (oldLen, c.oldSr, [] (int) { return 0.4f; }));
+        r.pool.ensureBlanks (beat * 6, SR);
+        r.input = [] (long) { return 0.1f; };
+        r.p.overdub = true;
+        r.p.sampling = true;
+        r.run (r.e->latency() + 10 + beat * c.beats, 256, [&] (long) { r.pool.collect(); });
+        const auto* b = r.pool.bufferOf (0);
+        const int slot = beat * c.beats, was = (int) (c.oldBeats * beat), want = std::max (slot, was), len = b->len.load(), edge = (int) (0.0032 * SR);
+        bool sums = std::abs (len - want) <= 2;
+        float step = 0;
+        for (int i = 0; i < std::min (len, want - 2); ++i)
+        {
+            const bool seam = (was < slot && (i % was < edge || i % was > was - edge)) || (was > slot && std::abs (i - slot) < edge);
+            const float expect = OVERDUB_KEEP * 0.4f + (i < slot ? 0.1f : 0.0f);
+            if (! seam && std::abs (b->L[(size_t) i] - expect) > 1e-4f) sums = false;
+            if (i > 0) step = std::max (step, std::abs (b->L[(size_t) i] - b->L[(size_t) i - 1]));
+        }
+        check (sums && step < 0.02f && r.e->status.placed[0].load() == 1, std::string ("overdub, ") + c.name + ": the new one on top of the old one, as long as the longer (" + std::to_string (len) + ", wanted " + std::to_string (want) + "; step " + std::to_string (step) + ")");
+    }
+    {   // round after round it builds up, and stays bounded; off, it replaces; an empty shape is a plain recording
+        SamplerRig r;
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = 1; r.e->shapes.locked[(size_t) n] = n == 0 ? 0 : 1; }
+        r.pool.ensureBlanks (beat * 2, SR);
+        r.input = [] (long) { return 0.1f; };
+        r.p.overdub = true;
+        r.p.sampling = true;
+        auto at = [&] { return r.pool.bufferOf (0)->L[(size_t) (beat / 2)]; };
+        r.run (r.e->latency() + 10 + beat, 256, [&] (long) { r.pool.collect(); });
+        const float one = at();
+        r.run (beat, 256, [&] (long) { r.pool.collect(); });
+        const float two = at();
+        r.run (beat * 40, 256, [&] (long) { r.pool.collect(); });
+        const float many = at();
+        check (near (one, 0.1, 1e-5) && near (two, 0.185, 1e-5) && near (many, 0.1 / (1.0 - OVERDUB_KEEP), 0.002), "overdub: it builds up and stays bounded (" + std::to_string (one) + ", " + std::to_string (two) + ", " + std::to_string (many) + ")");
+        r.p.overdub = false;
+        r.run (beat * 2, 256, [&] (long) { r.pool.collect(); });
+        check (near (at(), 0.1, 1e-5), "overdub off: a recording replaces the sound");
+    }
+    {   // the sound changed in the middle (an import, or emptied), or the shape protected: nothing freed is read, and the next shape gets it
+        SamplerRig r;
+        for (int n = 0; n < 8; ++n) { r.e->shapes.beats[(size_t) n] = 2; r.e->shapes.locked[(size_t) n] = n < 2 ? 0 : 1; }
+        r.shape (0, 0.5f, 0.0f, makeBuffer (beat * 3, SR, [] (int) { return 0.4f; }));
+        r.pool.ensureBlanks (beat * 4, SR);
+        r.input = [] (long) { return 0.1f; };
+        r.p.overdub = true;
+        r.p.sampling = true;
+        r.run (beat, 256, [&] (long) { r.pool.collect(); });
+        r.shape (0, 0.5f, 0.0f, makeBuffer (beat, SR, [] (int) { return 0.2f; }));
+        r.run (beat / 2, 256, [&] (long) { r.pool.collect(); });
+        r.e->shapes.locked[0] = 1;
+        r.run (r.e->latency() + 10 + beat / 2, 256, [&] (long) { r.pool.collect(); });
+        const auto* b = r.pool.bufferOf (1);
+        check (r.e->status.placed[0].load() == 0 && r.e->status.placed[1].load() == 1 && b != nullptr && b->len.load() == beat * 2 && near (b->L[(size_t) (beat * 2 - 100)], 0.1, 1e-5) && near (r.pool.bufferOf (0)->L[10], 0.2, 1e-6),
+               "overdub: the sound changed and protected meanwhile");
+    }
+}
+
 void testSampler()
 {
     const int beat = (int) std::lround (SR * 0.5);   // 120 bpm
@@ -1687,6 +1754,7 @@ int main (int argc, char** argv)
     testSamplingGain();
     testBlockSizeIndependence();
     testSampler();
+    testOverdub();
     testHostSync();
     testPaths();
     testAliasing();

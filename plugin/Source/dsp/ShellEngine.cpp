@@ -219,6 +219,8 @@ void ShellEngine::reset() noexcept
     sState = SamplerState::Idle;
     recSlot = -1;
     recBuf = nullptr;
+    over = nullptr;
+    overShape = -1;
     recPos = recLen = 0;
     scopeCount = 0;
     scopeEvery = std::max (1, (int) std::lround (srD / Status::SCOPE_RATE));
@@ -251,7 +253,24 @@ void ShellEngine::takeBuffers() noexcept
     }
 }
 
-bool ShellEngine::startRecording (const Params&, double bpm) noexcept
+void ShellEngine::overAt (int k, float& l, float& r) const noexcept
+{
+    // shorter than the slot, it goes round: with 3 ms down and up where it begins again, as its end need not fit its beginning
+    const int i = k % overLen, edge = std::max (1, std::min ((int) (0.003 * srD), overLen / 2));
+    float g = OVERDUB_KEEP;
+    if (k >= overLen && i < edge) g *= (float) i / (float) edge;
+    if (overLen < recLen && k / overLen < (recLen - 1) / overLen && i >= overLen - edge) g *= (float) (overLen - 1 - i) / (float) edge;
+    const int len = over->len.load (std::memory_order_relaxed);
+    const double at = (double) i * overRate;
+    const int a = std::min ((int) at, len - 1);
+    const float t = (float) (at - a);
+    if (t < 1.0e-6f) { l = g * over->L[(size_t) a]; r = g * over->R[(size_t) a]; return; }
+    const int p = std::max (0, a - 1), b = std::min (len - 1, a + 1), c = std::min (len - 1, a + 2);
+    l = g * hermite (over->L[(size_t) p], over->L[(size_t) a], over->L[(size_t) b], over->L[(size_t) c], t);
+    r = g * hermite (over->R[(size_t) p], over->R[(size_t) a], over->R[(size_t) b], over->R[(size_t) c], t);
+}
+
+bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
 {
     // the slot gives the length, the next buffer that is not locked gets the sound: eight slots can fill one buffer, or two slots the eight
     int slot = -1;
@@ -259,7 +278,21 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
         if (const int s = (nextSlot + k) % NUM_SHAPES; shapes.slotOn[(size_t) s].load (std::memory_order_relaxed) != 0) slot = s;
     if (slot < 0) return false;
     const int slotBeats = shapes.beats[(size_t) slot].load (std::memory_order_relaxed);
-    const int need = slotSamples (slotBeats, bpm, srD, shapes.slotUnit.load (std::memory_order_relaxed));
+    const int slotLen = slotSamples (slotBeats, bpm, srD, shapes.slotUnit.load (std::memory_order_relaxed));
+    over = nullptr;
+    overShape = -1;
+    overLen = 0;
+    if (p.overdub)
+        for (int k = 0; k < NUM_SHAPES && overShape < 0; ++k)
+            if (const int s = (nextShape + k) % NUM_SHAPES; shapes.locked[(size_t) s].load (std::memory_order_relaxed) == 0) overShape = s;
+    if (overShape >= 0)
+        if (const auto* was = voice[(size_t) overShape].buf; was != nullptr && was->len.load (std::memory_order_relaxed) >= 2)
+        {
+            over = was;
+            overRate = sameRate (was->sr, srD) ? 1.0 : was->sr / srD;
+            overLen = std::max (2, (int) ((double) was->len.load (std::memory_order_relaxed) / overRate));
+        }
+    const int need = std::max (slotLen, overLen);   // the longer of the two is kept whole
     // a blank buffer: one with room, else the biggest (the sound is cut, the slot still lasts what it says)
     int best = -1, room = 1;
     for (int k = 0; k < BufferSlots::NUM_BLANKS; ++k)
@@ -273,7 +306,9 @@ bool ShellEngine::startRecording (const Params&, double bpm) noexcept
     recBuf = b;
     recSlot = slot;
     recPos = 0;
-    recLen = need;
+    recLen = slotLen;
+    overDone = slotLen;
+    overLen = std::min (overLen, b->capacity);
     status.recBeats.store (slotBeats, std::memory_order_relaxed);
     sState = SamplerState::Recording;
     return true;
@@ -286,14 +321,14 @@ void ShellEngine::finishRecording() noexcept
     recBuf = nullptr;
     recSlot = -1;
     nextSlot = (slot + 1) % NUM_SHAPES;
-    b->len.store (std::min (recLen, b->capacity), std::memory_order_relaxed);
+    b->len.store (std::min (over != nullptr ? std::max (recLen, overDone) : recLen, b->capacity), std::memory_order_relaxed);
     b->ends.make (b->L.data(), b->R.data(), b->len.load (std::memory_order_relaxed), b->sr);
     b->version.fetch_add (1, std::memory_order_relaxed);
     status.lastRecorded.store (slot, std::memory_order_relaxed);
 
     for (int k = 0; k < NUM_SHAPES; ++k)
     {
-        const int n = (nextShape + k) % NUM_SHAPES;
+        const int n = k == 0 && overShape >= 0 ? overShape : (nextShape + k) % NUM_SHAPES;   // the one whose sound is in it, unless it has been locked
         if (shapes.locked[(size_t) n].load (std::memory_order_relaxed) != 0) continue;
         auto& v = voice[(size_t) n];
         giveBack (v.old);   // two recordings within a few ms: not with slots of a beat
@@ -332,6 +367,8 @@ void ShellEngine::discardRecording() noexcept
     recBuf->version.fetch_add (1, std::memory_order_relaxed);
     giveBack (recBuf);
     recBuf = nullptr;
+    over = nullptr;
+    overShape = -1;
     recSlot = -1;
 }
 
@@ -803,6 +840,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     if (! std::isfinite (p.hostBpm) || ! std::isfinite (p.hostPpq)) p.hostValid = false;
     limiter.on.store (p.limiter, std::memory_order_relaxed);
     takeBuffers();
+    if (over != nullptr && voice[(size_t) overShape].buf != over) over = nullptr;   // an import, or emptied: no longer that sound (and it may be freed)
 
     const bool synced = p.syncToHost && p.hostValid;
     const double bpm = synced ? std::clamp (p.hostBpm, 1.0, 999.0) : (double) clampf (p.bpm, MIN_BPM, MAX_BPM);
@@ -929,8 +967,20 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         {
             if (recPos < recBuf->capacity)
             {
-                recBuf->L[(size_t) recPos] = sL;
-                recBuf->R[(size_t) recPos] = sR;
+                float oL2 = 0, oR2 = 0, g = 1;
+                if (over != nullptr)
+                {
+                    overAt (recPos, oL2, oR2);
+                    if (overLen > recLen) g = std::min (1.0f, (float) (recLen - recPos) / (float) (0.003 * srD));   // the new one ends in the middle of the old one
+                }
+                recBuf->L[(size_t) recPos] = g * sL + oL2;
+                recBuf->R[(size_t) recPos] = g * sR + oR2;
+            }
+            if (over != nullptr && overLen > recLen)
+            {
+                // and what comes after the slot, a little at a time, to be ready when it ends
+                const int upTo = recLen + (int) ((int64_t) (overLen - recLen) * (recPos + 1) / recLen);
+                for (; overDone < upTo; ++overDone) overAt (overDone, recBuf->L[(size_t) overDone], recBuf->R[(size_t) overDone]);
             }
             if (++recPos >= recLen)
             {

@@ -32,7 +32,8 @@ docs/DESIGN.md.
 - `mirror`, on top of `note-height`: Forward / Reverse / Mirror (DECISIONS). To be tried by the owner. Only the quick tests so far.
   The first build (5a3f2de) still has the points' window running away while it is dragged (owner; also in `main` since PR 14): fixed after it. A component that moves under the pointer keeps the place
   it was taken by itself: `getMouseDownPosition()` is given in its coordinates as it has moved, and only real events show it (the test in case 23).
-- Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file, sampling on top of what is there.
+- `overdub`, on top of `mirror`: sampling that adds (DECISIONS, with what was taken without asking). To be tried by the owner. Only the quick tests so far.
+- Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
 - Ctrl + drag records a movement (DECISIONS): the owner confirms that it works with their trackpad (2027-01-01).

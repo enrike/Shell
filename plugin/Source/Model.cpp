@@ -393,6 +393,7 @@ Params Model::engineParams() const
     p.pitchOn = flag ("pitchOn");
     p.limiter = flag ("limiter");
     p.smoothLoops = flag ("smoothLoops");
+    p.overdub = flag ("overdub");
     p.source = recSource();
     p.recGainDb = recGainDb();
     p.numInputs = numInputs.load();
@@ -1010,6 +1011,9 @@ void Model::ensureCapacities()
     if (longest == 0) return;
     int need = ShellEngine::slotSamples (longest, bpmA, sr, slotUnit());
     if (engine.status.synced.load() != 0) need = std::max (need, ShellEngine::slotSamples (longest, bpmB, sr, slotUnit()));
+    if (flag ("overdub"))   // with room for the sounds that they are added to
+        for (const auto& s : shapes)
+            if (! s.lock) need = std::max (need, (int) std::ceil (std::min (OVERDUB_MAX_S, (double) bufferSeconds (s.index)) * sr) + 1);
     pool.ensureBlanks (need, sr);
 }
 
