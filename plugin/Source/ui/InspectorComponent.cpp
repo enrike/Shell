@@ -226,7 +226,12 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     chanceSlider.setRange (0.0, 100.0, 0.0);   // %, pixel by pixel
     chanceSlider.setDoubleClickReturnValue (true, 100.0);
     chanceSlider.setTooltip ("How many of the repetitions of its loop sound, at random: 100 %, all of them; 33 %, one in three or so. The others are silent and take as long. Double-click: all");
-    chanceSlider.onValueChange = [this] { if (! updating) for (int k : model.cardTargets()) model.setChance (k, (float) chanceSlider.getValue() / 100.0f); };
+    chanceSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        const float chance = (float) chanceSlider.getValue() / 100.0f;   // read once, as the rotation
+        for (int k : model.cardTargets()) model.setChance (k, chance);
+    };
     detuneLbl.setText ("Detune");
     detuneSlider.setRange (0.0, DETUNE_MAX_ST * 100.0, 0.0);   // cents
     detuneSlider.setDoubleClickReturnValue (true, 0.0);

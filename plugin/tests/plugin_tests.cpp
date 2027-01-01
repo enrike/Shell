@@ -2444,6 +2444,23 @@ struct Runner : private Timer
                             up.releaseResources();
                         }
                         {
+                            // the card's sliders with every shape selected: all of them take the value, also the one shown
+                            auto& lc = editor->getInspector().content;
+                            m.setSelection ({ 0, 1, 2, 3, 4, 5, 6, 7 });
+                            struct { const char* name; Slider& s; float Shape::* value; double to; float expected; } const all[] = {
+                                { "Chance", lc.chanceSlider, &Shape::chance, 40.0, 0.4f }, { "Detune", lc.detuneSlider, &Shape::detune, 30.0, 0.3f } };
+                            for (auto& c : all)
+                            {
+                                const double was = c.s.getValue();
+                                c.s.setValue (c.to, sendNotificationSync);
+                                int right = 0;
+                                for (auto& sh : m.shapes) right += std::abs (sh.*c.value - c.expected) < 0.001f;
+                                check (right == NUM_SHAPES && std::abs (c.s.getValue() - c.to) < 0.01, String (c.name) + " with every shape selected: all of them take it (" + String (right) + " of 8)");
+                                c.s.setValue (was, sendNotificationSync);
+                            }
+                            m.selectOnly (2);
+                        }
+                        {
                             // loops in time: the button, the engine, the session and a scene
                             auto& lc = editor->getInspector().content;
                             m.selectOnly (2);
