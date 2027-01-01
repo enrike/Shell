@@ -25,14 +25,15 @@ inside a DAW, on Windows, macOS and Linux.
   right-click opens the shape's menu (mute, play it forwards, backwards or there and back, import a sound, copy it to another shape, clear it, protect it…), and dragging
   a shape with the right button (Ctrl + drag on a Mac) onto another copies its sound there. An audio file dropped
   on a shape goes into it (a selected shape: into the whole selection).
-- **The points and the copies.** A shape starts as its loop alone. Pull a point out of its starting point, at the left, up to four: each one is a copy of
-  the loop. Up / down is its pitch, an octave each way from the shape's (on the notes of the scale, if there is one), and across is how late it comes, up
-  to two beats: chords, echoes and canons, that keep the loop's rhythm. The mouse wheel over a point is its volume; back on the starting point, it goes.
+- **The points and their voices.** A shape starts as its loop alone. Pull a point out of its starting point, at the left, up to four: each one is another voice,
+  the same sound later and at its own pitch. Up / down is its pitch, an octave each way from the shape's (on the notes of the scale, if there is one), and across is when it comes in,
+  in beats: half way in the sound is half of it. A red line shows where the loop is, and a point sounds as it goes by. With a loop that begins on each beat or bar, points can fill its silence too:
+  chords, canons and rhythms. The mouse wheel over a point is its volume; back on the starting point, it goes.
   All in the window at the top left of the field (**Q** hides it; the strip at its top moves it); double-click a shape to remove its points. The SHAPE card acts on the selected
   shapes, or on all of them when none is selected (its badge then says ALL SHAPES, in amber).
 - **Fill and rotation.** The colour inside a shape (with its opacity) is a tone and a drive: dark = darker
   (low-pass), light = brighter (high-pass), saturated = soft clipping, the more opaque the stronger; the hue chooses the frequencies
-  that stand out, from red = low to violet = high, and spreads the copies left and right (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) moves its points round the middle, and each one sounds as
+  that stand out, from red = low to violet = high, and spreads the voices of the points left and right (red: not at all, cyan: the most). Turning a shape (Ctrl / Cmd + mouse wheel, or Rotation in the SHAPE card) moves its points round the middle, and each one sounds as
   where it gets to.
 - **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
   them; once cleared they do not come back by themselves.

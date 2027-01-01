@@ -102,6 +102,14 @@ struct Runner : private Timer
         proc->recordDir = dir.getChildFile ("rec");
         proc->model.stateDir = dir.getChildFile ("state");
         proc->model.addListener (&toasts);
+        {
+            // the SCENES card is hidden for now; the rest of these tests look at it all the same
+            std::unique_ptr<ShellEditor> ed (static_cast<ShellEditor*> (proc->createEditor()));
+            auto& c = ed->getInspector().content;
+            check (! shell::InspectorContent::withScenes && ! c.sceneButtons[0]->isVisible() && c.loadSceneBtn.getParentComponent() == nullptr && ! c.cards.getShown().contains ("scenes") && c.cards.getShown().size() == 4, "no SCENES card, for now");
+            if (shots != File()) { auto f = shots.getChildFile ("no_scenes.png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), os); }
+        }
+        shell::InspectorContent::withScenes = true;
         editor.reset (static_cast<ShellEditor*> (proc->createEditor()));
         editor->setSize (1280, 960);
         for (int i = 0; i < NUM_SHAPES; ++i) proc->model.importInto ({ i }, data.getChildFile ("newset0_" + String (i) + ".wav"));
