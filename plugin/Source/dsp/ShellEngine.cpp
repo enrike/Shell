@@ -318,9 +318,35 @@ bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
     recSlot = slot;
     recPos = 0;
     recLen = need;
+    recBpm = bpm;
+    {
+        const double at = beatPos - (double) lateL.size() * bpm / 60.0 / srD, beat = std::round (at);
+        recEnd = (std::abs (at - beat) < 0.05 ? beat : at) + std::clamp (slotBeats, MIN_BEATS, MAX_BEATS) * shapes.slotUnit.load (std::memory_order_relaxed);
+    }
     status.recBeats.store (slotBeats, std::memory_order_relaxed);
     sState = SamplerState::Recording;
     return true;
+}
+
+/** At the start of a block: another tempo while a slot records, and it goes on until its last beat, which now comes sooner or later. `jump`: how far the host has moved from where it
+    was going. A big one is its loop or the user: the slot lasts what was left of it. */
+void ShellEngine::followTempo (double bpm, double bps, double jump) noexcept
+{
+    if (sState != SamplerState::Recording || recBuf == nullptr) return;
+    const bool moved = std::abs (jump) > 0.25;
+    if (moved) recEnd += jump;
+    if (std::abs (bpm - recBpm) < 1.0e-4 && (moved || std::abs (jump) < 1.0e-3)) return;
+    recBpm = bpm;
+    const double left = (recEnd - beatPos) / bps;   // the sampler is `latency` late: with less than nothing left, its last beat has gone by and only has to get here
+    if (left > 0) recLen = (int) std::clamp (recPos + left + (double) lateL.size(), recPos + 1.0, 2.0e9);
+}
+
+/** The sample after this one, for the sampler: the first one of a beat, or close enough after it. Close before it, it waits for it. */
+bool ShellEngine::onLateBeat() const noexcept
+{
+    if (lateEdge[latePos] != 0 || lateEdge[(latePos + 1) % lateEdge.size()] != 0) return true;
+    for (const auto e : lateEdge) if (e != 0) return false;
+    return sinceLateBeat <= (int) (LATE_BEAT_S * srD);
 }
 
 void ShellEngine::leave (Voice& v, bool keep) noexcept
@@ -1012,7 +1038,9 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     const bool playing = synced ? p.hostPlaying : p.play;
     const double bps = bpm / 60.0 / srD;   // beats per sample
 
+    const double jump = synced && playing && wasPlaying ? p.hostPpq - beatPos : 0.0;
     if (synced && playing) beatPos = p.hostPpq;
+    followTempo (bpm, bps, jump);
     curBpm = bpm;
     if (playing && ! wasPlaying)
     {
@@ -1024,9 +1052,10 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     wasPlaying = playing;
 
     if (! p.sampling) samplingHeld = false;
-    const bool samplingOn = p.sampling && playing && ! samplingHeld;
-    if (! playing) discardRecording();   // Stop also stops sampling: a recording that is not complete goes to no shape
-    if (! playing) sState = SamplerState::Idle;
+    const bool canRecord = canSample (p.source, p.numInputs);
+    const bool samplingOn = p.sampling && playing && ! samplingHeld && canRecord;
+    if (! playing || ! canRecord) discardRecording();   // Stop also stops sampling: a recording that is not complete goes to no shape
+    if (! playing || ! canRecord) sState = SamplerState::Idle;
 
     const float mT = dbToGain (p.masterDb);
     const float rgT = dbToGain (std::clamp (p.recGainDb, kRecGainMinDb, kRecGainMaxDb));
@@ -1096,6 +1125,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         lateR[latePos] = std::isfinite (x1) ? x1 : 0.0f;
         lateEdge[latePos] = edge ? 1 : 0;
         if (++latePos >= lateL.size()) latePos = 0;
+        sinceLateBeat = lateBeat ? 0 : std::min (sinceLateBeat + 1, 1 << 30);
         float sL = 0, sR = 0;
         switch (p.source)
         {
@@ -1145,7 +1175,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
                 finishRecording();
                 sState = SamplerState::WaitingBeat;
                 if (! samplingOn) sState = SamplerState::Idle;
-                else startRecording (p, bpm);   // the next slot follows at once (on the beat)
+                else if (onLateBeat()) startRecording (p, bpm);   // the next slot follows at once; if not, it waits for its beat (the host has jumped)
             }
         }
     }

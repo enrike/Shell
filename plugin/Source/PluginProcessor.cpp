@@ -1,6 +1,7 @@
 // Shell — AudioProcessor. SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "WholeFiles.h"
 
 using namespace juce;
 
@@ -151,6 +152,17 @@ void ShellProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 }
 
 // ---------------------------------------------------------------- Rec WAV
+/** JUCE's ThreadedWriter does not say that the disk is full: this tells it. */
+struct CheckedWriter : AudioFormatWriter
+{
+    CheckedWriter (std::unique_ptr<AudioFormatWriter> w, std::atomic<bool>& f)
+        : AudioFormatWriter (nullptr, w->getFormatName(), w->getSampleRate(), (unsigned) w->getNumChannels(), (unsigned) w->getBitsPerSample()), to (std::move (w)), failed (f) {}
+    bool write (const int** data, int n) override { const bool ok = to->write (data, n); if (! ok) failed = true; return ok; }
+    bool flush() override { return to->flush(); }
+    std::unique_ptr<AudioFormatWriter> to;
+    std::atomic<bool>& failed;
+};
+
 bool ShellProcessor::startRecording (File& fileOut, String& error)
 {
     stopRecording();
@@ -165,7 +177,9 @@ bool ShellProcessor::startRecording (File& fileOut, String& error)
                                                    .withNumChannels (2)
                                                    .withBitsPerSample (24));
     if (writer == nullptr) { error = "Cannot create the WAV writer"; return false; }
-    auto tw = std::make_unique<AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, 65536);
+    recordFailed = false;
+    recordProblem = {};
+    auto tw = std::make_unique<AudioFormatWriter::ThreadedWriter> (new CheckedWriter (std::move (writer), recordFailed), writerThread, 65536);
     {
         const SpinLock::ScopedLockType lock (writerLock);
         threadedWriter = std::move (tw);
@@ -186,22 +200,40 @@ int64 ShellProcessor::stopRecording()
     }
     if (old == nullptr) return 0;
     old.reset();   // flushes and closes the file
-    const int64 frames = recordedSamples.load();
+    // what the file has, which is not all if the disk is full: then its length has to be put right too
+    const int64 wanted = recordedSamples.load();
+    int64 frames = wanted > 0 ? shell::whole::framesIn (recordFile) : 0;
+    if (frames < wanted) { shell::whole::mendWav (recordFile, 6); frames = shell::whole::framesIn (recordFile); }
+    if (frames < wanted)
+        recordProblem = (frames > 0 ? "Only the first " + String ((double) frames / currentSampleRate, 1) + " s could be written in " + recordFile.getFullPathName()
+                                    : "Nothing could be written in " + recordFile.getParentDirectory().getFullPathName()) + ". Is the disk full?";
     // nothing written (the engine was suspended): no empty file left behind (a WAV header alone is ~100 bytes)
     if (frames == 0) recordFile.deleteFile();
     return frames;
 }
 
+void ShellProcessor::timerCallback()
+{
+    if (isRecording() && recordFailed)   // nothing more goes into the file
+    {
+        stopRecording();
+        model.notifyProblem ("Rec WAV ended. " + recordProblem);
+    }
+    refreshStateCache();
+}
+
 double ShellProcessor::recordingSeconds() const { return (double) recordedSamples.load() / currentSampleRate; }
 
 // ---------------------------------------------------------------- state (ixi-juce-guide §6, TimedMessageLock.h)
-void ShellProcessor::writeState (MemoryBlock& destData)
+void ShellProcessor::writeState (MemoryBlock& destData, bool forHost)
 {
+    stateText.begin();
     ValueTree root ("SHELLSTATE");
     root.setProperty ("version", 1, nullptr);
     root.appendChild (apvts.copyState(), nullptr);
-    root.appendChild (model.toValueTree(), nullptr);
+    root.appendChild (model.toValueTree (stateText, forHost), nullptr);
     if (auto xml = root.createXml()) copyXmlToBinary (*xml, destData);
+    stateText.finish (destData);
 }
 
 void ShellProcessor::readState (const void* data, int sizeInBytes)
@@ -219,9 +251,17 @@ void ShellProcessor::readState (const void* data, int sizeInBytes)
 void ShellProcessor::refreshStateCache()
 {
     MemoryBlock mb;
-    writeState (mb);
-    const ScopedLock sl (stateCacheLock);
-    stateCache = std::move (mb);
+    writeState (mb, false);
+    bool given;
+    {
+        const ScopedLock sl (stateCacheLock);
+        stateCache = std::move (mb);
+        given = std::exchange (cacheGiven, false);
+    }
+    // the recordings of the one before: if the host has it, their files stay; if not, the replaced ones are of no use to anyone
+    if (given) model.keepFiles (cacheFiles);
+    cacheFiles = model.filesInState();
+    model.dropFiles (cacheFiles);
 }
 
 void ShellProcessor::getStateInformation (MemoryBlock& destData)
@@ -233,11 +273,13 @@ void ShellProcessor::getStateInformation (MemoryBlock& destData)
             const ScopedLock sl (stateCacheLock);
             if (hasPendingState) { destData = pendingState; return; }
         }
-        writeState (destData);
+        writeState (destData, true);
+        model.keepFiles (model.filesInState());
         return;
     }
     const ScopedLock sl (stateCacheLock);
     destData = hasPendingState ? pendingState : stateCache;
+    cacheGiven = cacheGiven || ! hasPendingState;
 }
 
 void ShellProcessor::setStateInformation (const void* data, int sizeInBytes)

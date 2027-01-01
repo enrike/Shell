@@ -10,6 +10,7 @@
 
 #include "dsp/ShellEngine.h"
 #include "ixi/session/SessionStore.h"
+#include "StateText.h"
 
 namespace shell
 {
@@ -379,8 +380,13 @@ public:
     juce::var imageToJson() const;
     void newSession();
     void resetToDefault();
-    juce::ValueTree toValueTree();
+    juce::ValueTree toValueTree (StateText& text, bool forHost);   // its long pieces are in `text`
+    /** The recordings that the last state written names: files that only Shell knows of until it is given to someone. */
+    const juce::StringArray& filesInState() const { return stateFiles; }
+    void keepFiles (const juce::StringArray& given);    // in a state that the host has: never deleted from here on
+    void dropFiles (const juce::StringArray& named);    // the recordings written and replaced since, that nobody has been given; not those named
     void fromValueTree (const juce::ValueTree& v);
+    juce::File stateFolder() const;                // Music/Shell/state
     juce::File stateDir;                           // empty = Music/Shell/state (tests use another)
     juce::String instanceId = juce::Uuid().toString();
 
@@ -395,6 +401,10 @@ public:
     void notifySampling()  { listeners.call ([] (Listener& l) { l.samplingChanged(); }); }
     /** isError: something could not be done or found (a red toast for 5 s, guide §3). */
     void notifyToast (const juce::String& s, bool isError = false) { listeners.call ([&] (Listener& l) { l.toast (s, isError); }); }
+
+    /** An error found while there may be no window yet (the app opens with its last state): then it waits for one. */
+    void notifyProblem (const juce::String& s) { if (listeners.isEmpty()) waitingProblem = s; else notifyToast (s, true); }
+    juce::String takeProblem() { return std::exchange (waitingProblem, {}); }
 
     juce::AudioFormatManager formats;
     BufferPool pool;
@@ -412,13 +422,25 @@ private:
     std::unique_ptr<BufferData> readBuiltIn (const juce::String& name, juce::String& error) const;   // nullptr: no such sound
     void loadBuiltInSounds();                      // the first time: the eight of the original
     bool bufferHasFile (int i) const;
+    /** What a session says of each shape's sound, `{ path, name }`; the recordings without a file get one in `dir`, if it is given. */
+    using SoundLinks = std::array<juce::var, NUM_SHAPES>;
+    struct SoundsTo { juce::File dir; juce::String prefix; bool background = false, evenIfItFailed = true; };
+    SoundLinks linkSounds (const SoundsTo& to, juce::StringArray* failed = nullptr, juce::Array<juce::File>* made = nullptr);
+    juce::var sessionJson (const SoundLinks& sounds, StateText* text = nullptr) const;
+    bool isLost (int i) const;
     std::unique_ptr<BufferData> readFile (const juce::File& f, juce::String& error) const;
     /** A buffer recorded since `info` last described it is now "recorded" (called before `info` takes it on). */
     void nameIfRecorded (int i, const BufferData* b);
     void seeRecordings();
     std::vector<int> recordedIn;                          // the shapes whose last sound is a recording, the last one at the end (Undo)
     std::array<uint32_t, NUM_SHAPES> seenPlaced {};
-    bool writeWav (const BufferData& b, int len, const juce::File& f) const;
+    void writeLater (const BufferData& b, int len, const juce::File& f);
+    void wroteLater (const juce::File& f, bool ok);
+    struct Written { juce::File file; uint64_t id = 0; uint32_t version = 0; bool given = false; };
+    std::vector<Written> written;                  // the files of this Shell's state that may still be deleted, or be of use again (Undo)
+    juce::StringArray stateFiles;
+    juce::uint32 writeFailedAt = 0;                // 0: the last one went well
+    juce::String waitingProblem;
     void applySettingsJson (const juce::var& settings, bool keepImage = false, const juce::File& sessionFile = {});
     void scenesFromJson (const juce::var& data);
     void stopScene();                              // the shapes stay where they are on the way
@@ -440,6 +462,10 @@ private:
     /** What a session has asked for and is still being read: the file, or the sound inside the app. A state written meanwhile names it, whatever the buffer has. */
     struct Coming { juce::File file; juce::String builtIn; bool any() const { return file != juce::File() || builtIn.isNotEmpty(); } };
     std::array<Coming, NUM_SHAPES> coming;
+    /** What a session has asked for and was not there, or could not be read: the shape is empty, and until it gets another sound its link stays in what is saved. */
+    struct Lost { juce::var link; uint64_t id = 0; };   // BufferData::id of the empty one
+    std::array<Lost, NUM_SHAPES> lost;
+    void loseSound (int i, const juce::var& link);
     int lastLoad = 0;   // the sounds of a session that another one has replaced are not used
     int nextPeaksKey = 1;
     std::array<uint32_t, NUM_SHAPES> shownVersions {};
