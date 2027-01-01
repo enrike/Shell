@@ -333,6 +333,7 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
 Model::~Model()
 {
     stopTimer();
+    sceneTimer.stopTimer();
     for (int k = 0; k < 2000 && writer.getNumJobs() > 0; ++k) Thread::sleep (5);   // a state that has been handed over names these files
     writer.removeAllJobs (true, 10000);
     loader.removeAllJobs (true, 10000);
@@ -351,6 +352,7 @@ void Model::resetShapes (bool random)
         s.rotation = 0;
         s.moveSpeed = 1.0f;
         s.detune = 0;
+        s.chance = 1.0f;
         s.quad = Shape().quad;
         s.on = {};
         s.pointVolume = Shape().pointVolume;
@@ -502,6 +504,7 @@ void Model::pushShape (int i)
     ShellEngine::fillPeak (s.fill.getHue(), s.fill.getSaturationHSL(), s.fill.getFloatAlpha(), peak, peakAt);
     t.peak[n].store (peak, relaxed);
     t.peakAt[n].store (peakAt, relaxed);
+    t.chance[n].store (jlimit (0.0f, 1.0f, s.chance), relaxed);
     t.detune[n].store (jlimit (0.0f, DETUNE_MAX_ST, s.detune), relaxed);
     t.rotation[n].store (s.rotation, relaxed);
     t.moveSpeed[n].store (jlimit (0.0f, MAX_MOVE_SPEED, s.moveSpeed), relaxed);
@@ -733,6 +736,7 @@ String Model::copyText (int i, int k) const
 void Model::setFill (int i, Colour c)    { if (auto* s = getShape (i)) { s->fill = c; pushShape (i); notifyShapes(); } }
 void Model::setRotation (int i, float d) { if (auto* s = getShape (i)) { s->rotation = wholeTurn (d); pushShape (i); notifyShapes(); } }
 
+void Model::setChance (int i, float v) { if (auto* s = getShape (i)) { s->chance = jlimit (0.0f, 1.0f, v); pushShape (i); notifyShapes(); } }
 void Model::setDetune (int i, float st) { if (auto* s = getShape (i)) { s->detune = jlimit (0.0f, DETUNE_MAX_ST, st); pushShape (i); notifyShapes(); } }
 void Model::setMoveSpeed (int i, float v) { if (auto* s = getShape (i)) { s->moveSpeed = jlimit (0.0f, MAX_MOVE_SPEED, v); pushShape (i); notifyShapes(); } }
 
@@ -1016,15 +1020,21 @@ void Model::ensureCapacities()
 
 void Model::timerCallback()
 {
-    pool.collect();
-    ensureCapacities();
     if (const int cut = recordingCut.exchange (0); cut != 0)
     {
         if ((cut & 2) != 0) { setParam ("sampling", 0.0f); notifySampling(); }
         notifyToast (cut == 1 ? "The sample rate changed: Rec WAV ended, the file holds what came before."
                               : cut == 2 ? "The sample rate changed: sampling ended." : "The sample rate changed: Rec WAV and sampling ended.", true);
     }
+    lookAtRecordings();
+}
+
+void Model::lookAtRecordings()
+{
+    pool.collect();
+    ensureCapacities();
     // a recording that has finished: the buffer is now "recorded" (its file, if any, no longer matches)
+    seeRecordings();
     bool changed = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
     {
@@ -1046,7 +1056,44 @@ void Model::nameIfRecorded (int i, const BufferData* b)
 {
     auto& in = info[(size_t) i];
     if (b != nullptr && (b->id != in.bufferId || b->version.load() != in.version) && ! b->imported.load() && ! b->fromState.load())
+    {
+        if (in.name != "recorded") { in.nameBefore = in.name; in.idBefore = in.bufferId; }
         in.name = "recorded";
+    }
+}
+
+static String shapeLabel (int i);
+
+void Model::seeRecordings()
+{
+    for (int i = 0; i < NUM_SHAPES; ++i)
+        if (const uint32_t placed = engine.status.placed[(size_t) i].load(); placed != std::exchange (seenPlaced[(size_t) i], placed))
+        {
+            recordedIn.erase (std::remove (recordedIn.begin(), recordedIn.end(), i), recordedIn.end());
+            recordedIn.push_back (i);
+        }
+}
+
+void Model::undoRecording()
+{
+    seeRecordings();
+    if (recordedIn.empty()) { notifyToast ("No recording to undo."); return; }
+    const int i = recordedIn.back();
+    const auto* b = pool.undo (i);
+    const int had = engine.status.hadBefore[(size_t) i].load();
+    if (b == nullptr && had == 1) return;   // it is fading out, for some ms: press again
+    recordedIn.pop_back();
+    if (b == nullptr && had == 2) { notifyToast ("The sound of before is no longer kept.", true); return; }
+    if (b != nullptr)
+    {
+        auto& in = info[(size_t) i];
+        in.name = b->len.load() == 0 ? String() : b->id == in.idBefore && in.nameBefore.isNotEmpty() ? in.nameBefore : String ("recorded");
+        shownIds[(size_t) i] = 0;   // look at it again, whatever it was
+        ensureCapacities();
+    }
+    else publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});   // there was nothing before
+    notifyBuffers();
+    notifyToast ("Undone: the last recording in " + shapeLabel (i) + ".");
 }
 
 // ---------------------------------------------------------------- buffers
@@ -1159,6 +1206,9 @@ bool Model::writeWav (const BufferData& b, int len, const File& f) const
 void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& name, const File& file, const String& builtIn)
 {
     auto& in = info[(size_t) i];
+    recordedIn.erase (std::remove (recordedIn.begin(), recordedIn.end(), i), recordedIn.end());
+    seenPlaced[(size_t) i] = engine.status.placed[(size_t) i].load();
+    coming[(size_t) i] = {};
     in.name = name;
     in.file = file;
     in.builtIn = builtIn;
@@ -1287,6 +1337,7 @@ void Model::copyAll (int from, std::set<int> to)
         t.rotation = s.rotation;
         t.moveSpeed = s.moveSpeed;
         t.detune = s.detune;
+        t.chance = s.chance;
         t.regionStart = s.regionStart;
         t.regionEnd = s.regionEnd;
         t.reverse = s.reverse;
@@ -1335,6 +1386,281 @@ void Model::clearAllBuffers()
     notifyToast ("Cleared all buffers.");
 }
 
+/** A shape without its sound, for the sessions and the scenes. */
+static void shapeToJson (DynamicObject& object, const Shape& s)
+{
+    auto* o = &object;
+    auto r4 = [] (double v) { return std::round (v * 10000.0) / 10000.0; };
+    o->setProperty ("x", r4 (s.x));
+    o->setProperty ("y", r4 (s.y));   // the height given, not its note's
+    Array<var> points;   // one entry for each of the four: null = no such point
+    for (size_t k = 0; k < 4; ++k)
+    {
+        if (! s.on[k]) { points.add (var()); continue; }
+        auto pt = std::make_unique<DynamicObject>();
+        pt->setProperty ("x", std::round (s.quad[2 * k] * 100.0) / 100.0);
+        pt->setProperty ("y", std::round (s.quad[2 * k + 1] * 100.0) / 100.0);
+        pt->setProperty ("volume", r4 (s.pointVolume[k]));
+        points.add (var (pt.release()));
+    }
+    o->setProperty ("points", points);
+    o->setProperty ("volume", r4 (s.volume));
+    o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
+    o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
+    o->setProperty ("detune", r4 (s.detune));
+    if (s.chance < 1.0f) o->setProperty ("chance", r4 (s.chance));   // not when it says nothing, as `mirror`
+    o->setProperty ("moveSpeed", r4 (s.moveSpeed));
+    o->setProperty ("mute", s.mute);
+    o->setProperty ("reverse", s.reverse);
+    if (s.mirror) o->setProperty ("mirror", true);   // not when it says nothing: the older ones stay as they are
+    o->setProperty ("lock", s.lock);
+    o->setProperty ("regionStart", r4 (s.regionStart));
+    o->setProperty ("regionEnd", r4 (s.regionEnd));
+    o->setProperty ("path", pathToVar (s.movePath));
+    Array<var> vp;
+    for (auto& p : s.vertexPaths) vp.add (pathToVar (p));
+    o->setProperty ("vertexPaths", vp);
+}
+
+static void shapeFromJson (Shape& s, const var& v)
+{
+    s.x = (float) num (v["x"], 0, 1, s.x);
+    s.y = (float) num (v["y"], 0, 1, s.y);
+    s.quad = Shape().quad;
+    s.on = {};
+    s.pointVolume = Shape().pointVolume;
+    if (const auto* points = v["points"].getArray())
+        for (size_t k = 0; k < 4 && (int) k < points->size(); ++k)
+        {
+            const var& pt = points->getReference ((int) k);
+            if (! pt.isObject()) continue;
+            s.on[k] = true;
+            s.quad[2 * k] = (float) num (pt["x"], POINT_MIN, POINT_MAX, START_X);
+            s.quad[2 * k + 1] = (float) num (pt["y"], POINT_MIN, POINT_MAX, START_Y);
+            s.pointVolume[k] = (float) num (pt["volume"], 0, 1, 1);
+        }
+    else if (const auto* q = v["quad"].getArray(); q != nullptr && q->size() == 8)   // from before the points
+    {
+        static const float corner[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        for (int k = 0; k < 8; ++k) s.quad[(size_t) k] = (float) num ((*q)[k], 0, EDIT_SIZE, corner[k]);
+        s.on = Model::pulledIn (s.quad);
+    }
+    s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
+    s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
+    s.rotation = Model::wholeTurn ((float) num (v["rotation"], -360, 360, 0));   // -180..180 in older ones
+    s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
+    s.chance = (float) num (v["chance"], 0, 1, 1);
+    s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
+    s.mute = (bool) v["mute"];
+    s.mirror = (bool) v["mirror"];
+    s.reverse = (bool) v["reverse"] && ! s.mirror;
+    s.lock = (bool) v["lock"];
+    s.regionStart = (float) num (v["regionStart"], 0, 1, 0);
+    s.regionEnd = (float) num (v["regionEnd"], 0, 1, 1);
+    if (s.regionEnd - s.regionStart < 0.001f) { s.regionStart = 0; s.regionEnd = 1; }
+    s.movePath = varToPath (v["path"], 0, 1);
+    s.stoppedVertexPaths = {};
+    const auto* vp = v["vertexPaths"].getArray();
+    for (int k = 0; k < 4; ++k)
+    {
+        s.vertexPaths[(size_t) k] = vp != nullptr && k < vp->size() ? varToPath ((*vp)[k], -400, 600) : PathData();
+        if (s.vertexPaths[(size_t) k].valid()) s.on[(size_t) k] = true;
+    }
+}
+
+// ---------------------------------------------------------------- scenes
+String formatSceneTime (float seconds)
+{
+    if (seconds < 0.05f) return "at once";
+    if (seconds < 9.95f) return String (seconds, 1) + " s";
+    const int whole = roundToInt (seconds);
+    if (whole < 60) return String (whole) + " s";
+    return String (whole / 60) + "m " + String (whole % 60).paddedLeft ('0', 2) + "s";
+}
+
+void Model::chooseScene (int n)
+{
+    if (n < 0 || n >= NUM_SCENES || n == scene) return;
+    scene = n;
+    notifyScenes();
+}
+
+void Model::saveScene (int n)
+{
+    if (n < 0 || n >= NUM_SCENES) return;
+    scenes[(size_t) n] = { true, shapes };
+    scene = n;
+    notifyScenes();
+    notifyToast ("Saved in scene " + String (n + 1) + ".");
+}
+
+void Model::emptyScene (int n)
+{
+    if (n < 0 || n >= NUM_SCENES || ! scenes[(size_t) n].used) return;
+    scenes[(size_t) n] = {};
+    notifyScenes();
+    notifyToast ("Scene " + String (n + 1) + " is empty.");
+}
+
+void Model::setSceneSeconds (float seconds)
+{
+    sceneSeconds = jlimit (0.0f, MAX_SCENE_SECONDS, seconds);
+    notifyScenes();
+}
+
+static bool samePath (const PathData& a, const PathData& b)
+{
+    return a.valid() && b.valid() && exactlyEqual (a.duration, b.duration) && a.t == b.t && a.x == b.x && a.y == b.y;
+}
+
+void Model::loadScene (int n)
+{
+    if (n < 0 || n >= NUM_SCENES) return;
+    chooseScene (n);
+    if (! scenes[(size_t) n].used) { notifyToast ("Scene " + String (n + 1) + " is empty: Save writes the shapes in it.", true); return; }
+    sceneOn = false;
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        auto& s = shapes[(size_t) i];
+        auto& g = sceneGlides[(size_t) i];
+        g = {};
+        g.to = scenes[(size_t) n].shapes[(size_t) i];
+        auto& to = g.to;
+        g.place = ! samePath (s.movePath, to.movePath);
+        if (g.place) stopMovement (i);   // from where it is now
+        if (to.moving()) { to.x = to.movePath.x.front(); to.y = to.movePath.y.front(); }
+        for (size_t k = 0; k < 4; ++k)
+        {
+            g.point[k] = ! samePath (s.vertexPaths[k], to.vertexPaths[k]);
+            if (g.point[k]) stopVertexPath (i, (int) k);
+            if (to.vertexPaths[k].valid()) { to.quad[2 * k] = to.vertexPaths[k].x.front(); to.quad[2 * k + 1] = to.vertexPaths[k].y.front(); }
+            // a point that appears comes out of the starting point, and one that goes away returns to it
+            if (! to.on[k]) { to.quad[2 * k] = START_X; to.quad[2 * k + 1] = START_Y; }
+            if (g.point[k] && ! s.on[k])
+            {
+                s.quad[2 * k] = START_X;
+                s.quad[2 * k + 1] = START_Y;
+                s.pointVolume[k] = 0.0f;
+                s.on[k] = to.on[k];
+            }
+        }
+        g.volume = g.fill = g.rotation = g.detune = g.chance = g.speed = g.region = true;
+        // mute: its volume goes down to silence, or comes up from it
+        if (s.mute && ! to.mute) { s.mute = false; s.volume = 0.0f; }
+        s.reverse = to.reverse;
+        s.mirror = to.mirror;
+        g.from = g.last = s;
+        pushShape (i);
+    }
+    sceneGoal = n;
+    sceneStart = Time::getMillisecondCounterHiRes();
+    sceneMs = sceneSeconds * 1000.0;
+    sceneOn = true;
+    sceneTimer.tick = [this] { stepScene(); };
+    sceneTimer.startTimerHz (sceneSeconds > 10.0f ? 15 : 30);   // each step is small in a long one: half the drawing
+    stepScene();
+}
+
+float Model::sceneProgress() const
+{
+    if (! sceneOn) return -1.0f;
+    return sceneMs <= 0 ? 1.0f : (float) jlimit (0.0, 1.0, (Time::getMillisecondCounterHiRes() - sceneStart) / sceneMs);
+}
+
+void Model::stopScene()
+{
+    sceneOn = false;
+    sceneTimer.stopTimer();
+}
+
+void Model::stepScene()
+{
+    if (! sceneOn) return;
+    const float p = sceneProgress();
+    const bool end = p >= 1.0f;
+    const float t = end ? 1.0f : p * p * (3.0f - 2.0f * p);
+    auto mix = [t, end] (float a, float b) { return end ? b : a + (b - a) * t; };
+    auto same = [] (float a, float b) { return exactlyEqual (a, b); };
+    if (end) stopScene();   // before anyone is told
+    std::vector<std::pair<int, PathData>> start;
+    std::vector<std::pair<int, int>> startPoints;
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        auto& s = shapes[(size_t) i];
+        auto& g = sceneGlides[(size_t) i];
+        const auto &a = g.from, &b = g.to, &was = g.last;
+        // what is no longer as it was left here: the user has it
+        g.place = g.place && ! s.moving() && same (s.x, was.x) && same (s.y, was.y);
+        g.fill = g.fill && s.fill == was.fill;
+        g.rotation = g.rotation && same (s.rotation, was.rotation);
+        g.detune = g.detune && same (s.detune, was.detune);
+        g.chance = g.chance && same (s.chance, was.chance);
+        g.speed = g.speed && same (s.moveSpeed, was.moveSpeed);
+        g.region = g.region && same (s.regionStart, was.regionStart) && same (s.regionEnd, was.regionEnd);
+        if (g.volume && s.mute != was.mute) { s.volume = b.volume; g.volume = false; }   // Mute pressed: not left half way down
+        g.volume = g.volume && same (s.volume, was.volume);
+        for (size_t k = 0; k < 4; ++k)
+            g.point[k] = g.point[k] && ! s.vertexPaths[k].valid() && s.on[k] == was.on[k] && same (s.quad[2 * k], was.quad[2 * k]) && same (s.quad[2 * k + 1], was.quad[2 * k + 1]) && same (s.pointVolume[k], was.pointVolume[k]);
+
+        if (g.place)
+        {
+            s.x = mix (a.x, b.x);
+            s.y = mix (a.y, b.y);
+            if (end && b.moving()) start.push_back ({ i, b.movePath });
+        }
+        if (g.volume)
+        {
+            s.volume = end ? b.volume : mix (a.volume, b.mute && ! a.mute ? 0.0f : b.volume);
+            if (end) s.mute = b.mute;
+        }
+        if (g.fill) s.fill = end ? b.fill : a.fill.interpolatedWith (b.fill, t);
+        if (g.rotation)
+        {
+            float d = b.rotation - a.rotation;   // the short way round
+            if (d > 180.0f) d -= 360.0f; else if (d < -180.0f) d += 360.0f;
+            s.rotation = end ? b.rotation : wholeTurn (a.rotation + d * t);
+        }
+        if (g.detune) s.detune = mix (a.detune, b.detune);
+        if (g.chance) s.chance = mix (a.chance, b.chance);
+        if (g.speed) s.moveSpeed = mix (a.moveSpeed, b.moveSpeed);
+        if (g.region) { s.regionStart = mix (a.regionStart, b.regionStart); s.regionEnd = mix (a.regionEnd, b.regionEnd); }
+        for (size_t k = 0; k < 4; ++k)
+        {
+            if (! g.point[k]) continue;
+            s.quad[2 * k] = mix (a.quad[2 * k], b.quad[2 * k]);
+            s.quad[2 * k + 1] = mix (a.quad[2 * k + 1], b.quad[2 * k + 1]);
+            s.pointVolume[k] = end ? b.pointVolume[k] : mix (a.pointVolume[k], b.on[k] ? b.pointVolume[k] : 0.0f);
+            if (end) s.on[k] = b.on[k];
+            if (end && b.vertexPaths[k].valid()) startPoints.push_back ({ i, (int) k });
+        }
+        g.last = s;
+        pushShape (i);
+    }
+    for (auto& [i, k] : startPoints)
+    {
+        shapes[(size_t) i].vertexPaths[(size_t) k] = sceneGlides[(size_t) i].to.vertexPaths[(size_t) k];
+        pool.setVertexPath (i, k, std::make_unique<PathData> (sceneGlides[(size_t) i].to.vertexPaths[(size_t) k]));
+    }
+    if (! start.empty()) setMovePaths (std::move (start));   // it tells them
+    else notifyShapes();
+    if (end) notifyScenes();
+}
+
+void Model::scenesFromJson (const var& data)
+{
+    scenes = {};
+    scene = (int) num (data["scene"], 0, NUM_SCENES - 1, 0);
+    sceneSeconds = (float) num (data["sceneSeconds"], 0, MAX_SCENE_SECONDS, DEFAULT_SCENE_SECONDS);
+    if (const auto* arr = data["scenes"].getArray())
+        for (int n = 0; n < std::min (NUM_SCENES, arr->size()); ++n)
+            if (const auto* each = (*arr)[n].getArray(); each != nullptr && each->size() == NUM_SHAPES)
+            {
+                auto& sc = scenes[(size_t) n];
+                sc.used = true;
+                for (int i = 0; i < NUM_SHAPES; ++i) { sc.shapes[(size_t) i].index = i; shapeFromJson (sc.shapes[(size_t) i], (*each)[i]); }
+            }
+}
+
 // ---------------------------------------------------------------- sessions
 var Model::toSessionJson (const File& bufferDir, const String& prefix, bool backgroundWrite)
 {
@@ -1367,41 +1693,21 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     {
         const int i = s.index;
         auto o = std::make_unique<DynamicObject>();
-        o->setProperty ("x", r4 (s.x));
-        o->setProperty ("y", r4 (s.y));   // the height given, not its note's
-        Array<var> points;   // one entry for each of the four: null = no such point
-        for (size_t k = 0; k < 4; ++k)
-        {
-            if (! s.on[k]) { points.add (var()); continue; }
-            auto pt = std::make_unique<DynamicObject>();
-            pt->setProperty ("x", std::round (s.quad[2 * k] * 100.0) / 100.0);
-            pt->setProperty ("y", std::round (s.quad[2 * k + 1] * 100.0) / 100.0);
-            pt->setProperty ("volume", r4 (s.pointVolume[k]));
-            points.add (var (pt.release()));
-        }
-        o->setProperty ("points", points);
-        o->setProperty ("volume", r4 (s.volume));
-        o->setProperty ("fill", "#" + s.fill.toDisplayString (true).toLowerCase());   // #aarrggbb
-        o->setProperty ("rotation", std::round (s.rotation * 10.0) / 10.0);
-        o->setProperty ("detune", r4 (s.detune));
-        o->setProperty ("moveSpeed", r4 (s.moveSpeed));
-        o->setProperty ("mute", s.mute);
-        o->setProperty ("reverse", s.reverse);
-        if (s.mirror) o->setProperty ("mirror", true);   // not when it says nothing: the older ones stay as they are
-        o->setProperty ("lock", s.lock);
-        o->setProperty ("regionStart", r4 (s.regionStart));
-        o->setProperty ("regionEnd", r4 (s.regionEnd));
-        o->setProperty ("path", pathToVar (s.movePath));
-        Array<var> vp;
-        for (auto& p : s.vertexPaths) vp.add (pathToVar (p));
-        o->setProperty ("vertexPaths", vp);
+        shapeToJson (*o, s);
 
         // the buffer: a file with exactly its content, written next to the session if there is none
         var buf;
         auto* b = pool.bufferOf (i);
         auto& in = info[(size_t) i];
         const int len = b != nullptr ? b->len.load() : 0;
-        if (bufferIsBuiltIn (i))
+        if (const auto& next = coming[(size_t) i]; next.any())
+        {
+            auto bo = std::make_unique<DynamicObject>();
+            bo->setProperty ("path", next.builtIn.isNotEmpty() ? BUILT_IN_PREFIX + next.builtIn : next.file.getFullPathName());
+            bo->setProperty ("name", next.builtIn.isNotEmpty() ? next.builtIn : next.file.getFileName());
+            buf = var (bo.release());
+        }
+        else if (bufferIsBuiltIn (i))
         {
             auto bo = std::make_unique<DynamicObject>();
             bo->setProperty ("path", BUILT_IN_PREFIX + in.builtIn);
@@ -1444,6 +1750,26 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     root->setProperty ("shapes", arr);
     root->setProperty ("sequence", seq);
     if (slotBars) root->setProperty ("sequenceUnit", "bar");   // beats when it says nothing
+    if (std::any_of (scenes.begin(), scenes.end(), [] (const Scene& sc) { return sc.used; }))   // not when there are none, as `mirror`
+    {
+        Array<var> list;   // one entry for each of the eight: null = empty
+        for (auto& sc : scenes)
+        {
+            if (! sc.used) { list.add (var()); continue; }
+            Array<var> each;
+            for (auto& sh : sc.shapes)
+            {
+                auto o = std::make_unique<DynamicObject>();
+                shapeToJson (*o, sh);
+                o->removeProperty ("lock");   // Protect is not in them
+                each.add (var (o.release()));
+            }
+            list.add (each);
+        }
+        root->setProperty ("scenes", list);
+        root->setProperty ("scene", scene);
+    }
+    if (! exactlyEqual (sceneSeconds, DEFAULT_SCENE_SECONDS)) root->setProperty ("sceneSeconds", r4 (sceneSeconds));
     root->setProperty ("selected", sel);
     root->setProperty ("shown", shown);
     return var (root.release());
@@ -1493,6 +1819,9 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     if (restoringState) applyLook (data["settings"], preset, sessionFile);   // the parameters come from the APVTS part of the plugin state
     else applySettingsJson (data["settings"], preset, sessionFile);
 
+    stopScene();
+    if (! preset || data.hasProperty ("scenes")) scenesFromJson (data);   // a preset keeps the user's, as the sounds
+
     struct Load { int shape; File file; String builtIn; };
     std::vector<Load> toLoad;
     StringArray missing;
@@ -1500,49 +1829,9 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     {
         const int i = s.index;
         const var v = i < arr->size() ? (*arr)[i] : var();
-        s.x = (float) num (v["x"], 0, 1, s.x);
-        s.y = (float) num (v["y"], 0, 1, s.y);
-        s.quad = Shape().quad;
-        s.on = {};
-        s.pointVolume = Shape().pointVolume;
-        if (const auto* points = v["points"].getArray())
-            for (size_t k = 0; k < 4 && (int) k < points->size(); ++k)
-            {
-                const var& pt = points->getReference ((int) k);
-                if (! pt.isObject()) continue;
-                s.on[k] = true;
-                s.quad[2 * k] = (float) num (pt["x"], POINT_MIN, POINT_MAX, START_X);
-                s.quad[2 * k + 1] = (float) num (pt["y"], POINT_MIN, POINT_MAX, START_Y);
-                s.pointVolume[k] = (float) num (pt["volume"], 0, 1, 1);
-            }
-        else if (const auto* q = v["quad"].getArray(); q != nullptr && q->size() == 8)   // from before the points
-        {
-            static const float corner[8] = { 0, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-            for (int k = 0; k < 8; ++k) s.quad[(size_t) k] = (float) num ((*q)[k], 0, EDIT_SIZE, corner[k]);
-            s.on = pulledIn (s.quad);
-        }
-        s.volume = (float) num (v["volume"], 0, 1, DEFAULT_VOLUME);
-        s.fill = argbHexToColour (v["fill"].toString(), Colour (0x00000000));
-        s.rotation = wholeTurn ((float) num (v["rotation"], -360, 360, 0));   // -180..180 in older ones
-        s.detune = (float) num (v["detune"], 0, DETUNE_MAX_ST, 0);
-        s.moveSpeed = (float) num (v["moveSpeed"], 0, MAX_MOVE_SPEED, 1);   // an older session: as recorded
-        s.mute = (bool) v["mute"];
-        s.mirror = (bool) v["mirror"];
-        s.reverse = (bool) v["reverse"] && ! s.mirror;
-        s.lock = (bool) v["lock"];
-        s.regionStart = (float) num (v["regionStart"], 0, 1, 0);
-        s.regionEnd = (float) num (v["regionEnd"], 0, 1, 1);
-        if (s.regionEnd - s.regionStart < 0.001f) { s.regionStart = 0; s.regionEnd = 1; }
-        s.movePath = varToPath (v["path"], 0, 1);
+        shapeFromJson (s, v);
         pool.setMovePath (i, s.movePath.valid() ? std::make_unique<PathData> (s.movePath) : nullptr);
-        s.stoppedVertexPaths = {};
-        const auto* vp = v["vertexPaths"].getArray();
-        for (int k = 0; k < 4; ++k)
-        {
-            s.vertexPaths[(size_t) k] = vp != nullptr && k < vp->size() ? varToPath ((*vp)[k], -400, 600) : PathData();
-            if (s.vertexPaths[(size_t) k].valid()) s.on[(size_t) k] = true;
-            pool.setVertexPath (i, k, s.vertexPaths[(size_t) k].valid() ? std::make_unique<PathData> (s.vertexPaths[(size_t) k]) : nullptr);
-        }
+        for (int k = 0; k < 4; ++k) pool.setVertexPath (i, k, s.vertexPaths[(size_t) k].valid() ? std::make_unique<PathData> (s.vertexPaths[(size_t) k]) : nullptr);
         pushShape (i);
 
         // its buffer: by path, else the same name next to the session file; none in a preset: it keeps its sound
@@ -1591,11 +1880,19 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         }
     shown = (int) num (data["shown"], 0, NUM_SHAPES - 1, 0);
 
+    if (! preset) ++lastLoad;
+    for (auto& l : toLoad)
+    {
+        // opening the app, the sound starts before these have been read: silence until then, not the sounds that it is born with.
+        // A session opened while it plays: the ones of before go on until the new ones come
+        if (restoringState) publishBuffer (l.shape, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+        coming[(size_t) l.shape] = { l.file, l.builtIn };
+    }
     if (! toLoad.empty())
     {
         ++loadingJobs;
         WeakReference<Model> weak (this);
-        loader.addJob ([weak, toLoad, this]
+        loader.addJob ([weak, toLoad, this, load = lastLoad]
         {
             struct Got { int shape; File file; String builtIn; std::shared_ptr<BufferData> data; String error; };
             auto got = std::make_shared<std::vector<Got>>();
@@ -1607,14 +1904,17 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                 std::shared_ptr<BufferData> d ((l.builtIn.isNotEmpty() ? readBuiltIn (l.builtIn, error) : readFile (l.file, error)).release());
                 got->push_back ({ l.shape, l.file, l.builtIn, d, error });
             }
-            MessageManager::callAsync ([weak, got]
+            MessageManager::callAsync ([weak, got, load]
             {
                 auto* m = weak.get();
                 if (m == nullptr) return;
                 --m->loadingJobs;
+                if (load != m->lastLoad) return;
                 StringArray bad;
                 for (auto& g : *got)
                 {
+                    if (! m->coming[(size_t) g.shape].any()) continue;   // imported or emptied meanwhile: the user's
+                    m->coming[(size_t) g.shape] = {};
                     if (g.data == nullptr) { bad.add (g.builtIn.isNotEmpty() ? g.builtIn : g.file.getFileName()); continue; }
                     auto b = std::make_unique<BufferData> (0, g.data->sr);   // takes the loaded samples (no copy)
                     b->capacity = g.data->capacity;
@@ -1636,6 +1936,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     notifySelection();
     notifySettings();
     notifySampling();
+    notifyScenes();
     String note;
     if (! toLoad.empty()) note << "loading " << (int) toLoad.size() << " buffer" << (toLoad.size() == 1 ? "" : "s");
     if (! missing.isEmpty()) note << (note.isEmpty() ? "" : DOT) << "missing: " << missing.joinIntoString (", ");
@@ -1706,6 +2007,9 @@ void Model::newSession()
         if (auto* p = apvts.getParameter (d.id); p != nullptr && String (d.id) != "play")
         { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
     setParam ("play", wasPlaying ? 1.0f : 0.0f);
+    ++lastLoad;
+    stopScene();
+    scenesFromJson ({});
     resetShapes (true);
     slotBars = false;
     for (int i = 0; i < NUM_SHAPES; ++i)
@@ -1735,6 +2039,7 @@ void Model::newSession()
     notifySettings();
     notifySessions();
     notifySampling();
+    notifyScenes();
     notifyToast ("New session: empty buffers, shapes at random places, default settings.");
 }
 
@@ -1753,12 +2058,13 @@ void Model::resetToDefault()
     squareVisible = true;
     cardOrder.clear();
     squareAt = OWN_PLACE;
-    shapeOpen = true;
+    shapeOpen = scenesOpen = true;
+    setSceneSeconds (DEFAULT_SCENE_SECONDS);
     sessionsOpen = settingsOpen = false;
     notifySettings();
     notifyShapes();
     setSolo (false);
-    notifyToast ("Reset to default: every setting (shapes, buffers and sessions kept).");
+    notifyToast ("Reset to default: every setting (shapes, scenes, buffers and sessions kept).");
 }
 
 // ---------------------------------------------------------------- plugin state
@@ -1776,6 +2082,7 @@ ValueTree Model::toValueTree()
     v.setProperty ("sessionsOpen", sessionsOpen ? 1 : 0, nullptr);   // the folding cards (UI state, not session data)
     v.setProperty ("settingsOpen", settingsOpen ? 1 : 0, nullptr);
     v.setProperty ("shapeOpen", shapeOpen ? 1 : 0, nullptr);
+    v.setProperty ("scenesOpen", scenesOpen ? 1 : 0, nullptr);
     if (squareAt.x >= 0)
     {
         v.setProperty ("pointsWindowX", squareAt.x, nullptr);
@@ -1797,6 +2104,7 @@ void Model::fromValueTree (const ValueTree& v)
     sessionsOpen = stateNum (v.getProperty ("sessionsOpen", 0), 0, 1, 0) >= 0.5;
     settingsOpen = stateNum (v.getProperty ("settingsOpen", 0), 0, 1, 0) >= 0.5;
     shapeOpen = stateNum (v.getProperty ("shapeOpen", 1), 0, 1, 1) >= 0.5;
+    scenesOpen = stateNum (v.getProperty ("scenesOpen", 1), 0, 1, 1) >= 0.5;
     squareAt = OWN_PLACE;
     if (v.hasProperty ("pointsWindowX"))
         squareAt = { (float) stateNum (v["pointsWindowX"], 0, 1, 0), (float) stateNum (v["pointsWindowY"], 0, 1, 0) };

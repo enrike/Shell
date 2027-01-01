@@ -32,7 +32,10 @@ docs/DESIGN.md.
 - `mirror` is merged into `main` (PR 16, 25dfd2c, 2027-01-01): Forward / Reverse / Mirror (DECISIONS), and the points' window no longer runs away while it is dragged. The owner tried the build of run
   53112180801: all OK; all the tests clean (g++ 13, g++ 11, asan). A component that moves under the pointer keeps the place it was taken by itself: `getMouseDownPosition()` is given in its coordinates
   as it has moved, and only real events show it (the test in case 23).
-- `overdub`, on top of `mirror`: sampling that adds (DECISIONS, with what was taken without asking). The owner has the build of eae5d5c; after it, a shorter slot shortens the sound (they asked for it). Only the quick tests so far.
+- `overdub` is merged into `main` (PR 17, 4052607, 2027-01-01): sampling that adds (DECISIONS). The owner tried the build of run 53117463728: all OK; all the tests clean (g++ 13, g++ 11, asan).
+- A Rec WAV of the owner's that Telegram called empty (2027-01-01) is a good file (24 bits, 48 kHz, 47 s): it was their Telegram, nothing to change here.
+- `undo-chance`: Undo for the last recording and Chance (DECISIONS). To be tried by the owner. Only the quick tests so far.
+- `scenes` (on top of `undo-chance`): the SCENES card (DECISIONS): the owner tried the build of run 53127354656 and likes it. Since then: silence while the app opens, and a Time of up to 5 min; to be tried. Only the quick tests so far. Next, which they like too: loops in time (IDEAS).
 - Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
@@ -45,7 +48,7 @@ docs/DESIGN.md.
   there was a shape at the bottom edge. Not a bug: hence `field-edge`.
 - **Then v0.1.0**, only when the owner asks: the pending points further down.
 - To think about with the owner: `docs/IDEAS.md`. A menu or card for the imported sounds was also left for later (owner: "to think about before going on").
-- How the owner works: ask before every push and merge; they only test on Linux; chat in Spanish, everything in the project in English.
+- How the owner works: ask before every merge; push without asking what was clearly decided and is theirs to try (CLAUDE.md, 2027-01-01); they only test on Linux; chat in Spanish, everything in the project in English.
 
 ## Where things are (2026-12-21)
 
@@ -189,7 +192,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 914ee94 (branch `guide-38`, 2026-12-29; `templates/scripts/check-guide.sh`: in line)
+Guide: dd89470 (branch `scenes`, 2027-01-01; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide

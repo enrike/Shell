@@ -150,6 +150,7 @@ ShellEngine::ShellEngine()
         shapes.y[(size_t) n] = 0.5f;
         shapes.volume[(size_t) n] = DEFAULT_VOLUME;
         shapes.moveSpeed[(size_t) n] = 1.0f;
+        shapes.chance[(size_t) n] = 1.0f;
         for (int k = 0; k < 8; ++k) shapes.quad[(size_t) n][(size_t) k] = status.quad[(size_t) n][(size_t) k] = k % 2 == 0 ? START_X : START_Y;
         shapes.regionStart[(size_t) n] = 0.0f;
         shapes.regionEnd[(size_t) n] = 1.0f;
@@ -247,6 +248,9 @@ void ShellEngine::takeBuffers() noexcept
         BufferData* b = buffers.incoming[(size_t) n].exchange (nullptr);
         if (b == nullptr) continue;
         auto& v = voice[(size_t) n];
+        leave (v, false);   // an import, a copy, emptied, or undone: nothing to go back to any more
+        giveBack (buffers.previous[(size_t) n].exchange (nullptr));
+        v.fadeIn = v.oldMain.on;
         v.buf = b;
         v.started = false;
         v.startAhead = 0;
@@ -297,6 +301,14 @@ bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
     for (int k = 0; k < BufferSlots::NUM_BLANKS; ++k)
         if (const auto* b = buffers.blank[(size_t) k].load(); b != nullptr && sameRate (b->sr, srD) && b->capacity > room && room < need) { best = k; room = b->capacity; }
     BufferData* b = best >= 0 ? buffers.blank[(size_t) best].exchange (nullptr) : nullptr;
+    // none (a render faster than real time, the message thread has not made more): one of those kept for Undo, the oldest first
+    for (int k = 0; k < NUM_SHAPES && b == nullptr; ++k)
+    {
+        const auto s = (size_t) ((nextShape + k) % NUM_SHAPES);
+        if (auto* kept = buffers.previous[s].load(); kept == nullptr || kept == over || ! sameRate (kept->sr, srD) || kept->capacity < need) continue;
+        b = buffers.previous[s].exchange (nullptr);
+        if (b != nullptr) status.hadBefore[s].store (2, std::memory_order_relaxed);
+    }
     if (b == nullptr || ! sameRate (b->sr, srD) || b->capacity < 2) return false;   // the message thread may have changed it: at the next beat
     b->version.fetch_add (1, std::memory_order_relaxed);
     b->len.store (0, std::memory_order_relaxed);
@@ -309,6 +321,39 @@ bool ShellEngine::startRecording (const Params& p, double bpm) noexcept
     status.recBeats.store (slotBeats, std::memory_order_relaxed);
     sState = SamplerState::Recording;
     return true;
+}
+
+void ShellEngine::leave (Voice& v, bool keep) noexcept
+{
+    retire (v);   // two within a few ms: the first one is cut
+    v.old = v.buf;
+    v.oldMain = v.started ? v.main : Head {};
+    v.oldTail = v.started ? v.tail : Head {};
+    v.oldMain.rate = v.rate;
+    v.oldMain.on = v.started;
+    v.keepOld = keep;
+    status.hadBefore[(size_t) (&v - voice.data())].store (keep && v.old != nullptr ? 1 : 0, std::memory_order_relaxed);
+    v.oldMain.amp *= v.copyNorm * v.chanceG;
+    v.oldTail.amp *= v.copyNorm * v.chanceG;
+    v.oldMain.step = v.oldTail.step = (float) (-1.0 / xfadeN);
+    for (int c = 0; c < 4; ++c)
+        for (int t = 0; t < 2; ++t)
+        {
+            auto& h = v.oldCopies[(size_t) (2 * c + t)];
+            h = t == 0 ? v.copies[(size_t) c].head : v.copies[(size_t) c].tail;
+            h.on = h.on && v.started;
+            h.amp *= v.level[c] * v.copyNorm * v.chanceG;
+            h.step = (float) (-h.amp / xfadeN);
+        }
+}
+
+void ShellEngine::retire (Voice& v) noexcept
+{
+    const auto n = (size_t) (&v - voice.data());
+    if (v.keepOld) giveBack (buffers.previous[n].exchange (v.old));
+    else giveBack (v.old);
+    v.old = nullptr;
+    v.keepOld = false;
 }
 
 void ShellEngine::finishRecording() noexcept
@@ -328,24 +373,7 @@ void ShellEngine::finishRecording() noexcept
         const int n = k == 0 && overShape >= 0 ? overShape : (nextShape + k) % NUM_SHAPES;   // the one whose sound is in it, unless it has been locked
         if (shapes.locked[(size_t) n].load (std::memory_order_relaxed) != 0) continue;
         auto& v = voice[(size_t) n];
-        giveBack (v.old);   // two recordings within a few ms: not with slots of a beat
-        v.old = v.buf;
-        v.oldMain = v.started ? v.main : Head {};
-        v.oldTail = v.started ? v.tail : Head {};
-        v.oldMain.rate = v.rate;
-        v.oldMain.on = v.started;
-        v.oldMain.amp *= v.copyNorm;
-        v.oldTail.amp *= v.copyNorm;
-        v.oldMain.step = v.oldTail.step = (float) (-1.0 / xfadeN);
-        for (int c = 0; c < 4; ++c)
-            for (int t = 0; t < 2; ++t)
-            {
-                auto& h = v.oldCopies[(size_t) (2 * c + t)];
-                h = t == 0 ? v.copies[(size_t) c].head : v.copies[(size_t) c].tail;
-                h.on = h.on && v.started;
-                h.amp *= v.level[c] * v.copyNorm;
-                h.step = (float) (-h.amp / xfadeN);
-            }
+        leave (v, true);
         v.buf = b;
         v.started = false;
         v.startAhead = latency();   // its beat was that long ago
@@ -525,6 +553,12 @@ void ShellEngine::drawDetune (Voice& v) noexcept
     v.rate = v.rateT = detuned (v);
 }
 
+void ShellEngine::drawChance (Voice& v) noexcept
+{
+    const float chance = shapes.chance[(size_t) (&v - voice.data())].load (std::memory_order_relaxed);
+    v.chanceT = chance >= 1.0f || nextRandom (v) < chance ? 1.0f : 0.0f;
+}
+
 void ShellEngine::fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept
 {
     if (! smoothLoops) { v.stretch = 0; v.stretchOf = nullptr; return; }
@@ -579,6 +613,7 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     v.main.amp = 0;
     v.main.step = (float) (1.0 / fade);
     drawDetune (v);
+    drawChance (v);
 }
 
 void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
@@ -698,6 +733,8 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             drawDetune (v);
+            drawChance (v);
+            v.chanceG = v.chanceT;
             v.main = {};
             v.main.fold = fold;
             const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
@@ -731,7 +768,9 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.tail.amp += v.tail.step;
             if (v.tail.amp <= 0) v.tail.on = false;
         }
-        const float g = v.g * env * v.copyNorm;
+        if (shapes.chance[(size_t) n].load (std::memory_order_relaxed) >= 1.0f) v.chanceT = 1.0f;   // at once, not at the next pass
+        v.chanceG += std::clamp (v.chanceT - v.chanceG, (float) (-1.0 / xfadeN), (float) (1.0 / xfadeN));   // with the crossfade of the passes
+        const float g = v.g * env * v.copyNorm * v.chanceG;
         xL = (aL + cL) * g;
         xR = (aR + cR) * g;
     }
@@ -754,7 +793,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             h->amp += h->step;
             any = true;
         }
-        if (! any) { giveBack (v.old); v.old = nullptr; }
+        if (! any) retire (v);
     }
 
     for (int k = 0; k < 4; ++k) v.level[k] += (v.levelT[k] - v.level[k]) * kFx;
@@ -837,7 +876,12 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
     if (! std::isfinite (p.hostBpm) || ! std::isfinite (p.hostPpq)) p.hostValid = false;
     limiter.on.store (p.limiter, std::memory_order_relaxed);
     takeBuffers();
-    if (over != nullptr && voice[(size_t) overShape].buf != over) over = nullptr;   // an import, or emptied: no longer that sound (and it may be freed)
+    if (over != nullptr && voice[(size_t) overShape].buf != over)
+    {
+        // an import, emptied, or undone: what is being recorded has the sound of before in it, so the slot begins again at the next beat
+        discardRecording();
+        sState = SamplerState::WaitingBeat;
+    }
 
     const bool synced = p.syncToHost && p.hostValid;
     const double bpm = synced ? std::clamp (p.hostBpm, 1.0, 999.0) : (double) clampf (p.bpm, MIN_BPM, MAX_BPM);
@@ -1023,6 +1067,14 @@ void BufferPool::publish (int n, std::unique_ptr<BufferData> b)
     collect();
 }
 
+const BufferData* BufferPool::undo (int n)
+{
+    if (n < 0 || n >= NUM_SHAPES) return nullptr;
+    BufferData* b = engine.buffers.previous[(size_t) n].exchange (nullptr);
+    if (b != nullptr) engine.buffers.incoming[(size_t) n].exchange (b);
+    return b;
+}
+
 const BufferData* BufferPool::bufferOf (int n) const noexcept
 {
     if (n < 0 || n >= NUM_SHAPES) return nullptr;
@@ -1093,7 +1145,8 @@ void BufferPool::setVertexPath (int n, int vertex, std::unique_ptr<PathData> p)
 bool BufferPool::referenced (const BufferData* b) const noexcept
 {
     for (int n = 0; n < NUM_SHAPES; ++n)
-        if (engine.buffers.incoming[(size_t) n].load() == b || engine.buffers.current[(size_t) n].load() == b || engine.buffers.fading[(size_t) n].load() == b)
+        if (engine.buffers.incoming[(size_t) n].load() == b || engine.buffers.current[(size_t) n].load() == b || engine.buffers.fading[(size_t) n].load() == b
+            || engine.buffers.previous[(size_t) n].load() == b)
             return true;
     for (auto& place : engine.buffers.blank) if (place.load() == b) return true;
     return engine.buffers.recording.load() == b;

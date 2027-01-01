@@ -143,6 +143,7 @@ struct ShapeTable
     std::array<std::atomic<float>, NUM_SHAPES> stereo {};                   // from the fill's hue (stereoFor): -1..1 x pi
     std::array<std::atomic<float>, NUM_SHAPES> peak {}, peakAt {};          // from the fill's hue (fillPeak): how much of its resonance, and where (0..1)
     std::array<std::atomic<float>, NUM_SHAPES> detune {};                   // 0..DETUNE_MAX_ST: +/- semitones, drawn at every pass of the loop
+    std::array<std::atomic<float>, NUM_SHAPES> chance;              // 0..1: how many of the passes of its loop sound, drawn at random
     std::array<std::atomic<float>, NUM_SHAPES> rotation {};                 // degrees: its points, turned round the middle of the square (turnPoint)
     std::array<std::atomic<float>, NUM_SHAPES> moveSpeed {};                // 0..MAX_MOVE_SPEED: its paths (field and vertices); 1 as recorded
     std::array<std::array<std::atomic<float>, 8>, NUM_SHAPES> quad {};      // x1 y1 x2 y2 x3 y3 x4 y4: the points (edit square)
@@ -165,6 +166,7 @@ struct BufferSlots
     std::atomic<int> blankSize { 0 };                               // the capacity that they need
     std::atomic<BufferData*> recording { nullptr };                 // the audio thread has it: the recording that goes on (end of block)
     std::array<std::atomic<BufferData*>, NUM_SHAPES> fading {};     // and the replaced ones, while they fade out (end of block)
+    std::array<std::atomic<BufferData*>, NUM_SHAPES> previous {};   // both ways: the sound that the last recording took the place of (Undo)
     std::array<std::atomic<BufferData*>, NUM_SHAPES> current {};    // audio -> message: the buffer in use (end of block)
     std::atomic<uint32_t> blockSeq { 0 };                           // odd while the audio thread is in process()
 };
@@ -206,6 +208,7 @@ struct Status
     std::array<std::atomic<float>, NUM_SHAPES> level {};                    // 0..1 gain now (drawing)
     std::array<std::atomic<float>, NUM_SHAPES> playPos {};                  // 0..1 in the buffer
     std::array<std::atomic<uint32_t>, NUM_SHAPES> placed {};                // +1 when shape n gets a recording
+    std::array<std::atomic<uint8_t>, NUM_SHAPES> hadBefore {};              // 1: it took the place of a sound, which BufferSlots::previous has once it has faded out; 2: no longer
     std::atomic<int32_t> samplerState { 0 };                                // SamplerState
     std::array<std::atomic<int32_t>, NUM_SHAPES> recFrom {};                // the slot whose recording shape n got last
     std::atomic<int32_t> recSlot { -1 };                                    // the slot being recorded, -1 = none
@@ -346,7 +349,9 @@ private:
         const BufferData* stretchOf = nullptr;
         uint32_t stretchVersion = 0;
         bool stretchBack = false;
+        bool keepOld = false;           // a recording took its place: it can come back (Undo)
         bool fadeIn = false;            // the new one starts under it
+        float chanceG = 1, chanceT = 1; // this pass sounds, or it is left out (chance); glides to chanceT
         bool started = false;           // positioned at the start of the region
         float scopeSum = 0;             // the samples of the scope's next point
         int startAhead = 0;             // samples it should have played already when it starts (a slot starts `latency` late)
@@ -375,6 +380,9 @@ private:
 
     /** What a head reads where it is now. */
     void readHead (const BufferData& b, const Head& h, double rate, float& l, float& r, bool copy = false) const noexcept { readAt (b, h.fold.at (h.pos), rate, l, r, copy); }
+    void drawChance (Voice& v) noexcept;
+    void leave (Voice& v, bool keep) noexcept;    // its sound begins to fade out, as another comes
+    void retire (Voice& v) noexcept;   // and is over
     void refold (Voice& v, const Fold& f, int s0, int s1) noexcept;
     void control (const Params& p) noexcept;
     static double detuned (const Voice& v) noexcept;   // baseRate with this pass's detune
@@ -461,6 +469,8 @@ public:
 
     /** Replaces shape n's buffer (import, copy, clear, load). */
     void publish (int n, std::unique_ptr<BufferData> b);
+    /** Gives shape n back the sound that its last recording took the place of; nullptr: there is none. */
+    const BufferData* undo (int n);
     /** The buffer shape n plays (or will play once the audio thread takes it). */
     const BufferData* bufferOf (int n) const noexcept;
     BufferData* bufferOf (int n) noexcept;

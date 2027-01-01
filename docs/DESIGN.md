@@ -169,15 +169,16 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
-     Mute / Forward, Reverse or Mirror / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
+     Mute / Forward, Reverse or Mirror / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Chance**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
      `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, badge READY / NEXT BEAT / ● REC slot n,
      `● Sample (R)` / `■ Stop (R)`; `Clear all buffers` (ConfirmButton) | `Hide Sequence (S)` on one row.
-  3. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the
+  3. **SCENES** — eight numbers (empty, full, the one chosen), `Load` | `Save` (ConfirmButton: asks only over a full one), **Time** (0 to 5 min, exponential). Folds; open at first.
+  4. **SESSIONS** — the Session rows (the guide's `SessionRow`); the four presets (`presets/`, guide §5) in the
      menu from the start: shapes without `buffer`, so they keep the user's sounds and background image. Folds (guide §3): closed at first, its
      badge then names the session ("None selected", "No sessions").
-  4. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
+  5. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
      with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Pitch on / off, Sync to host
      on / off, Smooth loops on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
