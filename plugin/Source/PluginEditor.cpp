@@ -58,6 +58,7 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     }
     ixi::ui::wheelOnlyScrolls (*this);   // over a slider the wheel scrolls the panel, it never changes a value (guide §3)
     setSize (jmax (820, w), jmax (560, h));
+    if (const auto problem = proc.model.takeProblem(); problem.isNotEmpty()) toast (problem, true);   // found while there was no window
     startTimerHz (15);
 }
 

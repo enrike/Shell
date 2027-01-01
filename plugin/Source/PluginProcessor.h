@@ -43,10 +43,13 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    void refreshStateCache();   // message thread; the timer does it every second
+
     // ---- Rec WAV (top bar) ----
     bool startRecording (juce::File& fileOut, juce::String& error);
-    /** Stops Rec WAV; returns the frames written. With none (the engine was suspended) the empty file is deleted. */
+    /** Stops Rec WAV; returns the frames that the file has. With none (the engine was suspended) the empty file is deleted. */
     juce::int64 stopRecording();
+    juce::String recordingProblem() const { return recordProblem; }   // of the last one that has stopped: what could not be written; empty = it is whole
     bool isRecording() const { return recording.load(); }
     double recordingSeconds() const;
     juce::File recordDir;                    // empty = Music/Shell (tests use another)
@@ -61,13 +64,17 @@ public:
 private:
     static BusesProperties makeBuses();
 
-    void writeState (juce::MemoryBlock&);
+    void writeState (juce::MemoryBlock&, bool forHost);
     void readState (const void* data, int size);
-    void refreshStateCache();
     void handleAsyncUpdate() override;
-    void timerCallback() override { refreshStateCache(); }
+    void timerCallback() override;
     juce::CriticalSection stateCacheLock;
     juce::MemoryBlock stateCache, pendingState;
+    std::atomic<bool> recordFailed { false };      // the disk took no more of Rec WAV (writerThread)
+    juce::String recordProblem;
+    bool cacheGiven = false;                       // the host has stateCache (under stateCacheLock)
+    juce::StringArray cacheFiles;                  // the recordings that it names (message thread, as stateText)
+    shell::StateText stateText;
     bool hasPendingState = false;
     juce::uint32 stateCounter = 0;                 // one more with every setState (all under stateCacheLock)
     void forgetPendingState (juce::uint32 applied);

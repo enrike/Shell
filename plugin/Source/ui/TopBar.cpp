@@ -145,7 +145,9 @@ void TopBar::toggleRecording()
 {
     if (proc.isRecording())
     {
-        if (proc.stopRecording() > 0) proc.model.notifyToast ("Recording saved to " + lastRecFile.getFullPathName());
+        const auto frames = proc.stopRecording();
+        if (const auto problem = proc.recordingProblem(); problem.isNotEmpty()) proc.model.notifyToast (problem, true);
+        else if (frames > 0) proc.model.notifyToast ("Recording saved to " + lastRecFile.getFullPathName());
         else proc.model.notifyToast ("Nothing was recorded.");
     }
     else

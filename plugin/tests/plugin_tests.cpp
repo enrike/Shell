@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "recording_tests.h"
 
 using namespace juce;
 using namespace shell;
@@ -57,6 +58,8 @@ struct Runner : private Timer
     double phase = 0;
     std::array<int, NUM_SHAPES> lens {};
     std::function<void()> onDone;
+    std::unique_ptr<RecordingTests> recordingTests;   // recording_tests.h; alone with SHELL_ONLY=recordings
+    const bool onlyRecordings = SystemStats::getEnvironmentVariable ("SHELL_ONLY", {}) == "recordings";
     struct ToastCatcher : Model::Listener
     {
         String last;
@@ -132,6 +135,7 @@ struct Runner : private Timer
 
     void finish()
     {
+        recordingTests.reset();
         if (proc != nullptr) proc->model.removeListener (&toasts);
         if (monoProc != nullptr) monoProc->model.removeListener (&toasts);
         editor.reset();
@@ -151,6 +155,9 @@ struct Runner : private Timer
         {
             case 0:
             {
+                if (recordingTests == nullptr) recordingTests = std::make_unique<RecordingTests> (dir.getChildFile ("recordings"), check);
+                if (! recordingTests->finished()) return;
+                if (onlyRecordings) { finish(); return; }
                 if (! waitFor (allLoaded (m), "demo sounds load")) return;
                 check (std::abs (m.bufferSeconds (0) - 2.5) < 0.01 && std::abs (m.bufferSeconds (3) - 5.0) < 0.01,
                        "the eight demo sounds in the eight buffers (2.5 s, 5 s...)");
@@ -1179,7 +1186,7 @@ struct Runner : private Timer
                 bool written = true, byPath = true;
                 for (int i = 0; i < NUM_SHAPES; ++i)
                 {
-                    const bool wav = sessFile.getSiblingFile ("shell-test-buffer" + String (i + 1) + ".wav").existsAsFile();
+                    const bool wav = sessFile.getParentDirectory().findChildFiles (File::findFiles, false, "shell-test-buffer" + String (i + 1) + "-*.wav").size() == 1;
                     if (imported[(size_t) i]) byPath = byPath && ! wav;
                     else written = written && wav;
                 }

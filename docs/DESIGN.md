@@ -228,11 +228,14 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 - **The sounds inside** (guide §4): a buffer whose content is one of the app's is written as `{ path: "builtin:<name>", name }`
   (`Model::bufferIsBuiltIn`, `readBuiltIn`); an unknown name is told as missing. `Model::loadBuiltInSounds` in the constructor.
 - **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
-  next to the session as `<session>-buffer<n>.wav` (32-bit float stereo); imported files are referenced by their
-  path. Loading reads them back (missing ones reported in a toast).
+  next to the session as `<session>-buffer<n>-<date>-<time>.wav` (32-bit float stereo); imported files are referenced by their
+  path. Loading reads them back; the missing ones are told in a toast, and their links stay in what is saved (`Model::lost`).
+- **Files** (DECISIONS, 2027-01-01): the file of a recording is never written over, so that one that is there has the sound that its name says. `WholeFiles.h` writes it as `.part`, looks at it and
+  only then gives it its name; also the session. `BufferInfo` tells by `BufferData::id` + `version` whether a file is still that of the buffer.
 - **Plugin state** (DAW project, standalone reopen): same JSON; buffers that only exist in memory are written in the
-  background to `~/Music/Shell/state/<instance id>/buffer<n>.wav` (rewritten only when changed) and referenced
-  from the state, so a DAW project or the standalone reopens with its loops.
+  background to `~/Music/Shell/state/<instance id>/buffer<n>-<date>-<time>.wav` and referenced
+  from the state, so a DAW project or the standalone reopens with its loops. The state is made every second, for the hosts that ask from another thread: the recordings that only those
+  states have named are deleted when they are replaced (`Model::written`, `keepFiles`, `dropFiles`). `StateText.h` keeps the text of the movements and of the sessions in the list from one to the next.
 - `new session` empties the buffers and puts the shapes at random places without points (as the original's
   start); `reset to default` resets the settings and keeps buffers and shapes.
 

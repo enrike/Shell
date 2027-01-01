@@ -175,6 +175,9 @@ struct BufferSlots
 /** Overdub: what was there goes down this much at every recording over it, so that it can go on for ever without ending up too loud. */
 constexpr float OVERDUB_KEEP = 0.85f;
 
+/** Without an audio input there is only Shell's own output to sample: silence would take the place of the loops, one after another. */
+inline bool canSample (RecSource source, int numInputs) noexcept { return numInputs > 0 || source == RecSource::Output || source == RecSource::InputPlusOutput; }
+
 struct Params
 {
     bool play = false;                 // Play / Stop (Space)
@@ -445,6 +448,11 @@ private:
     int overLen = 0;                    // its length here
     void overAt (int k, float& l, float& r) const noexcept;
     int recPos = 0, recLen = 0;
+    double recBpm = 0, recEnd = 0;       // the tempo that recLen was worked out with, and the beat where the slot ends
+    int sinceLateBeat = 0;               // samples since the last beat came to the sampler
+    static constexpr double LATE_BEAT_S = 0.02;   // a slot that ends this little after a beat has ended on it: each length is rounded to a sample, and they add up
+    void followTempo (double bpm, double bps, double jump) noexcept;
+    bool onLateBeat() const noexcept;
     int scopeCount = 0, scopeEvery = 4;  // samples in the scope's next point, and how many make one
     BufferData* recBuf = nullptr;
     float inPkL = 0, inPkR = 0;

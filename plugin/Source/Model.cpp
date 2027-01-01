@@ -1,6 +1,7 @@
 // Shell — model. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Model.h"
 #include "BinaryData.h"
+#include "WholeFiles.h"
 
 #include <cmath>
 
@@ -936,9 +937,12 @@ void Model::setSampling (bool on)
     {
         const auto src = recSource();
         if (src != RecSource::Output && numInputs.load() == 0)
+        {
             notifyToast (String ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give Shell an input in the host)")
                          + (src == RecSource::InputPlusOutput ? ": sampling the Shell output only." : ", or sample the Shell output."),
                          src != RecSource::InputPlusOutput);   // an error when nothing can be sampled
+            if (src != RecSource::InputPlusOutput) { setParam ("sampling", 0.0f); notifySampling(); return; }   // silence would take the place of the loops
+        }
         if (! flag ("play") && engine.status.synced.load() == 0) setParam ("play", 1.0f);
     }
     setParam ("sampling", on ? 1.0f : 0.0f);
@@ -1029,6 +1033,13 @@ void Model::timerCallback()
         notifyToast (cut == 1 ? "The sample rate changed: Rec WAV ended, the file holds what came before."
                               : cut == 2 ? "The sample rate changed: sampling ended." : "The sample rate changed: Rec WAV and sampling ended.", true);
     }
+    // switched on by the host, or the input has gone: the engine does not sample (canSample)
+    if (isSampling() && ! canSample (recSource(), numInputs.load()))
+    {
+        setParam ("sampling", 0.0f);
+        notifySampling();
+        notifyToast ("No audio input: sampling ended.", true);
+    }
     lookAtRecordings();
 }
 
@@ -1094,6 +1105,7 @@ void Model::undoRecording()
         shownIds[(size_t) i] = 0;   // look at it again, whatever it was
         ensureCapacities();
     }
+    else if (const var link = lost[(size_t) i].link; ! link.isVoid()) loseSound (i, link);   // there was nothing before, for its file was not found
     else publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});   // there was nothing before
     notifyBuffers();
     notifyToast ("Undone: the last recording in " + shapeLabel (i) + ".");
@@ -1184,26 +1196,69 @@ bool Model::bufferIsBuiltIn (int i) const
     return b != nullptr && b->len.load() > 0 && in.builtIn.isNotEmpty() && in.bufferId == b->id && b->version.load() == in.version;
 }
 
-bool Model::writeWav (const BufferData& b, int len, const File& f) const
+// ---------------------------------------------------------------- the files of the recordings (docs/DESIGN.md §7)
+/** A name for a new recording: when it was made, and never the name of a file that there is, nor one given before (it may still have to be written). A file is not
+    written over: a project, another session or another instance may be naming it. */
+static File newSoundFile (const File& dir, const String& prefix, int shape)
 {
-    if (len <= 0) return false;
-    auto tmp = f.getSiblingFile (f.getFileName() + ".part");
+    static std::set<String> names;   // message thread
+    const String stem = prefix + "buffer" + String (shape + 1) + Time::getCurrentTime().formatted ("-%Y%m%d-%H%M%S");
+    auto f = dir.getChildFile (stem + ".wav");
+    for (int k = 2; f.exists() || names.count (f.getFullPathName()) > 0; ++k) f = dir.getChildFile (stem + "-" + String (k) + ".wav");
+    names.insert (f.getFullPathName());
+    return f;
+}
+
+void Model::writeLater (const BufferData& b, int len, const File& f)
+{
+    auto copy = std::make_shared<BufferData> (len, b.sr);
+    std::copy (b.L.begin(), b.L.begin() + len, copy->L.begin());
+    std::copy (b.R.begin(), b.R.begin() + len, copy->R.begin());
+    WeakReference<Model> weak (this);
+    writer.addJob ([weak, copy, len, f, mark = std::make_shared<FilesOnTheWay::Mark> (f)]
     {
-        std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (tmp);
-        if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) return false;
-        static_cast<FileOutputStream*> (stream.get())->setPosition (0);
-        static_cast<FileOutputStream*> (stream.get())->truncate();
-        WavAudioFormat wav;
-        auto writer = wav.createWriterFor (stream, AudioFormatWriterOptions {}
-                                                       .withSampleRate (b.sr)
-                                                       .withNumChannels (2)
-                                                       .withBitsPerSample (32)
-                                                       .withSampleFormat (AudioFormatWriterOptions::SampleFormat::floatingPoint));
-        if (writer == nullptr) return false;
-        const float* chans[2] = { b.L.data(), b.R.data() };
-        if (! writer->writeFromFloatArrays (chans, 2, len)) return false;
+        const bool ok = whole::writeWav (f, copy->L.data(), copy->R.data(), len, copy->sr);
+        MessageManager::callAsync ([weak, f, ok] { if (auto* m = weak.get()) m->wroteLater (f, ok); });
+    });
+}
+
+void Model::wroteLater (const File& f, bool ok)
+{
+    if (ok)
+    {
+        if (std::exchange (writeFailedAt, (uint32) 0) != 0) waitingProblem = {};
+        return;
     }
-    return tmp.moveFileTo (f);
+    const bool first = writeFailedAt == 0;
+    writeFailedAt = std::max ((uint32) 1, Time::getMillisecondCounter());
+    if (first) notifyProblem ("The recordings could not be written in " + stateFolder().getFullPathName() + ". Is the disk full?");
+}
+
+File Model::stateFolder() const
+{
+    return stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state");
+}
+
+void Model::keepFiles (const StringArray& given)
+{
+    for (auto& w : written) if (given.contains (w.file.getFullPathName())) w.given = true;
+}
+
+void Model::dropFiles (const StringArray& named)
+{
+    auto needed = [&] (const Written& w)
+    {
+        if (named.contains (w.file.getFullPathName())) return true;
+        for (int i = 0; i < NUM_SHAPES; ++i)
+            if (const auto* b = pool.bufferOf (i); b != nullptr && info[(size_t) i].file == w.file && info[(size_t) i].bufferId == b->id && info[(size_t) i].version == b->version.load()) return true;
+        return false;
+    };
+    for (auto it = written.begin(); it != written.end();)
+    {
+        if (needed (*it)) { ++it; continue; }
+        if (! it->given) writer.addJob ([f = it->file] { f.deleteFile(); });   // after its own writing, if it still waits
+        it = written.erase (it);
+    }
 }
 
 void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& name, const File& file, const String& builtIn)
@@ -1212,6 +1267,7 @@ void Model::publishBuffer (int i, std::unique_ptr<BufferData> b, const String& n
     recordedIn.erase (std::remove (recordedIn.begin(), recordedIn.end(), i), recordedIn.end());
     seenPlaced[(size_t) i] = engine.status.placed[(size_t) i].load();
     coming[(size_t) i] = {};
+    lost[(size_t) i] = {};
     in.name = name;
     in.file = file;
     in.builtIn = builtIn;
@@ -1226,7 +1282,19 @@ bool Model::bufferHasFile (int i) const
     const auto* b = pool.bufferOf (i);
     const auto& in = info[(size_t) i];
     return b != nullptr && b->len.load() > 0 && in.file != File() && in.bufferId == b->id && b->version.load() == in.version
-        && in.file.existsAsFile();
+        && (in.file.existsAsFile() || FilesOnTheWay::has (in.file));
+}
+
+void Model::loseSound (int i, const var& link)
+{
+    publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+    lost[(size_t) i] = { link, info[(size_t) i].bufferId };
+}
+
+bool Model::isLost (int i) const
+{
+    const auto* b = pool.bufferOf (i);
+    return b != nullptr && ! lost[(size_t) i].link.isVoid() && b->id == lost[(size_t) i].id && b->len.load() == 0;
 }
 
 void Model::importInto (std::set<int> targets, const File& file)
@@ -1370,7 +1438,7 @@ std::set<int> Model::soundTargets (int from, int over) const
 
 bool Model::anySound (const std::set<int>& targets) const
 {
-    for (int i : targets) if (bufferSeconds (i) > 0) return true;
+    for (int i : targets) if (bufferSeconds (i) > 0 || isLost (i)) return true;   // clearing it forgets the file that was not found
     return false;
 }
 
@@ -1391,7 +1459,7 @@ void Model::clearAllBuffers()
 }
 
 /** A shape without its sound, for the sessions and the scenes. */
-static void shapeToJson (DynamicObject& object, const Shape& s)
+static void shapeToJson (DynamicObject& object, const Shape& s, StateText* text = nullptr)
 {
     auto* o = &object;
     auto r4 = [] (double v) { return std::round (v * 10000.0) / 10000.0; };
@@ -1421,9 +1489,10 @@ static void shapeToJson (DynamicObject& object, const Shape& s)
     o->setProperty ("lock", s.lock);
     o->setProperty ("regionStart", r4 (s.regionStart));
     o->setProperty ("regionEnd", r4 (s.regionEnd));
-    o->setProperty ("path", pathToVar (s.movePath));
+    auto toVar = [text] (const PathData& p) { return text != nullptr ? text->path (p, pathToVar) : pathToVar (p); };
+    o->setProperty ("path", toVar (s.movePath));
     Array<var> vp;
-    for (auto& p : s.vertexPaths) vp.add (pathToVar (p));
+    for (auto& p : s.vertexPaths) vp.add (toVar (p));
     o->setProperty ("vertexPaths", vp);
 }
 
@@ -1671,6 +1740,73 @@ void Model::scenesFromJson (const var& data)
 // ---------------------------------------------------------------- sessions
 var Model::toSessionJson (const File& bufferDir, const String& prefix, bool backgroundWrite)
 {
+    return sessionJson (linkSounds ({ bufferDir, prefix, backgroundWrite }));
+}
+
+static var soundLink (const String& path, const String& name)
+{
+    auto o = std::make_unique<DynamicObject>();
+    o->setProperty ("path", path);
+    o->setProperty ("name", name);
+    return var (o.release());
+}
+
+Model::SoundLinks Model::linkSounds (const SoundsTo& to, StringArray* failed, Array<File>* made)
+{
+    SoundLinks links;
+    for (int i = 0; i < NUM_SHAPES; ++i)
+    {
+        auto& link = links[(size_t) i];
+        const auto* b = pool.bufferOf (i);
+        auto& in = info[(size_t) i];
+        const int len = b != nullptr ? b->len.load() : 0;
+        if (const auto& next = coming[(size_t) i]; next.any())
+        {
+            link = next.builtIn.isNotEmpty() ? soundLink (BUILT_IN_PREFIX + next.builtIn, next.builtIn) : soundLink (next.file.getFullPathName(), next.file.getFileName());
+            continue;
+        }
+        if (isLost (i)) { link = lost[(size_t) i].link; continue; }
+        if (len <= 0) continue;
+        if (bufferIsBuiltIn (i)) { link = soundLink (BUILT_IN_PREFIX + in.builtIn, in.builtIn); continue; }
+
+        // a file with exactly its content; if there is none, a new one
+        const uint32_t version = b->version.load();
+        File f = bufferHasFile (i) ? in.file : File();
+        if (f == File() && to.dir != File() && (version & 1u) == 0)   // odd: being recorded
+        {
+            auto own = [&] (const Written& w) { return w.id == b->id && w.version == version; };
+            if (to.background)   // one that it has had: the sound of before an Undo, or one that could not be written
+                if (const auto it = std::find_if (written.begin(), written.end(), own); it != written.end()) f = it->file;
+            const bool again = f != File();
+            if (! again) f = newSoundFile (to.dir, to.prefix, i);
+            if (to.background)
+            {
+                if (! again) written.push_back ({ f, b->id, version, false });
+                const bool wait = writeFailedAt != 0 && ! to.evenIfItFailed && Time::getMillisecondCounter() - writeFailedAt < 10000;   // not every second
+                if (! wait && ! f.existsAsFile() && ! FilesOnTheWay::has (f)) writeLater (*b, len, f);
+            }
+            else if (whole::writeWav (f, b->L.data(), b->R.data(), len, b->sr)) { if (made != nullptr) made->add (f); }
+            else
+            {
+                if (failed != nullptr) failed->add (shapeLabel (i));
+                f = File();
+            }
+            if (f != File())
+            {
+                nameIfRecorded (i, b);
+                in.file = f;
+                in.builtIn = {};   // it may have been recorded over a sound inside the app
+                in.bufferId = b->id;
+                in.version = version;
+            }
+        }
+        link = soundLink (f.getFullPathName(), f != File() ? f.getFileName() : in.name);
+    }
+    return links;
+}
+
+var Model::sessionJson (const SoundLinks& sounds, StateText* text) const
+{
     auto r4 = [] (double v) { return std::round (v * 10000.0) / 10000.0; };
     auto root = std::make_unique<DynamicObject>();
     root->setProperty ("app", SESSION_APP_ID);
@@ -1700,52 +1836,9 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
     {
         const int i = s.index;
         auto o = std::make_unique<DynamicObject>();
-        shapeToJson (*o, s);
+        shapeToJson (*o, s, text);
 
-        // the buffer: a file with exactly its content, written next to the session if there is none
-        var buf;
-        auto* b = pool.bufferOf (i);
-        auto& in = info[(size_t) i];
-        const int len = b != nullptr ? b->len.load() : 0;
-        if (const auto& next = coming[(size_t) i]; next.any())
-        {
-            auto bo = std::make_unique<DynamicObject>();
-            bo->setProperty ("path", next.builtIn.isNotEmpty() ? BUILT_IN_PREFIX + next.builtIn : next.file.getFullPathName());
-            bo->setProperty ("name", next.builtIn.isNotEmpty() ? next.builtIn : next.file.getFileName());
-            buf = var (bo.release());
-        }
-        else if (bufferIsBuiltIn (i))
-        {
-            auto bo = std::make_unique<DynamicObject>();
-            bo->setProperty ("path", BUILT_IN_PREFIX + in.builtIn);
-            bo->setProperty ("name", in.builtIn);
-            buf = var (bo.release());
-        }
-        else if (len > 0)
-        {
-            File f = bufferHasFile (i) ? in.file : File();
-            const bool recordingNow = b != nullptr && (b->version.load() & 1u) != 0;
-            if (f == File() && bufferDir != File() && ! recordingNow)
-            {
-                bufferDir.createDirectory();
-                f = bufferDir.getChildFile (prefix + "buffer" + String (i + 1) + ".wav");
-                if (backgroundWrite)
-                {
-                    auto copy = std::make_shared<BufferData> (len, b->sr);
-                    std::copy (b->L.begin(), b->L.begin() + len, copy->L.begin());
-                    std::copy (b->R.begin(), b->R.begin() + len, copy->R.begin());
-                    writer.addJob ([this, copy, len, f, mark = std::make_shared<FilesOnTheWay::Mark> (f)] { writeWav (*copy, len, f); });
-                }
-                else if (! writeWav (*b, len, f)) f = File();
-                if (f != File()) { nameIfRecorded (i, b); in.file = f; in.bufferId = b->id; in.version = b->version.load(); }
-            }
-            if (f == File() && recordingNow && in.file.existsAsFile()) f = in.file;   // the last version written
-            auto bo = std::make_unique<DynamicObject>();
-            bo->setProperty ("path", f.getFullPathName());
-            bo->setProperty ("name", f != File() ? f.getFileName() : in.name);
-            buf = var (bo.release());
-        }
-        o->setProperty ("buffer", buf);
+        o->setProperty ("buffer", sounds[(size_t) i]);
         arr.add (var (o.release()));
 
         auto so = std::make_unique<DynamicObject>();
@@ -1767,7 +1860,7 @@ var Model::toSessionJson (const File& bufferDir, const String& prefix, bool back
             for (auto& sh : sc.shapes)
             {
                 auto o = std::make_unique<DynamicObject>();
-                shapeToJson (*o, sh);
+                shapeToJson (*o, sh, text);
                 o->removeProperty ("lock");   // Protect is not in them
                 each.add (var (o.release()));
             }
@@ -1836,7 +1929,9 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     {
         const int i = s.index;
         const var v = i < arr->size() ? (*arr)[i] : var();
+        const bool lockWas = s.lock;
         shapeFromJson (s, v);
+        if (preset) s.lock = lockWas;   // Protect goes with the sound, which a preset leaves as it is
         pool.setMovePath (i, s.movePath.valid() ? std::make_unique<PathData> (s.movePath) : nullptr);
         for (int k = 0; k < 4; ++k) pool.setVertexPath (i, k, s.vertexPaths[(size_t) k].valid() ? std::make_unique<PathData> (s.vertexPaths[(size_t) k]) : nullptr);
         pushShape (i);
@@ -1853,7 +1948,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
             int size = 0;
             if (BinaryData::getNamedResource ((name + "_flac").toRawUTF8(), size) != nullptr) { toLoad.push_back ({ i, {}, name }); continue; }
             missing.add (name);
-            publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+            loseSound (i, buf);
             continue;
         }
         File f = buf.isObject() ? ixi::SessionStore::resolveFile (buf, sessionFile, name) : File();
@@ -1861,8 +1956,12 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
         if (f != File()) toLoad.push_back ({ i, f, {} });
         else
         {
-            if (name.isNotEmpty() || path.isNotEmpty()) missing.add (name.isNotEmpty() ? name : path);
-            publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
+            if (name.isNotEmpty() || path.isNotEmpty())
+            {
+                missing.add (name.isNotEmpty() ? name : path);
+                loseSound (i, buf);
+            }
+            else publishBuffer (i, std::make_unique<BufferData> (0, engine.sampleRate()), {}, {});
         }
     }
     const auto* sq = data["sequence"].getArray();
@@ -1922,7 +2021,13 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                 {
                     if (! m->coming[(size_t) g.shape].any()) continue;   // imported or emptied meanwhile: the user's
                     m->coming[(size_t) g.shape] = {};
-                    if (g.data == nullptr) { bad.add (g.builtIn.isNotEmpty() ? g.builtIn : g.file.getFileName()); continue; }
+                    if (g.data == nullptr)
+                    {
+                        const bool inside = g.builtIn.isNotEmpty();
+                        bad.add (inside ? g.builtIn : g.file.getFileName());
+                        m->loseSound (g.shape, inside ? soundLink (BUILT_IN_PREFIX + g.builtIn, g.builtIn) : soundLink (g.file.getFullPathName(), g.file.getFileName()));
+                        continue;
+                    }
                     auto b = std::make_unique<BufferData> (0, g.data->sr);   // takes the loaded samples (no copy)
                     b->capacity = g.data->capacity;
                     b->L = std::move (g.data->L);
@@ -1934,7 +2039,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                     m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File(), g.builtIn);
                 }
                 m->notifyBuffers();
-                if (! bad.isEmpty()) m->notifyToast ("Could not read: " + bad.joinIntoString (", ") + ".", true);
+                if (! bad.isEmpty()) m->notifyProblem ("Could not read: " + bad.joinIntoString (", ") + ".");
             });
         });
     }
@@ -1947,10 +2052,14 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
     String note;
     if (! toLoad.empty()) note << "loading " << (int) toLoad.size() << " buffer" << (toLoad.size() == 1 ? "" : "s");
     if (! missing.isEmpty()) note << (note.isEmpty() ? "" : DOT) << "missing: " << missing.joinIntoString (", ");
-    if (missingImage.isNotEmpty())
+    if (missingImage.isNotEmpty()) note << (note.isEmpty() ? "" : DOT) << "background image not found: " << missingImage;
+    if (restoringState && (! missing.isEmpty() || missingImage.isNotEmpty()))
     {
-        note << (note.isEmpty() ? "" : DOT) << "background image not found: " << missingImage;
-        if (restoringState) notifyToast ("Background image not found: \"" + missingImage + "\".", true);
+        // a project, or the app as it was: nobody has asked for it, so it says it by itself. The links stay in it
+        StringArray all;
+        if (! missing.isEmpty()) all.add ((missing.size() == 1 ? "Sound not found: " : "Sounds not found: ") + missing.joinIntoString (", ") + ".");
+        if (missingImage.isNotEmpty()) all.add ("Background image not found: \"" + missingImage + "\".");
+        notifyProblem (all.joinIntoString (" "));
     }
     lastSessionNote = note;
     lastSessionMisses = ! missing.isEmpty() || missingImage.isNotEmpty();
@@ -1960,25 +2069,34 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
 String Model::saveSessionTo (const File& target)
 {
     const File f = target.withFileExtension ("json");
-    // buffers that only exist in memory go next to the session: <session>-buffer<n>.wav
+    // buffers that only exist in memory go next to the session: <session>-buffer<n>-<date>-<time>.wav, each recording in a file of its own
     const String prefix = f.getFileNameWithoutExtension() + "-";
+    const auto before = info;
     // buffers kept only in the plugin state's folder are written next to the session too
-    const File stateRoot = stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state");
     for (auto& in : info)
-        if (in.file.isAChildOf (stateRoot)) in.file = File();
-    const auto data = toSessionJson (f.getParentDirectory(), prefix, false);
-    store.messageIsError = ! f.replaceWithText (JSON::toString (data));
-    if (store.messageIsError) return "Could not write \"" + f.getFileName() + "\".";
-    int written = 0;
+        if (in.file.isAChildOf (stateFolder())) in.file = File();
+    StringArray failed;
+    Array<File> made;
+    const auto data = sessionJson (linkSounds ({ f.getParentDirectory(), prefix }, &failed, &made));
+    store.messageIsError = ! failed.isEmpty() || ! whole::writeText (f, JSON::toString (data));
+    if (store.messageIsError)
+    {
+        // the session that was there stays as it was, and nothing of this one beside it
+        for (auto& wav : made) wav.deleteFile();
+        info = before;
+        return "Not saved: " + (failed.isEmpty() ? "\"" + f.getFileName() + "\"" : "the sound of " + failed.joinIntoString (", "))
+               + " could not be written in " + f.getParentDirectory().getFullPathName() + ". Is the disk full?";
+    }
+    int beside = 0;
     for (int i = 0; i < NUM_SHAPES; ++i)
-        if (info[(size_t) i].file.getFileName().startsWith (prefix) && info[(size_t) i].file.getParentDirectory() == f.getParentDirectory()) ++written;
+        if (info[(size_t) i].file.getFileName().startsWith (prefix) && info[(size_t) i].file.getParentDirectory() == f.getParentDirectory()) ++beside;
     {
         const ScopedLock sl (store.lock);
         store.sessions[f.getFileName()] = { f, data };
         store.selected = f.getFileName();
     }
     notifySessions();
-    return "Saved \"" + f.getFileName() + "\"" + (written > 0 ? DOT + String (written) + " buffer" + (written == 1 ? "" : "s") + " as WAV next to it" : String()) + ".";
+    return "Saved \"" + f.getFileName() + "\"" + (beside > 0 ? DOT + String (beside) + " buffer" + (beside == 1 ? "" : "s") + " as WAV next to it" : String()) + ".";
 }
 
 String Model::selectSession (int index)
@@ -2075,14 +2193,14 @@ void Model::resetToDefault()
 }
 
 // ---------------------------------------------------------------- plugin state
-ValueTree Model::toValueTree()
+ValueTree Model::toValueTree (StateText& text, bool forHost)
 {
     ValueTree v ("MODEL");
-    // buffers that only exist in memory are written in the background to Music/Shell/state/<instance>/bufferN.wav
-    const File dir = (stateDir != File() ? stateDir
-                                         : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state"))
-                         .getChildFile (instanceId);
-    v.setProperty ("session", JSON::toString (toSessionJson (dir, {}, true), true), nullptr);   // the image linked, no data
+    // buffers that only exist in memory are written in the background to Music/Shell/state/<instance>/buffer<n>-<date>-<time>.wav
+    const auto sounds = linkSounds ({ stateFolder().getChildFile (instanceId), {}, true, forHost });
+    stateFiles.clear();
+    for (auto& link : sounds) if (link.isObject()) stateFiles.add (link["path"].toString());
+    v.setProperty ("session", JSON::toString (sessionJson (sounds, &text), true), nullptr);   // the image linked, no data
     // the SAMPLING card's settings are plugin state, not session data (guide)
     v.setProperty ("recSource", kRecSourceIds[(int) recSource()], nullptr);
     for (int i = 0; i < kNumRecSources; ++i) v.setProperty (String ("recGainDb_") + kRecSourceIds[i], recGainDb ((RecSource) i), nullptr);
@@ -2096,7 +2214,7 @@ ValueTree Model::toValueTree()
         v.setProperty ("pointsWindowY", squareAt.y, nullptr);
     }
     if (! cardOrder.isEmpty()) v.setProperty ("cardOrder", cardOrder.joinIntoString (","), nullptr);
-    store.toState (v);
+    text.sessions (store, v);
     return v;
 }
 

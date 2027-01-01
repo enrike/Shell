@@ -329,6 +329,15 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   and there is silence until the next (the owner's choice; the other was to go round until the beat, and be cut). A pass that would end less than 1/16 of a beat after the beat is cut there, or a sound of
   one beat would sound every two with a little Detune (`EARLY_BEATS`). No Smooth loops in it: nothing follows the end. Each point sounds once in each pass, as late as it is, also over the next one; in Free
   it goes round with the loop. A new sound waits for its beat; a recording goes on at once from it. Session key `loopStart` ("beat", "bar"), only when it is not Free.
+- **Each recording has a file of its own, which is not written over** (2027-01-01, from the audit; the owner accepted its points 1 to 7 and 11): `<session>-buffer<n>-<date>-<time>.wav` beside a session,
+  `buffer<n>-<date>-<time>.wav` in the folder of the plugin state. A saved project, another session, a copied shape or a duplicated track may be naming the file, and nobody can know it. Taken here:
+  - Shell deletes only what it has written for its own state of every second, when the shape has another recording already and no host has been given that state (`Model::dropFiles`): before, those were written over.
+    What a host has been given, and what is beside a session, stays for ever: who cleans it is the owner's to decide.
+  - A session that does not fit in the disk is not saved at all: the one that was there stays. The recordings of a project are tried again, every ten seconds and each time the host asks.
+  - A sound that is not found leaves its shape empty and its link in what is saved, until the shape gets another sound or `clear sound`. The message waits for the window when there is none.
+  - Without an audio input, sampling does not start (Output and Input + Output do); if the input goes, it ends.
+  - A preset leaves Protect as it is, as it does with the sounds; a session brings its own.
+  - A tempo that changes while a slot records: the slot goes on to its last beat, so that recording has its beats as they were played. If the host jumps, the next one waits for its beat.
 - **Scenes** (2027-01-01, the owner's layout: slots to choose, Load and Save, kept in the sessions). Eight numbers and not a menu, so that on stage one sees which are full. A scene is the eight shapes
   without their sounds nor Protect; the sequence and the settings are not in it. The shapes glide there in Time (2 s at first, 0 = at once; up to 5 min on an exponential slider, half way is 10 s: owner), eased. A mute fades; a point comes out of the starting point
   or goes back to it; the rotation takes the short way. Movements: one that is the same in both goes on, the others stop where they are and the scene's start together at the end. What the user

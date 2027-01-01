@@ -1531,6 +1531,99 @@ void testHostSync()
     check (s.peak (0, s.L.size()) == 0.0f, "synced: Play follows the host's transport");
 }
 
+/** Every recording begins on a beat and has its beats, whatever the tempo does meanwhile (docs/AUDIT.md, 7). */
+void testSamplingFollowsTempo()
+{
+    struct Take { double beat; int len; double beats; };   // where it begins and how long it is, by the beat of each frame
+    /** Samples with slots of `slot` beats and blocks of 32: `tempo` sets r.p before each block. The input says which frame it is, so each recording tells where it comes from. */
+    auto sample = [] (int slot, double seconds, std::function<void (Rig&, long)> tempo, bool blanks = true)
+    {
+        Rig r;
+        r.p.source = RecSource::Input12;
+        r.p.recGainDb = 0;
+        r.input = [] (long f) { return (float) (f + 1) / 8388608.0f; };   // exact in a float
+        for (int n = 0; n < NUM_SHAPES; ++n) r.e->shapes.beats[(size_t) n] = slot;
+        r.p.bpm = 120;
+        r.pool.ensureBlanks (ShellEngine::slotSamples (slot, 120, SR), SR);
+        r.p.sampling = true;
+        std::vector<double> beatAt;
+        std::vector<Take> takes;
+        uint32_t placed[NUM_SHAPES] {};
+        r.run (r.frames (seconds), 32, [&] (long f)
+        {
+            if (blanks) r.pool.ensureBlanks (ShellEngine::slotSamples (slot, r.p.syncToHost ? r.p.hostBpm : (double) r.p.bpm, SR), SR);
+            r.pool.collect();
+            tempo (r, f);
+            const double bpm = r.p.syncToHost ? r.p.hostBpm : (double) r.p.bpm, at = r.p.syncToHost ? r.p.hostPpq : (beatAt.empty() ? 0.0 : beatAt.back());
+            if (r.p.syncToHost) beatAt.resize ((size_t) f);
+            else if (beatAt.empty()) beatAt.push_back (0.0);
+            for (int i = 1; i <= 32; ++i) beatAt.push_back (at + (r.p.syncToHost ? i - 1 : i) * bpm / 60.0 / SR);
+            for (int n = 0; n < NUM_SHAPES; ++n)
+                if (const auto now = r.e->status.placed[(size_t) n].load(); now != placed[n])
+                {
+                    placed[n] = now;
+                    const auto* b = r.pool.bufferOf (n);
+                    const long from = std::lround (b->L[0] * 8388608.0) - 1;
+                    const int len = b->len.load();
+                    takes.push_back ({ beatAt[(size_t) from], len, beatAt[(size_t) std::min ((long) beatAt.size() - 1, from + len)] - beatAt[(size_t) from] });
+                }
+        });
+        return takes;
+    };
+    /** How far from a beat the worst of them begins, in beats; and from its length in beats. */
+    auto worst = [] (const std::vector<Take>& takes, double slot, double& length)
+    {
+        double w = 0;
+        length = 0;
+        for (auto& t : takes) { w = std::max (w, std::abs (t.beat - std::round (t.beat))); length = std::max (length, std::abs (t.beats - slot)); }
+        return w;
+    };
+    const double ms = 0.001 * 140 / 60;   // in beats
+    double length = 0;
+    {
+        const auto t = sample (2, 14, [] (Rig& r, long f) { if (f >= (long) (3.4 * SR)) r.p.bpm = 97; });
+        const double w = worst (t, 2, length);
+        check (t.size() >= 10 && w < ms && length < ms, "the tempo changed while sampling: every recording begins on a beat and has its beats (" + std::to_string (w) + ", " + std::to_string (length) + " off, " + std::to_string (t.size()) + " of them)");
+    }
+    {
+        double beat = 0;
+        const auto t = sample (2, 20, [&] (Rig& r, long f)
+        {
+            r.p.syncToHost = r.p.hostValid = r.p.hostPlaying = true;
+            r.p.hostPpq = beat;
+            r.p.hostBpm = 120 + 20 * std::min (1.0, (double) f / SR / 16);
+            beat += 32 * r.p.hostBpm / 60 / SR;
+        });
+        const double w = worst (t, 2, length);
+        check (t.size() >= 19 && w < ms && length < ms, "a host's tempo that goes up little by little: the same (" + std::to_string (w) + ", " + std::to_string (length) + " off, " + std::to_string (t.size()) + " of them)");
+    }
+    {
+        const auto t = sample (2, 20, [] (Rig& r, long f) { if (f >= (long) (0.5 * SR)) r.p.bpm = 30; }, false);   // no buffer has room for it
+        const double w = worst (t, 2, length);
+        check (t.size() >= 4 && w < 2 * ms, "much slower than the buffers have room for: cut, and the next one on its beat (" + std::to_string (w) + " off, " + std::to_string (t.size()) + " of them)");
+    }
+    {
+        double beat = 0;
+        const auto t = sample (2, 20, [&] (Rig& r, long)
+        {
+            r.p.syncToHost = r.p.hostValid = r.p.hostPlaying = true;
+            r.p.hostPpq = beat;
+            r.p.hostBpm = 120;
+            beat += 32 * 2 / SR;
+            if (beat >= 7.5) beat -= 7.5;   // a loop of the host that is not a whole number of beats
+        });
+        const double w = worst (t, 2, length);
+        check (t.size() >= 12 && w < ms, "a host's loop of seven beats and a half: every recording begins on a beat (" + std::to_string (w) + " off, " + std::to_string (t.size()) + " of them)");
+    }
+    {
+        const auto t = sample (1, 45, [] (Rig& r, long) { r.p.bpm = 97; });
+        bool lens = true;
+        for (auto& each : t) lens = lens && each.len == ShellEngine::slotSamples (1, 97, SR);
+        const double w = worst (t, 1, length);
+        check (lens && t.size() >= 71 && w < ms, "a tempo that stays: one after the other, all of them with exactly the same length (" + std::to_string (t.size()) + ")");
+    }
+}
+
 void testPaths()
 {
     Rig r;
@@ -1934,6 +2027,7 @@ int main (int argc, char** argv)
     testChance();
     testLoopsInTime();
     testHostSync();
+    testSamplingFollowsTempo();
     testPaths();
     testAliasing();
     testScope();
