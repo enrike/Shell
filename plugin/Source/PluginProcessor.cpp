@@ -30,6 +30,7 @@ ShellProcessor::ShellProcessor()
     pLimiter = apvts.getRawParameterValue ("limiter");
     pSmoothLoops = apvts.getRawParameterValue ("smoothLoops");
     pOverdub = apvts.getRawParameterValue ("overdub");
+    if (wrapperType == wrapperType_Standalone) model.setStandalone();
     writerThread.startThread();
     if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && mm->isThisTheMessageThread())
         refreshStateCache();

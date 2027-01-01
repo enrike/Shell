@@ -38,8 +38,6 @@ docs/DESIGN.md.
   build of run 53128792336: all OK; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`.
 - The owner (2027-01-01) finds that it is all getting complicated: nothing new until they ask for it. They will use Shell for some days and see what is too much.
 - `scenes-alone` (branch, not merged, on the owner's word): the scenes change by themselves every so many bars. Done and tested, kept there in case they miss it.
-- A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings where they can stay; each one
-  has a file of its own since `keep-recordings`. The guide's new `SessionStore.h` and `SessionRow.h` come with it.
 - `chance-points` is merged into `main` (PR 21, ff4ce74, 2027-01-01): Chance only for the points; the points flash when they begin to sound, in their window and on the field; the values of a point while it is dragged (DECISIONS).
 - `keep-recordings` is merged into `main` (PR 22, 833559b, 2027-01-01; this repository's session is now session_01UHj6Kb9EHdyBfrYHToAMb5): the faults 1 to 7 and 11 of docs/AUDIT.md (DECISIONS, DESIGN §7). Nothing new on the
   screen but the messages. The owner tried the build of f5181fb: all OK; all the tests clean (g++ 13, g++ 11, asan). `SHELL_ONLY=recordings` runs only those tests (half a minute).
@@ -48,8 +46,10 @@ docs/DESIGN.md.
 - `window-modes` is merged into `main` (PR 23, 9fa0690, 2027-01-01), with `window-line`, `window-beats`, `shape-card` and `voices-once` in it: the points' window measures the sound in beats, with a playhead, and follows Mirror, Beat and
   Bar; a point sounds once as the loop goes by it; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS, DESIGN). The owner tried the build of 5fb7dc9: all OK; all the tests clean (g++ 13, g++ 11, asan).
   macOS and Windows not built since `after-loops` (Windows) and `points` (macOS).
-- **`help-scenes`** (branch, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Build of 2b1ce07: run 53183408030. Waits for the owner's word to
-  merge. Quick tests only.
+- `help-scenes` is merged into `main` (PR 24, fcca69f, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Tests clean (g++ 13, g++ 11, asan).
+- **`tidy-recordings`** (branch, 2027-01-01): old recordings go to the trash (DECISIONS), and a session's name with a dot is not cut (point 17 of the audit). Tried with the real app under Xvfb and the system's trash; quick
+  tests clean; to be tried by the owner.
+- **`session-sounds`** (branch, from `tidy-recordings`, 2027-01-01): save with sounds, the guide's `.ixisession` (DECISIONS). Quick tests clean; to be tried by the owner. The guide's session wants to know how it goes: then a row for the other apps.
 - Not decided: whether the recorded movements of the points are needed, or only up and down (owner's doubt; they stay meanwhile).
 - The sanitizers' engine tests take some 10 minutes for each sample rate since `testVoicesRegion`: run the three at once.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
@@ -214,7 +214,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: dd89470 (branch `scenes`, 2027-01-01; `templates/scripts/check-guide.sh`: in line)
+Guide: 9912ebc (branch `session-sounds`, 2027-01-01; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide

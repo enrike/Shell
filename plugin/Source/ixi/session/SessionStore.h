@@ -19,12 +19,15 @@
       states saved before they existed; one removed with x stays removed. The plugin state keeps only the
       names of the removed ones, never the presets, so a new version can improve them.
 
+    - Save with sounds: everything in one file, "<name>.ixisession" (SessionPackage.h). It is written on a thread of its own; import and select write its sounds in
+      `unpackedFolder` when they are not there. In the combo: "<name> (sounds)".
+
     Threading: message thread, except toState / fromState, which hosts may call from their own
     thread (see snippets/TimedMessageLock.h); the list is guarded by `lock`.
 */
 #pragma once
 
-#include <JuceHeader.h>
+#include "SessionPackage.h"
 #include <map>
 
 namespace ixi
@@ -34,12 +37,19 @@ class SessionStore
 public:
     struct Entry { juce::File file; juce::var data; bool preset = false; };
 
-    explicit SessionStore (juce::String appNameToUse) : appName (std::move (appNameToUse)) {}
+    explicit SessionStore (juce::String appNameToUse)
+        : unpackedFolder (juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (appNameToUse).getChildFile ("sessions")),
+          appName (std::move (appNameToUse)) {}
+    ~SessionStore() { cancelSaving(); }
 
     // ---- what the app provides ------------------------------------------------------
     std::function<juce::var()> snapshot;                                       // current state as a session object
     std::function<bool (const juce::var&, const juce::File&)> apply;          // apply a session (file = where it came from)
     std::function<bool (const juce::var&)> looksValid;                         // extra checks (required keys), optional
+
+    /** As `snapshot`, for Save with sounds, in an app whose sounds may have no file yet: it writes them (where they can stay) and the session has their paths. Optional. */
+    std::function<juce::var()> snapshotWithFiles;
+    juce::File unpackedFolder;   // where the sounds of an .ixisession go: Music/<App>/sessions; the tests use another
 
     juce::StringArray olderNames;   // names the app had before: their sessions open too. Set it before addPreset / fromState
 
@@ -55,7 +65,7 @@ public:
     juce::StringArray displayNames() const
     {
         juce::StringArray names;
-        for (auto& [key, e] : sessions) names.add (key.upToLastOccurrenceOf (".json", false, true));
+        for (auto& [key, e] : sessions) names.add (niceName (key));
         return names;
     }
     int selectedIndex() const
@@ -104,6 +114,18 @@ public:
         {
             const juce::ScopedLock sl (lock);
             e = sessions[key];
+        }
+        if (! e.preset && SessionPackage::isPackage (e.file) && e.file.existsAsFile() && SessionPackage::anyMissing (e.data))
+        {
+            // its sounds are gone from this computer, but not from the file
+            juce::String error;
+            const auto again = SessionPackage::unpack (e.file, unpackedFolder, error, [this] (const juce::var& v) { return isSessionObject (v); });
+            if (isSessionObject (again))
+            {
+                e.data = again;
+                const juce::ScopedLock sl (lock);
+                sessions[key].data = again;
+            }
         }
         const bool applied = apply != nullptr && apply (e.data, e.file);
         messageIsError = ! applied || ! missingSamples.isEmpty();
@@ -167,37 +189,120 @@ public:
                                   | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this, &lastDirectory, done] (const juce::FileChooser& fc)
                               {
-                                  auto f = fc.getResult();
+                                  const auto f = fc.getResult();
                                   if (f == juce::File()) return;
-                                  f = f.withFileExtension ("json");
-                                  const auto data = snapshot != nullptr ? snapshot() : juce::var();
-                                  if (! f.replaceWithText (juce::JSON::toString (data)))
-                                  {
-                                      messageIsError = true;
-                                      done ("Could not write \"" + f.getFileName() + "\".");
-                                      return;
-                                  }
-                                  lastDirectory = f.getParentDirectory();
-                                  {
-                                      const juce::ScopedLock sl (lock);
-                                      sessions[f.getFileName()] = { f, data };
-                                      selected = f.getFileName();
-                                  }
-                                  messageIsError = false;
-                                  done ("Saved \"" + f.getFileName() + "\".");
+                                  const auto message = saveTo (f);
+                                  if (! messageIsError) lastDirectory = f.getParentDirectory();
+                                  done (message);
                               });
     }
+
+    /** Writes the session there and makes it the current one; returns the message. */
+    juce::String saveTo (const juce::File& chosen)
+    {
+        const auto f = withExtension (chosen, "json");
+        const auto data = snapshot != nullptr ? snapshot() : juce::var();
+        messageIsError = ! writeWhole (f, juce::JSON::toString (data));
+        if (messageIsError) return "Could not write \"" + f.getFileName() + "\".";
+        const juce::ScopedLock sl (lock);
+        sessions[f.getFileName()] = { f, data };
+        selected = f.getFileName();
+        return "Saved \"" + f.getFileName() + "\".";
+    }
+
+    /** "live 1.2" -> "live 1.2.json". Not File::withFileExtension, which takes ".2" for an extension: "live 1.2" and "live 1.3" were the same file (found in SHELL). */
+    static juce::File withExtension (const juce::File& f, const juce::String& extension)
+    {
+        if (f.hasFileExtension (extension)) return f;
+        return f.getSiblingFile ((isSessionFile (f) ? f.getFileNameWithoutExtension() : f.getFileName()) + "." + extension);
+    }
+
+    /** All of it or nothing: what had that name stays if it cannot be written. File::replaceWithText says true with the disk full, and leaves an empty file (found in SHELL). */
+    static bool writeWhole (const juce::File& f, const juce::String& text)
+    {
+        const auto size = text.getNumBytesAsUTF8();
+        const juce::TemporaryFile temp (f);
+        {
+            juce::FileOutputStream out (temp.getFile());
+            if (out.failedToOpen() || ! out.write (text.toRawUTF8(), size)) return false;
+            out.flush();
+            if (out.getStatus().failed()) return false;
+        }
+        return temp.getFile().getSize() == (juce::int64) size && temp.overwriteTargetFileWithTemporary();
+    }
+
+    /** Save dialog for one file with the sounds inside. `done` is called twice: when it begins and when it ends, with the session in the list by then. */
+    void saveWithSoundsDialog (std::unique_ptr<juce::FileChooser>& chooser, juce::File& lastDirectory,
+                               const juce::String& sampleName, std::function<void (const juce::String& message)> done)
+    {
+        if (isSaving()) { messageIsError = true; done ("The last session is still being saved."); return; }
+        useFolderThatExists (lastDirectory);
+        const juce::String ext (SessionPackage::kExtension);
+        chooser = std::make_unique<juce::FileChooser> ("Save " + appName + " session with its sounds",
+                                                       lastDirectory.getChildFile (suggestedFileName (sampleName)).withFileExtension (ext), "*." + ext + ";*." + ext.toUpperCase());
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                  | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, &lastDirectory, done] (const juce::FileChooser& fc)
+                              {
+                                  const auto f = fc.getResult();
+                                  if (f == juce::File()) return;
+                                  lastDirectory = f.getParentDirectory();
+                                  saveWithSounds (f, done);
+                              });
+    }
+
+    /** Writes it on a thread of its own: `done` as above. */
+    void saveWithSounds (juce::File f, std::function<void (const juce::String& message)> done)
+    {
+        if (isSaving()) { messageIsError = true; done ("The last session is still being saved."); return; }
+        cancelSaving();
+        f = withExtension (f, SessionPackage::kExtension);
+        const auto data = snapshotWithFiles != nullptr ? snapshotWithFiles() : snapshot != nullptr ? snapshot() : juce::var();
+        const auto json = juce::JSON::toString (data);
+        messageIsError = false;
+        done ("Saving \"" + f.getFileName() + "\"" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
+        saving = std::make_unique<Saving>();
+        auto* s = saving.get();
+        s->work = [s, f, json, done, this, before = selected, alive = std::weak_ptr<int> (alive)]
+        {
+            const auto w = SessionPackage::write (json, f, &s->cancel);
+            if (s->cancel) return;
+            juce::MessageManager::callAsync ([this, alive, f, json, done, before, w]
+            {
+                if (alive.expired()) return;
+                cancelSaving();   // its thread has nothing left to do
+                messageIsError = w.error.isNotEmpty() || ! w.missing.isEmpty();
+                if (w.error.isNotEmpty()) { done (w.error); return; }
+                {
+                    const juce::ScopedLock sl (lock);
+                    sessions[f.getFileName()] = { f, juce::JSON::parse (json) };   // with the paths of this computer: nothing to unpack here
+                    if (selected == before) selected = f.getFileName();           // unless another one was picked meanwhile
+                }
+                auto msg = "Saved \"" + f.getFileName() + "\", " + juce::File::descriptionOfSizeInBytes (w.bytes) + ".";
+                if (! w.missing.isEmpty()) msg << " Not found, so not inside: " << w.missing.joinIntoString (", ") << ".";
+                done (msg);
+            });
+        };
+        s->startThread();
+    }
+    bool isSaving() const { return saving != nullptr; }
+
+    /** Is it a file that Import takes? For what is dropped on the window. */
+    static bool isSessionFile (const juce::File& f) { return f.hasFileExtension ("json") || SessionPackage::isPackage (f); }
 
     /** Adds session files to the list (from the dialog, or dropped on the window); returns the message.
         indexToSelect: the first one added, or -1. */
     juce::String importFiles (const juce::Array<juce::File>& files, int& indexToSelect)
     {
         juce::String firstKey;
-        juce::StringArray skipped;
+        juce::StringArray skipped, problems;
         int count = 0;
         for (const auto& f : files)
         {
-            const auto parsed = juce::JSON::parse (f.loadFileAsString());   // keep the var alive
+            juce::String problem;
+            const auto parsed = SessionPackage::isPackage (f) ? SessionPackage::unpack (f, unpackedFolder, problem, [this] (const juce::var& v) { return isSessionObject (v); })
+                                                              : juce::JSON::parse (f.loadFileAsString());   // keep the var alive
+            if (problem.isNotEmpty()) { problems.add (problem); continue; }
             if (! isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
             const juce::ScopedLock sl (lock);
             sessions[f.getFileName()] = { f, parsed };
@@ -206,8 +311,9 @@ public:
         }
         auto msg = count == 0 ? juce::String ("Nothing imported.")
                               : "Imported " + juce::String (count) + (count > 1 ? " sessions." : " session.");
-        messageIsError = ! skipped.isEmpty();
-        if (messageIsError) msg << " Not " << appName << " sessions: " << skipped.joinIntoString (", ") << ".";
+        messageIsError = ! skipped.isEmpty() || ! problems.isEmpty();
+        if (! skipped.isEmpty()) msg << " Not " << appName << " sessions: " << skipped.joinIntoString (", ") << ".";
+        if (! problems.isEmpty()) msg << " " << problems.joinIntoString (" ");
         indexToSelect = -1;
         int i = 0;
         for (auto& [key, e] : sessions) { if (key == firstKey) indexToSelect = i; ++i; }
@@ -219,7 +325,7 @@ public:
                            std::function<void (int indexToSelect, const juce::String& message)> done)
     {
         useFolderThatExists (lastDirectory);
-        chooser = std::make_unique<juce::FileChooser> ("Import " + appName + " session(s)", lastDirectory, "*.json;*.JSON");
+        chooser = std::make_unique<juce::FileChooser> ("Import " + appName + " session(s)", lastDirectory, "*.json;*.JSON;*.ixisession;*.IXISESSION");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                                   | juce::FileBrowserComponent::canSelectMultipleItems,
                               [this, &lastDirectory, done] (const juce::FileChooser& fc)
@@ -244,6 +350,8 @@ public:
         if (juce::File::isAbsolutePath (path) && juce::File (path).existsAsFile()) return juce::File (path);
         if (sessionFile != juce::File() && name.isNotEmpty() && sessionFile.getSiblingFile (name).existsAsFile())
             return sessionFile.getSiblingFile (name);   // moved together with the session file
+        if (sessionFile != juce::File() && path.isNotEmpty() && ! juce::File::isAbsolutePath (path) && ! path.contains (".."))
+            if (const auto inside = sessionFile.getSiblingFile (path); inside.existsAsFile()) return inside;   // an .ixisession unpacked by hand
         return {};
     }
 
@@ -321,9 +429,30 @@ public:
         if (sessions.find (selected) == sessions.end()) selected = {};
     }
 
-    static juce::String niceName (const juce::String& key) { return key.upToLastOccurrenceOf (".json", false, true); }
+    static juce::String niceName (const juce::String& key)
+    {
+        if (key.endsWithIgnoreCase (".ixisession")) return key.dropLastCharacters (11) + " (sounds)";
+        return key.upToLastOccurrenceOf (".json", false, true);
+    }
 
 private:
+    struct Saving : public juce::Thread
+    {
+        Saving() : juce::Thread ("ixi session") {}
+        void run() override { work(); }
+        std::function<void()> work;
+        std::atomic<bool> cancel { false };
+    };
+    void cancelSaving()
+    {
+        if (saving == nullptr) return;
+        saving->cancel = true;
+        saving->stopThread (-1);
+        saving.reset();
+    }
+    std::unique_ptr<Saving> saving;
+    std::shared_ptr<int> alive = std::make_shared<int> (0);
+
     juce::String appName;
     std::map<juce::String, juce::var> presets;   // as they come with the app
     juce::StringArray removedPresets;             // taken off the list with x

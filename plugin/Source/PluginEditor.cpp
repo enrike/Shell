@@ -43,6 +43,16 @@ ShellEditor::ShellEditor (ShellProcessor& p)
     field.onImport = [this] (std::set<int> t) { chooseSound (t); };
     c.onSaveSession = [this] { saveSession(); };
     c.onImportSession = [this] { importSession(); };
+    c.sessionRow.setSaveWithSounds ([this]
+    {
+        SafePointer<ShellEditor> safe (this);
+        proc.model.store.saveWithSoundsDialog (chooser, lastSessionDir, "session", [safe, &m = proc.model] (const String& msg)   // twice: as it begins and as it ends
+        {
+            m.notifySessions();
+            if (safe != nullptr) m.notifyToast (msg, m.store.messageIsError);
+            else if (m.store.messageIsError) m.notifyProblem (msg);
+        });
+    });
     c.onLoadImage = [this] { chooseImage(); };
     proc.model.addListener (this);
 
@@ -76,7 +86,7 @@ void ShellEditor::paintOverChildren (Graphics& g)
     g.fillAll (Colour (0xe6e5e7eb));
     g.setColour (ixi::ui::slate900);
     g.setFont (ixi::ui::sans (18.0f));
-    g.drawText ("Drop an audio file on a shape (elsewhere: into the selected shapes), .json sessions or a PNG / JPG background image",
+    g.drawText ("Drop an audio file on a shape (elsewhere: into the selected shapes), sessions or a PNG / JPG background image",
                 getLocalBounds(), Justification::centred);
 }
 
@@ -295,7 +305,7 @@ bool ShellEditor::keyPressed (const KeyPress& k)
 bool ShellEditor::isInterestedInFileDrag (const StringArray& files)
 {
     for (auto& f : files)
-        if (File (f).hasFileExtension ("json;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
+        if (File (f).hasFileExtension ("json;ixisession;wav;mp3;ogg;flac;aiff;aif;m4a;aac;opus;webm;png;jpg;jpeg") || File (f).isDirectory()) return true;
     return false;
 }
 
@@ -303,7 +313,7 @@ std::set<int> ShellEditor::dropTargetsAt (const StringArray& files, int x, int y
 {
     bool audio = false;
     for (auto& f : files)
-        audio = audio || (! File (f).isDirectory() && ! File (f).hasFileExtension ("json") && ! Model::isImageFile (File (f)) && isInterestedInFileDrag ({ f }));
+        audio = audio || (! File (f).isDirectory() && ! ixi::SessionStore::isSessionFile (File (f)) && ! Model::isImageFile (File (f)) && isInterestedInFileDrag ({ f }));
     if (! audio || ! field.isVisible()) return {};
     const auto p = field.getLocalPoint (this, Point<int> (x, y)).toFloat();
     if (auto& square = inspector.content.quad; square.isVisible() && square.getBounds().contains (x, y)) return {};   // not a shape hidden under it
@@ -350,7 +360,7 @@ void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTarget
     for (auto& f : files)
     {
         if (Model::isImageFile (f)) { model.loadBackgroundImage (f); continue; }   // the field's background image (guide §3)
-        if (f.hasFileExtension ("json")) sessions.add (f);
+        if (ixi::SessionStore::isSessionFile (f)) sessions.add (f);
         else audio.add (f);
     }
     if (! sessions.isEmpty())

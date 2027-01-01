@@ -145,7 +145,7 @@ private:
     void run() override
     {
         for (auto part : { &RecordingTests::overTheSoundsInside, &RecordingTests::filesNotWrittenOver, &RecordingTests::filesDoNotPileUp, &RecordingTests::diskFull, &RecordingTests::soundsNotThere,
-                           &RecordingTests::oldPoints, &RecordingTests::noInput, &RecordingTests::presetKeepsProtect, &RecordingTests::stateIsQuick })
+                           &RecordingTests::tidied, &RecordingTests::inOneFile, &RecordingTests::oldPoints, &RecordingTests::noInput, &RecordingTests::presetKeepsProtect, &RecordingTests::stateIsQuick })
             if (! threadShouldExit()) (this->*part)();
     }
 
@@ -412,6 +412,153 @@ private:
         double secs = 0;
         on ([&] { secs = e.m().bufferSeconds (0); });
         check (std::abs (secs - 2.5) < 0.01, "a file that could not be read keeps its link too (" + String (secs, 2) + " s)");
+    }
+
+    // ---------------------------------------------------------------- what is no longer used goes to the trash
+    void tidied()
+    {
+        const auto folder = dir.getChildFile ("tidy"), own = folder.getChildFile ("standalone"), trash = dir.getChildFile ("trash");
+        trash.createDirectory();
+        auto alone = [&] (Shell& s) { on ([&] { s.m().toTrash = [trash] (const File& f) { return f.moveFileTo (trash.getNonexistentChildFile (f.getFileNameWithoutExtension(), ".wav")); }; s.m().setStandalone(); }); };
+        State first, last, inHost;
+        { Shell h (folder); on ([&] { h.record (0, 330); inHost = h.state(); }); }   // a project of a host, in the same place
+        {
+            Shell a (folder);
+            alone (a);
+            on ([&] { a.record (0, 440); a.record (1, 550); first = a.state(); a.record (0, 880); last = a.state(); });
+        }
+        const int before = wavs (own);
+        {
+            Shell open1 (folder);   // another Shell that is open meanwhile
+            alone (open1);
+            on ([&] { open1.record (2, 660); open1.state(); });
+            until ([&] { return wavs (own) == before + 1; });
+            Shell b (folder);
+            alone (b);
+            on ([&] { b.set (juce::MemoryBlock ("nonsense", 8)); });
+            sleep (200);
+            const int untouched = wavs (own);
+            open (b, last);
+            until ([&] { return wavs (own) < before + 1; }, 3000);
+            sleep (200);
+            const int t0 = toneOf (b, 0), t1 = toneOf (b, 1);
+            check (before == 3 && untouched == 4 && wavs (own) == 3 && wavs (trash) == 1 && t0 == 880 && t1 == 550,
+                   "Shell on its own: as it opens, the recordings that its last state does not name go to the trash, not those of another that is open (" + String (wavs (own)) + " left, " + String (wavs (trash)) + " in the trash)");
+        }
+        check (toneIn (inHost, 0) == 330, "and nothing of a host's projects");
+        // sessions
+        const auto there = dir.getChildFile ("tidy-sessions");
+        there.createDirectory();
+        const auto live = there.getChildFile ("live.json"), copy = there.getChildFile ("copy.json");
+        for (const bool standalone : { false, true })
+        {
+            there.deleteRecursively();
+            there.createDirectory();
+            Shell s (folder);
+            if (standalone) alone (s);
+            const int had = wavs (trash);
+            String said;
+            on ([&]
+            {
+                auto& m = s.m();
+                s.record (0, 440); m.saveSessionTo (live);       // 440: only in live, replaced below
+                s.record (0, 550); m.saveSessionTo (live);       // 550: copy names it too
+                m.saveSessionTo (copy);
+                s.record (0, 660); said = m.saveSessionTo (live);
+            });
+            check (wavs (there) == (standalone ? 2 : 3) && wavs (trash) - had == (standalone ? 1 : 0), String (standalone ? "on its own: a session saved over itself sends what it has replaced to the trash, but for what another one uses"
+                                                                                                                  : "in a host: nothing of the sessions is touched") + " (" + String (wavs (there)) + " left; " + said + ")");
+            Shell o (dir.getChildFile ("other"));
+            on ([&] { o.m().applySessionJson (juce::JSON::parse (copy), copy); });
+            until ([&] { return ! o.m().isLoading(); });
+            check (toneOf (o, 0) == 550, "and the other session sounds as it did");
+        }
+        Shell d (folder);
+        on ([&] { d.m().saveSessionTo (there.getChildFile ("live 1.2")); d.m().saveSessionTo (there.getChildFile ("live 1.3")); });
+        check (there.getChildFile ("live 1.2.json").existsAsFile() && there.getChildFile ("live 1.3.json").existsAsFile(), "two sessions whose names have a dot are two files");
+    }
+
+    // ---------------------------------------------------------------- a session in one file with its sounds
+    void inOneFile()
+    {
+        const auto from = dir.getChildFile ("here"), to = dir.getChildFile ("another computer");
+        from.createDirectory();
+        to.createDirectory();
+        const auto kick = from.getChildFile ("kick.wav"), f = from.getChildFile ("live 1.2");
+        File (SHELL_TEST_DATA).getChildFile ("newset0_0.wav").copyFileTo (kick);
+        juce::StringArray told;
+        juce::var before;
+        bool saved = false;
+        {
+            Shell a (from.getChildFile ("state"));
+            on ([&] { a.m().importInto ({ 2 }, kick); });
+            until ([&] { return ! a.m().isLoading(); });
+            on ([&]
+            {
+                a.record (0, 440);
+                a.record (1, 880);
+                auto loud = std::make_unique<shell::BufferData> (48000, 48000.0);   // over 0 dBFS: not for FLAC
+                for (int i = 0; i < 48000; ++i) loud->L[(size_t) i] = loud->R[(size_t) i] = 2.5f * (float) std::sin (i * 0.05);
+                loud->len = 48000;
+                a.m().publishBuffer (3, std::move (loud), "recorded", {});
+                a.m().movePoint (0, 0, 99.5f, 40.0f);
+                a.m().store.saveWithSounds (f, [&] (const String& msg) { told.add (msg); saved = told.size() == 2 && ! a.m().store.messageIsError; });
+                a.record (0, 660);   // while it is written: the file has the one before
+                a.proc->refreshStateCache();
+            });
+            until ([&] { return told.size() == 2; }, 20000);
+            on ([&] { before = a.m().toSessionJson(); });
+        }
+        const auto package = from.getChildFile ("live 1.2.ixisession"), there = to.getChildFile ("live 1.2.ixisession");
+        check (saved && package.existsAsFile(), "save with sounds: one file (" + told.joinIntoString (" | ") + ")");
+        package.copyFileTo (there);
+        from.deleteRecursively();
+        Shell b (to.getChildFile ("state"));
+        int index = -1;
+        on ([&]
+        {
+            b.m().store.unpackedFolder = to.getChildFile ("sessions");
+            b.m().store.importFiles ({ there }, index);
+            b.m().selectSession (index);
+        });
+        until ([&] { return ! b.m().isLoading(); });
+        const int t0 = toneOf (b, 0), t1 = toneOf (b, 1);
+        float peak = 0;
+        double secs = 0;
+        bool point = false, inside = false;
+        String name;
+        on ([&]
+        {
+            const auto* loud = b.m().pool.bufferOf (3);
+            for (int i = 0; loud != nullptr && i < loud->len.load(); ++i) peak = std::max (peak, std::abs (loud->L[(size_t) i]));
+            secs = b.m().bufferSeconds (2);
+            point = b.m().shapes[0].on[0];
+            inside = b.m().bufferIsBuiltIn (5);
+            name = b.m().info[0].name;
+        });
+        check (index >= 0 && t0 == 440 && t1 == 880 && std::abs (secs - 2.5) < 0.01 && std::abs (peak - 2.5f) < 0.01f && point && inside && name == "recorded",
+               "opened in another computer, it has everything: recordings, an imported sound, a loud one as it was, the sounds inside the app" + twoTones (t0, t1));
+        const int flacs = to.getChildFile ("sessions").findChildFiles (File::findFiles, true, "*.flac").size();
+        check (flacs == 3 && wavs (to.getChildFile ("sessions")) == 1, "FLAC where nothing is lost (" + String (flacs) + "), WAV for the one over 0 dBFS");
+        // its sounds deleted there: picking it again brings them back
+        to.getChildFile ("sessions").deleteRecursively();
+        on ([&] { b.m().newSession(); b.m().selectSession (index); });
+        until ([&] { return ! b.m().isLoading(); });
+        const int again = toneOf (b, 1);
+        check (again == 880, "its sounds are written again if they are deleted (" + String (again) + " Hz)");
+        // and by the window: the button is there, and it can be dropped
+        bool button = false, takes = false;
+        on ([&]
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (b.proc->createEditor());
+            auto* se = static_cast<ShellEditor*> (ed.get());
+            for (auto* c : se->getInspector().content.sessionRow.getChildren()) if (auto* bt = dynamic_cast<juce::Button*> (c)) button = button || (bt->getButtonText() == "save with sounds" && bt->isVisible());
+            takes = se->isInterestedInFileDrag ({ there.getFullPathName() }) && se->dropTargetsAt ({ there.getFullPathName() }, 400, 500).empty();
+            b.m().newSession();
+            se->openFiles ({ there });
+        });
+        until ([&] { return ! b.m().isLoading(); });
+        check (button && takes && toneOf (b, 0) == 440, "the button is in the card, and the file can be dropped on the window");
     }
 
     /** Sessions from before the points' window measured the sound: 0 to 2 beats across. They sound as they did. */
