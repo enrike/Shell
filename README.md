@@ -22,7 +22,7 @@ inside a DAW, on Windows, macOS and Linux.
   (within the Pitch Range, −12…+12 semitones by default, tape style: pitch and speed together), left / right the
   pan, and the size the volume (mouse wheel over a shape, or Volume in the SHAPE card). A line under each shape
   shows where its loop is playing. Click selects, drag moves (the selected shapes move together), Shift + drag keeps one direction,
-  right-click opens the shape's menu (mute, reverse, import a sound, copy it to another shape, clear it, protect it…), and dragging
+  right-click opens the shape's menu (mute, play it forwards, backwards or there and back, import a sound, copy it to another shape, clear it, protect it…), and dragging
   a shape with the right button (Ctrl + drag on a Mac) onto another copies its sound there. An audio file dropped
   on a shape goes into it (a selected shape: into the whole selection).
 - **The points and the copies.** A shape starts as its loop alone. Pull a point out of its starting point, at the left, up to four: each one is a copy of

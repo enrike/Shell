@@ -392,7 +392,7 @@ void ShellEngine::control (const Params& p) noexcept
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
-        if (shapes.reverse[i].load (std::memory_order_relaxed) != 0) rate = -rate;
+        if (shapes.reverse[i].load (std::memory_order_relaxed) != 0 && shapes.mirror[i].load (std::memory_order_relaxed) == 0) rate = -rate;
         v.baseRate = rate;
         v.detune = p.pitchOn ? clampf (shapes.detune[i].load (std::memory_order_relaxed), 0.0f, DETUNE_MAX_ST) : 0.0f;   // after the grid
         v.rateT = detuned (v);
@@ -507,6 +507,26 @@ void ShellEngine::fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexce
     v.stretchBack = back;
 }
 
+void ShellEngine::refold (Voice& v, const Fold& f, int s0, int s1) noexcept
+{
+    // mirror on or off, or its region dragged: the loop goes on from the same place of the sound, and the same way, under a crossfade
+    if (v.tail.on && v.main.amp < 1.0f) return;   // the one before ends first
+    const double at = std::clamp (v.main.fold.at (v.main.pos), (double) s0, (double) s1 - 1.0);
+    const bool back = v.main.fold.goingBack (v.main.pos) || (! (v.main.fold.span > 0) && v.rate < 0);
+    const double fade = std::max (1.0, std::min (xfadeN, 0.5 * (double) (s1 - s0) / std::max (1.0e-6, std::abs (v.rate))));
+    v.tail = v.main;
+    v.tail.rate = v.rate;
+    v.tail.step = -v.tail.amp / (float) fade;
+    v.tail.on = v.tail.amp > 0;
+    v.main.fold = f;
+    v.rate = f.span > 0 ? std::abs (v.rate) : v.rateT;   // the way is in the fold now, or in the rate again: no glide through zero
+    v.main.pos = f.span > 0 && back ? f.from + 2.0 * f.span - (at - f.from) : at;
+    v.main.amp = 0;
+    v.main.step = (float) (1.0 / fade);
+    v.stretch = 0;
+    v.stretchOf = nullptr;
+}
+
 void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
 {
     const double span = (double) (s1 - s0), pos = v.main.pos;
@@ -562,7 +582,7 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
         const double target = back ? s1 - at : s0 + at, step = v.rate * reach / span * ratio;
         const double fade = std::max (1.0, std::min (xfadeN, 0.25 * pass / std::max (1.0, ratio)));
         auto& h = c.head;
-        if (! h.on || (std::abs (target - h.pos) > 32.0 + 2.0 * std::abs (step) && ! c.tail.on && h.amp >= 1.0f))
+        if (! h.on || ((! (h.fold == v.main.fold) || std::abs (target - h.pos) > 32.0 + 2.0 * std::abs (step)) && ! c.tail.on && h.amp >= 1.0f))
         {
             if (h.on)
             {
@@ -570,6 +590,7 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
                 c.tail.step = (float) (-1.0 / fade);
             }
             h.pos = target;
+            h.fold = v.main.fold;
             h.amp = 0;
             h.step = (float) (1.0 / fade);
             h.on = true;
@@ -595,7 +616,7 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
         {
             if (! p->on) continue;
             float l = 0, r = 0;
-            readAt (b, p->pos, p->rate, l, r, true);
+            readHead (b, *p, p->rate, l, r, true);
             outL += l * p->amp * gL;
             outR += r * p->amp * gR;
             p->pos += p->rate;
@@ -622,13 +643,29 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
     {
         int s0 = 0, s1 = len;
         region (v, len, s0, s1);
-        if (v.stretchOf != b) v.stretch = 0;
-        fitLoop (v, *b, s0, s1);
+        Fold fold;
+        if (shapes.mirror[(size_t) n].load (std::memory_order_relaxed) != 0) fold = { (double) s0, (double) (s1 - 1 - s0) };
+        if (v.started && ! (v.main.fold == fold)) refold (v, fold, s0, s1);
+        if (v.started) fold = v.main.fold;   // the one before, while its crossfade lasts
+        if (fold.span > 0)
+        {
+            // it meets itself at both ends: nothing to fit
+            s0 = (int) fold.from;
+            s1 = s0 + 2 * (int) fold.span;
+            v.stretch = 0;
+            v.stretchOf = nullptr;
+        }
+        else
+        {
+            if (v.stretchOf != b) v.stretch = 0;
+            fitLoop (v, *b, s0, s1);
+        }
         if (! v.started)
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             drawDetune (v);
             v.main = {};
+            v.main.fold = fold;
             const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
             v.main.pos = v.rate >= 0 ? (double) s0 + ahead : (double) s1 - 1.0 - ahead;
             v.startAhead = 0;
@@ -646,14 +683,14 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         renderCopies (v, *b, s0, s1, cL, cR);
 
         float aL = 0, aR = 0, l = 0, r = 0;
-        readAt (*b, v.main.pos, v.rate, aL, aR);
+        readHead (*b, v.main, v.rate, aL, aR);
         aL *= v.main.amp;
         aR *= v.main.amp;
         if (v.main.amp < 1.0f) v.main.amp = std::min (1.0f, v.main.amp + v.main.step);
         v.main.pos += v.rate * (double) (s1 - s0 + v.stretch) / (double) (s1 - s0);
         if (v.tail.on)
         {
-            readAt (*b, v.tail.pos, v.tail.rate, l, r);
+            readHead (*b, v.tail, v.tail.rate, l, r);
             aL += l * v.tail.amp;
             aR += r * v.tail.amp;
             v.tail.pos += v.tail.rate;
@@ -676,7 +713,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             if (! h->on || h->amp <= 0 || env <= 0 || v.old->len.load (std::memory_order_relaxed) < 2) { h->on = false; continue; }
             const float g = h->amp * v.g * env;
             float l = 0, r = 0;
-            readAt (*v.old, h->pos, h->rate, l, r);
+            readHead (*v.old, *h, h->rate, l, r);
             xL += l * g;
             xR += r * g;
             h->pos += h->rate;
@@ -915,7 +952,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         for (int k = 0; k < 8; ++k) status.quad[i][(size_t) k].store (vo.quad[k], std::memory_order_relaxed);
         status.level[i].store (vo.g * env, std::memory_order_relaxed);
         const int len = vo.buf != nullptr ? vo.buf->len.load (std::memory_order_relaxed) : 0;
-        status.playPos[i].store (len > 0 && vo.started ? clampf ((float) (vo.main.pos / len), 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
+        status.playPos[i].store (len > 0 && vo.started ? clampf ((float) (vo.main.fold.at (vo.main.pos) / len), 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
         buffers.current[i].store (vo.buf, std::memory_order_release);
         buffers.fading[i].store (vo.old, std::memory_order_release);
     }

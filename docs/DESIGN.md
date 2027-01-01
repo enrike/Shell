@@ -93,7 +93,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   keep their own length (fixes §6.1, §6.4, §6.5). Input source, and **Gain** (per source) as the guide's SAMPLING
   card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
-  keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward or reversed, cubic
+  keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward, reversed or there and back (mirror), cubic
   Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
   divided by the rate: the next one starts at the exact point and the one that ends fades out under it in 5 ms, over the sound
   after its end, or over its own last period, again and again, where there is none (`LoopEnds.h`). A tone is fitted to the loop, up to 1.5 % faster
@@ -123,7 +123,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 4. Model (`Model`, message thread)
 
-- Shapes: position, points, mute, reverse, lock, region, movement path and vertex paths; selection (click, Shift +
+- Shapes: position, points, mute, reverse, mirror, lock, region, movement path and vertex paths; selection (click, Shift +
   click, box selection, Ctrl/Cmd + A — it sets, not toggles: fixes §6.15), group drag clamped to the field (fixes
   §6.14), arrows (Shift × 5) clamped too.
 - Sequence: 8 slots (1–12 beats, on / off), BPM, sync.
@@ -131,7 +131,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   selected (`Model::cardTargets`). Badge `SHAPE 3 GREEN` / `3 SHAPES` / `ALL SHAPES` (solid amber, white text,
   `Badge::Tone::all`, when none or all eight are selected; the card stays white). Volume of several is relative
   (the slider shows the loudest; the others keep their dB differences, remembered while nothing else moves them;
-  double-click: all to the default). Mute / Reverse / Protect are lit only when all are on; a click sets them all.
+  double-click: all to the default). Mute / Protect are lit only when all are on; a click sets them all. Forward / Reverse / Mirror is one button (Mixed: they differ).
   The square, its values, the region and the buffer line need one shape:
   disabled (faded) with none selected; with several they show one of them (`shown` is kept in the selection).
   Import with none selected (or a file dropped off the shapes) goes into all eight.
@@ -169,7 +169,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      (it opens a ColourSelector with alpha and a No fill button in a CallOutBox; right-click = no fill;
      both edit the shapes the card acts on); what each point is, in mono (`1 +7 st 1/2 beat`); **Edit Paths**
      with **Clear movement** on their right (the shapes' and vertices' paths; disabled when nothing moves);
-     Mute / Reverse / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
+     Mute / Forward, Reverse or Mirror / Protect (`lock` in the code) / Reset / Random; Volume, **Detune**, **Rotation** and **Speed** sliders (double-click: default / off / 0 / ×1); the
      guide's **Region (Start / End)** of its buffer; the buffer's length and name, and under it
      `Import sound…` | `Clear sound` (ConfirmButton: asks only when it would clear all eight).
   2. **SAMPLING** — the guide's card adapted: source, Gain, mini meter, badge READY / NEXT BEAT / ● REC slot n,
@@ -202,7 +202,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   group), and what was moving stops (a press of under 0.25 s on one that moves is always a click: `ClickOrDrag.h`); **Shift + drag** = keep to the main direction (horizontal or vertical); **Ctrl / Cmd + drag** (held; not a letter: Linux stops a trackpad while one is) = record the
   movement (also on a vertex in the quad editor; not Alt, which Linux window managers take); double-click = reset its quad; mouse wheel = volume, Ctrl / Cmd
   + wheel = rotation; right-click = shape menu at mouse up (guide §3: header "Shape n (colour)" or "N shapes";
-  mute / unmute, reverse sound, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch
+  mute / unmute, loop → forward, reverse, mirror, import sound…, copy sound to → shape n, copy all to → shape n, clear sound, protect sound, effect → mode — snap to pitch
   0, stop movement, stop vertex paths, reset shape, random shape — stop / play (the top bar's button), stop all movements, random places; on a shape
   outside the selection it selects that shape first); **right-drag** (Ctrl + drag on a Mac) from a shape onto
   another = copy its sound (buffer, region, reverse) there, onto a selected shape the whole selection but the

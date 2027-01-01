@@ -256,6 +256,87 @@ double meanStep (const Rig& r, size_t from, size_t to)
     return cnt > 0 ? sum / cnt : 0;
 }
 
+void testMirror()
+{
+    const int len = (int) (SR * 1.0);
+    auto ramp = [len] (int i) { return (float) i / (float) len; };
+    // there and back: a ramp is a triangle, twice as long, that turns at the two ends of the region without a step
+    for (const auto& c : { std::array<float, 3> { 0, 1, 0.5f }, std::array<float, 3> { 0.25f, 0.5f, 1.0f } })
+    {
+        const double rate = c[2] > 0.9f ? 2.0 : 1.0, from = c[0] * len, S = (c[1] - c[0]) * len - 1.0;
+        Rig r;
+        r.shape (0, c[2], 1.0f, makeBuffer (len, SR, ramp));
+        r.e->shapes.regionStart[0] = c[0];
+        r.e->shapes.regionEnd[0] = c[1];
+        r.e->shapes.mirror[0] = 1;
+        r.run (r.frames (4.3));
+        // the scale and the delay of the output, from the plain loop's first half second
+        double worst = 0, step = 0;
+        const size_t a = (size_t) r.frames (0.3);
+        int late = 0;
+        double best = 1e9;
+        auto want = [&] (double t) { double q = std::fmod (t * rate, 2 * S); return 0.5 * (from + (q > S ? 2 * S - q : q)) / len; };
+        for (int d = 0; d < 400; ++d) { double e = 0; for (int k = 0; k < 20; ++k) { const size_t i = a + (size_t) (k * r.frames (0.15)); e += std::abs (r.L[i] - want ((double) i - d)); } if (e < best) { best = e; late = d; } }
+        for (size_t i = a; i < r.L.size(); ++i) { worst = std::max (worst, std::abs (r.L[i] - want ((double) i - late))); step = std::max (step, (double) std::abs (r.L[i] - r.L[i - 1])); }
+        check (worst < 0.002 && step < 3.0 * rate * 0.5 / len, "mirror: there and back, twice as long, no step at the turns (off by " + std::to_string (worst) + ", step " + std::to_string (step * len) + ", late " + std::to_string (late) + ")");
+        check (r.e->status.playPos[0].load() >= c[0] - 1e-3f && r.e->status.playPos[0].load() <= c[1] + 1e-3f, "mirror: the playhead stays in the region");
+    }
+    {
+        // the playhead that is seen: up to the end of the region and back down, no jump to its start
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, ramp));
+        r.e->shapes.regionStart[0] = 0.2f;
+        r.e->shapes.regionEnd[0] = 0.6f;
+        r.e->shapes.mirror[0] = 1;
+        float last = -1, lo = 1, hi = 0, jump = 0;
+        int turns = 0, way = 1;
+        for (int k = 0; k < 400; ++k)   // 4 s: five passes there and back of 0.8 s
+        {
+            r.run (r.frames (0.01));
+            const float at = r.e->status.playPos[0].load();
+            if (last >= 0)
+            {
+                jump = std::max (jump, std::abs (at - last));
+                if (const int now = at > last ? 1 : -1; now != way) { way = now; ++turns; }
+            }
+            last = at; lo = std::min (lo, at); hi = std::max (hi, at);
+        }
+        check (jump < 0.012f && turns >= 9 && turns <= 10 && near (lo, 0.2, 0.011) && near (hi, 0.6, 0.011), "mirror: the playhead goes there and back (" + std::to_string (turns) + " turns, " + std::to_string (lo) + " to " + std::to_string (hi) + ", biggest step " + std::to_string (jump) + ")");
+    }
+    // on and off, the region dragged, copies, high and low, reversed before: no clicks, and never out of the region
+    {
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int i) { return 0.5f * (float) std::sin (2.0 * 3.14159265358979 * 110.0 * i / SR); }));
+        r.run (r.frames (0.4));
+        const float loud = r.peak ((size_t) r.frames (0.2), r.L.size());
+        double plain = 0;
+        for (size_t i = (size_t) r.frames (0.2); i < r.L.size(); ++i) plain = std::max (plain, (double) std::abs (r.L[i] - r.L[i - 1]));
+        const size_t from = r.L.size();
+        for (int k = 0; k < 60; ++k)
+        {
+            r.e->shapes.mirror[0] = k % 3 == 0 ? 0 : 1;
+            r.e->shapes.reverse[0] = k % 2 == 0 ? 1 : 0;
+            r.e->shapes.regionEnd[0] = 1.0f - 0.01f * (float) (k % 40);
+            r.run (r.frames (0.037));
+        }
+        double step = 0;
+        for (size_t i = from; i < r.L.size(); ++i) step = std::max (step, (double) std::abs (r.L[i] - r.L[i - 1]));
+        check (step < 4.0 * plain && r.peak (from, r.L.size()) < 1.3f * loud, "mirror: on, off and the region dragged without clicks (" + std::to_string (step / plain) + " times a plain step)");
+    }
+    {
+        // a copy an octave over a loop there and back
+        Rig r;
+        r.shape (0, 0.5f, 1.0f, makeBuffer (len, SR, [] (int i) { return 0.5f * (float) std::sin (2.0 * 3.14159265358979 * 300.0 * i / SR); }));
+        const float q[8] = { 60, 0, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
+        setPoints (r, 0, q);
+        r.e->shapes.mirror[0] = 1;
+        r.run (r.frames (5.0));
+        bool finite = true;
+        for (float x : r.L) finite = finite && std::isfinite (x);
+        check (finite && r.peak ((size_t) r.frames (3.0), r.L.size()) > 0.1f && r.peak (0, r.L.size()) < 1.5f, "mirror: with copies");
+    }
+}
+
 void testPitchAndReverse()
 {
     const int len = (int) (SR * 1.0);
@@ -1590,6 +1671,7 @@ int main (int argc, char** argv)
     testStoppedSilent();
     testDryUnityAndGain();
     testPitchAndReverse();
+    testMirror();
     testRegionLoop();
     testLoopSeamless();
     testLoopLength();

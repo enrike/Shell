@@ -713,7 +713,23 @@ struct Runner : private Timer
                     c.lockBtn.onClick();
                     check (! m.shapes[1].mute && ! m.shapes[2].mute && m.shapes[1].reverse && m.shapes[2].reverse && m.shapes[1].lock && m.shapes[2].lock
                                && ! m.shapes[3].reverse && ! m.shapes[3].lock, "selection: Reverse and Lock too, not the others");
+                    const String back = c.reverseBtn.getButtonText();
+                    const bool lit = c.togglesLit[1];
                     c.reverseBtn.onClick();
+                    const bool mirrored = m.shapes[1].mirror && m.shapes[2].mirror && ! m.shapes[1].reverse && ! m.shapes[3].mirror && proc->engine.shapes.mirror[1].load() == 1 && proc->engine.shapes.reverse[1].load() == 0;
+                    const String both = c.reverseBtn.getButtonText();
+                    {
+                        MemoryBlock st;
+                        proc->getStateInformation (st);
+                        ShellProcessor other;
+                        other.setStateInformation (st.getData(), (int) st.getSize());
+                        check (other.model.shapes[1].way() == Shape::Way::Mirror && other.model.shapes[3].way() == Shape::Way::Forward, "loop: there and back is in the session");
+                    }
+                    m.setWay (2, Shape::Way::Back);
+                    const String mixed = c.reverseBtn.getButtonText();
+                    c.reverseBtn.onClick();
+                    check (back == "Reverse" && lit && mirrored && both == "Mirror" && mixed == "Mixed" && ! c.togglesLit[1] && c.reverseBtn.getButtonText() == "Forward" && m.shapes[1].way() == Shape::Way::Forward && m.shapes[2].way() == Shape::Way::Forward,
+                           "loop: the button goes Forward, Reverse, Mirror, and from different ones to Forward (" + back + ", " + both + ", " + mixed + ", " + c.reverseBtn.getButtonText() + ")");
                     c.lockBtn.onClick();
                     c.randomBtn.onClick();
                     check (! square (1) && ! square (2) && square (3), "selection: Random gives each selected shape its points");
@@ -2685,6 +2701,33 @@ struct Runner : private Timer
                 check (c.recSourceBox.hasKeyboardFocus (true), "panel: a menu in use keeps the keyboard after a click on an empty part");
                 click (editor->getField(), { 5, editor->getField().getHeight() - 5 });
                 check (editor->hasKeyboardFocus (false), "a click on the field takes the keyboard back");
+                {
+                    // ---- the points' window under real mouse events, in many small steps: it stays under the pointer (2027-01-01: it ran away, as JUCE gives the press in the
+                    // coordinates of the window that has moved, which events made by hand do not do)
+                    m.selectOnly (2);
+                    m.squareAt = Model::OWN_PLACE;
+                    auto& sq = editor->getInspector().content.quad;
+                    editor->resized();
+                    const auto home = sq.getPosition();
+                    auto send = [&] (Point<int> inEditor, bool down)
+                    {
+                        peer->handleMouseEvent (MouseInputSource::mouse, editor->getPeer()->getComponent().getLocalPoint (editor.get(), inEditor.toFloat()), ModifierKeys (down ? ModifierKeys::leftButtonModifier : 0),
+                                                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, Time::currentTimeMillis());
+                    };
+                    const auto press = home + Point<int> (40, 5);
+                    send (press, false);
+                    send (press, true);
+                    int worst = 0;
+                    for (int k = 1; k <= 60; ++k)
+                    {
+                        send (press + Point<int> (3 * k, 2 * k), true);
+                        worst = std::max (worst, (sq.getPosition() - home - Point<int> (3 * k, 2 * k)).getDistanceFromOrigin());
+                    }
+                    send (press + Point<int> (180, 120), false);
+                    check (worst <= 1, "the points' window stays under the pointer while it is dragged (" + String (worst) + " px off at most)");
+                    m.squareAt = Model::OWN_PLACE;
+                    editor->resized();
+                }
                 // ---- after Esc the shortcuts go on working (guide §10), also from a menu that had the keyboard
                 m.selectOnly (2);   // the click on the field selected none
                 auto escape = [&]

@@ -27,8 +27,12 @@ docs/DESIGN.md.
 - **The fill's hue as a resonance** (2026-12-31, heard by the owner in the build of ea13085: its strength is right): red = low, violet = high. They heard no difference between pure red and pure green when the hue only spread the copies.
   Its strength: `PEAK_*` in ShellEngine.cpp. The spread stays with it.
 - `after-points` is merged into `main` (PR 14, cb7fa53, 2027-01-01): the points' window can be moved, no Effects on / off. Tried by the owner (build of run 53063796776), all OK; all the tests clean (g++ 13, g++ 11, asan).
-- `note-height`, on top of it: still shapes go to their note (DECISIONS). To be tried by the owner: whether it is clear that some shapes move and others do not, and whether they like that Off
-  brings them back. Only the quick tests so far. When merged, the guide's session wants the commit and what the owner said.
+- `note-height` is merged into `main` (PR 15, 0f80805, 2027-01-01): still shapes go to their note (DECISIONS). The owner tried the build of run 53109802709: all OK; all the tests clean (g++ 13,
+  g++ 11, asan). The guide's session has been told.
+- `mirror`, on top of `note-height`: Forward / Reverse / Mirror (DECISIONS). To be tried by the owner. Only the quick tests so far.
+  The first build (5a3f2de) still has the points' window running away while it is dragged (owner; also in `main` since PR 14): fixed after it. A component that moves under the pointer keeps the place
+  it was taken by itself: `getMouseDownPosition()` is given in its coordinates as it has moved, and only real events show it (the test in case 23).
+- Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file, sampling on top of what is there.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.
 - Ctrl + drag records a movement (DECISIONS): the owner confirms that it works with their trackpad (2027-01-01).

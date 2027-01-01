@@ -117,8 +117,9 @@ public:
     /** Volume of several shapes, relative (guide §3): every one moves by the same dB as the loudest, from the volumes
         they had when this began; remembered while nothing else changes them, so ones that reached silence come back. */
     void setVolumes (float loudest);
-    void toggleOnCard (int which);
-    std::array<bool, 3> togglesLit {};   // Mute, Reverse, Lock lit (all of the card's shapes on)   // 0 Mute, 1 Reverse, 2 Lock: lit when all on; a click sets every shape of the card
+    void toggleOnCard (int which);   // 0 Mute, 2 Protect
+    void nextWay();
+    std::array<bool, 3> togglesLit {};   // Mute, the loop's way (not forwards), Protect: lit when all of the card's shapes are
     std::map<int, float> volBase, volSet;
     juce::Slider rotSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // its rotation: its points turned
     juce::Slider speedSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // how fast its movements replay
@@ -130,7 +131,7 @@ public:
     ixi::ui::StyledButton randomFillBtn { "Random Colour", ixi::ui::StyledButton::normal(), 11.0f };
     juce::Slider recGain { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };   // SAMPLING: the source's Gain
     ixi::ui::StyledButton seqBtn { "Hide Sequence (S)", ixi::ui::StyledButton::normal(), 11.0f };
-    ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Reverse", ixi::ui::StyledButton::normal(), 11.0f },
+    ixi::ui::StyledButton muteBtn { "Mute", ixi::ui::StyledButton::normal(), 11.0f }, soloBtn { "Isolate", ixi::ui::StyledButton::normal(), 11.0f }, reverseBtn { "Forward", ixi::ui::StyledButton::normal(), 11.0f },
         lockBtn { "Protect", ixi::ui::StyledButton::normal(), 11.0f }, resetBtn { "Reset", ixi::ui::StyledButton::normal(), 11.0f },
         randomBtn { "Random", ixi::ui::StyledButton::normal(), 11.0f },
         clearMoveBtn { "Clear movement", ixi::ui::StyledButton::normal(), 11.0f };   // enabled while a shape of the card moves
