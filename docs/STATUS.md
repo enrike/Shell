@@ -192,7 +192,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 914ee94 (branch `guide-38`, 2026-12-29; `templates/scripts/check-guide.sh`: in line)
+Guide: dd89470 (branch `scenes`, 2027-01-01; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
