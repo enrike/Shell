@@ -333,8 +333,8 @@ void ShellEngine::leave (Voice& v, bool keep) noexcept
     v.oldMain.on = v.started;
     v.keepOld = keep;
     status.hadBefore[(size_t) (&v - voice.data())].store (keep && v.old != nullptr ? 1 : 0, std::memory_order_relaxed);
-    v.oldMain.amp *= v.copyNorm * v.chanceG;
-    v.oldTail.amp *= v.copyNorm * v.chanceG;
+    v.oldMain.amp *= v.copyNorm;
+    v.oldTail.amp *= v.copyNorm;
     v.oldMain.step = v.oldTail.step = (float) (-1.0 / xfadeN);
     for (int c = 0; c < 4; ++c)
         for (int t = 0; t < 2; ++t)
@@ -342,7 +342,7 @@ void ShellEngine::leave (Voice& v, bool keep) noexcept
             auto& h = v.oldCopies[(size_t) (2 * c + t)];
             h = t == 0 ? v.copies[(size_t) c].head : v.copies[(size_t) c].tail;
             h.on = h.on && v.started;
-            h.amp *= v.level[c] * v.copyNorm * v.chanceG;
+            h.amp *= v.level[c] * v.copyNorm * v.copies[(size_t) c].gain;
             h.step = (float) (-h.amp / xfadeN);
         }
 }
@@ -553,10 +553,10 @@ void ShellEngine::drawDetune (Voice& v) noexcept
     v.rate = v.rateT = detuned (v);
 }
 
-void ShellEngine::drawChance (Voice& v) noexcept
+bool ShellEngine::drawChance (Voice& v) noexcept
 {
     const float chance = shapes.chance[(size_t) (&v - voice.data())].load (std::memory_order_relaxed);
-    v.chanceT = chance >= 1.0f || nextRandom (v) < chance ? 1.0f : 0.0f;
+    return chance >= 1.0f || nextRandom (v) < chance;
 }
 
 void ShellEngine::fitLoop (Voice& v, const BufferData& b, int s0, int s1) noexcept
@@ -613,7 +613,6 @@ void ShellEngine::wrap (Voice& v, int s0, int s1) noexcept
     v.main.amp = 0;
     v.main.step = (float) (1.0 / fade);
     drawDetune (v);
-    drawChance (v);
 }
 
 bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int grid) noexcept
@@ -622,7 +621,6 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     {
         v.timed = true;
         v.resting = false;
-        v.chanceG = v.chanceT = 1.0f;   // a pass that is left out does not begin: nothing to turn down
         for (auto& c : v.copies) { c.waiting = false; c.due.fill (NOT_DUE); }
     }
     const double speed = std::max (1.0e-6, std::abs (v.rate));
@@ -664,8 +662,6 @@ bool ShellEngine::timeVoice (Voice& v, int s0, int s1, const Fold& fold, int gri
     }
     else if (! v.resting) endMain();
 
-    const float chance = shapes.chance[(size_t) (&v - voice.data())].load (std::memory_order_relaxed);
-    if (chance < 1.0f && nextRandom (v) >= chance) return true;
     drawDetune (v);
     const double late = ahead * std::abs (v.rate);
     for (int k = 0; k < 4; ++k)
@@ -702,8 +698,10 @@ void ShellEngine::timeCopies (Voice& v, int s0, int s1) noexcept
             if (due - beatNow > COPY_MAX_BEATS + 0.01) { due = NOT_DUE; continue; }   // the host has gone back
             if (due - beatNow > 0.5 * beatStep) continue;
             due = NOT_DUE;
-            if (! there) continue;
+            if (! there || ! drawChance (v)) continue;   // left out, it does not begin: the one before goes on to its end
             if (h.on) end();   // lower than the loop, it may not have ended
+            c.tail.amp *= c.gain;
+            c.gain = c.gainT = 1.0f;
             c.st = v.copySt[k];
             c.ratio = std::exp2 (c.st / 12.0);
             h = {};
@@ -739,11 +737,11 @@ void ShellEngine::placeCopies (Voice& v, int s0, int s1) noexcept
             u = phase();
         }
         c.last = u;
-        if (c.waiting)
-        {
-            if (! again && c.shift > 0) continue;
-            c.waiting = false;
-        }
+        const bool first = c.waiting;
+        if (first && ! again && c.shift > 0) continue;
+        c.waiting = false;
+        if (first || again) c.gainT = drawChance (v) ? 1.0f : 0.0f;
+        if (first) c.gain = c.gainT;
 
         // Higher than the loop it gets to the end before, and begins again; lower, it is cut: either way it starts with the loop's next pass
         if (c.st != v.copySt[k]) { c.st = v.copySt[k]; c.ratio = std::exp2 (c.st / 12.0); }
@@ -773,15 +771,18 @@ void ShellEngine::renderCopies (Voice& v, const BufferData& b, int s0, int s1, f
     // where each one has to be is looked at every 8 samples: in between it goes on by itself
     if (v.timed) timeCopies (v, s0, s1);
     else if (frameCounter % 8 == 0 || ! v.placed) placeCopies (v, s0, s1);
-    float power = 1;
+    const bool every = shapes.chance[(size_t) (&v - voice.data())].load (std::memory_order_relaxed) >= 1.0f;
+    float power = 1;   // also with those that are left out: the loop keeps its level
     for (int k = 0; k < 4; ++k)
     {
         auto& c = v.copies[(size_t) k];
         const float level = v.level[k];
         power += level * level;
         if (! c.head.on && ! c.tail.on) continue;
+        if (every) c.gainT = 1.0f;   // at once, not at the next pass
+        c.gain += std::clamp (c.gainT - c.gain, (float) (-1.0 / xfadeN), (float) (1.0 / xfadeN));   // with the crossfade of the passes
         // the fill's stereo phase opens them: 1 and 3 to one side, 2 and 4 to the other
-        const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level, gR = std::min (1.0f, 1.0f + pan) * level;
+        const float pan = v.stereo * (k % 2 == 0 ? -1.0f : 1.0f), gL = std::min (1.0f, 1.0f - pan) * level * c.gain, gR = std::min (1.0f, 1.0f + pan) * level * c.gain;
         for (Head* p : { &c.head, &c.tail })
         {
             if (! p->on) continue;
@@ -852,8 +853,6 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
         {
             v.rate = v.rateT;   // a pass starts at its pitch (no glide from the last one)
             drawDetune (v);
-            drawChance (v);
-            v.chanceG = v.chanceT;
             v.main = {};
             v.main.fold = fold;
             const double ahead = std::fmod ((double) v.startAhead * std::abs (v.rate), (double) std::max (1, s1 - s0));
@@ -890,9 +889,7 @@ void ShellEngine::renderVoice (int n, float& outL, float& outR) noexcept
             v.tail.amp += v.tail.step;
             if (v.tail.amp <= 0) v.tail.on = false;
         }
-        if (shapes.chance[(size_t) n].load (std::memory_order_relaxed) >= 1.0f) v.chanceT = 1.0f;   // at once, not at the next pass
-        v.chanceG += std::clamp (v.chanceT - v.chanceG, (float) (-1.0 / xfadeN), (float) (1.0 / xfadeN));   // with the crossfade of the passes
-        const float g = v.g * env * v.copyNorm * v.chanceG;
+        const float g = v.g * env * v.copyNorm;
         xL = (aL + cL) * g;
         xR = (aR + cR) * g;
     }

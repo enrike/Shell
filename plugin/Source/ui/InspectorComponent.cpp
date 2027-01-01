@@ -225,7 +225,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     chanceLbl.setText ("Chance");
     chanceSlider.setRange (0.0, 100.0, 0.0);   // %, pixel by pixel
     chanceSlider.setDoubleClickReturnValue (true, 100.0);
-    chanceSlider.setTooltip ("How many of the repetitions of its loop sound, at random: 100 %, all of them; 33 %, one in three or so. The others are silent and take as long. Double-click: all");
+    chanceSlider.setTooltip ("How often the points of the shape sound, at random: at every repetition each one sounds or not, on its own; 100 %, always; 33 %, one time in three or so. The shape's own loop always sounds: without points it changes nothing. Double-click: always");
     chanceSlider.onValueChange = [this]
     {
         if (updating) return;
