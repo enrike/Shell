@@ -140,7 +140,7 @@ if(SHELL_BUILD_TESTS)
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
         # a processor goes on the heap: Windows gives 1 MB of stack (guide section 10)
-        set_source_files_properties(plugin/tests/plugin_tests.cpp PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=200000")
+        set_source_files_properties(plugin/tests/plugin_tests.cpp PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=100000")
     endif()
     add_test(NAME plugin_tests COMMAND shell_plugin_tests)
 

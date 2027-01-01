@@ -721,7 +721,8 @@ struct Runner : private Timer
                     {
                         MemoryBlock st;
                         proc->getStateInformation (st);
-                        ShellProcessor other;
+                        const auto otherPtr = std::make_unique<ShellProcessor>();   // not on the stack: Windows gives 1 MB, and its compiler adds up every scope
+                        auto& other = *otherPtr;
                         other.setStateInformation (st.getData(), (int) st.getSize());
                         check (other.model.shapes[1].way() == Shape::Way::Mirror && other.model.shapes[3].way() == Shape::Way::Forward, "loop: there and back is in the session");
                     }
@@ -1602,7 +1603,8 @@ struct Runner : private Timer
                         {
                             MemoryBlock st;
                             proc->getStateInformation (st);
-                            ShellProcessor other;
+                            const auto otherPtr = std::make_unique<ShellProcessor>();
+                            auto& other = *otherPtr;
                             other.setStateInformation (st.getData(), (int) st.getSize());
                             check (std::abs (other.model.shapes[3].y - off) < 1e-3f && std::abs (other.model.positionOf (3).y - yFor (4.0)) < 1e-4f, "still shapes: the state has the height given, and it opens at its note");
                         }
@@ -1711,7 +1713,8 @@ struct Runner : private Timer
                         snapshot ("points_window_moved@2x.png", 2.0f);
                         MemoryBlock st;
                         proc->getStateInformation (st);
-                        ShellProcessor other;
+                        const auto otherPtr = std::make_unique<ShellProcessor>();
+                        auto& other = *otherPtr;
                         other.setStateInformation (st.getData(), (int) st.getSize());
                         check (m.squareAt.x > 0 && other.model.squareAt.getDistanceFrom (m.squareAt) < 1e-4f, "the points' window: its place is in the state");
                         sq.mouseDoubleClick (mouseAt (sq, grip));
@@ -2113,7 +2116,8 @@ struct Runner : private Timer
                             from->setStateInformation (st0.getData(), (int) st0.getSize());
                             for (int k = 0; k < NUM_SHAPES; ++k) { auto b = std::make_unique<BufferData> (48000 * 4, 48000.0); b->len = 48000 * 4; from->model.publishBuffer (k, std::move (b), "recorded", {}, {}); }
                             from->getStateInformation (st);
-                            ShellProcessor to;
+                            const auto toPtr = std::make_unique<ShellProcessor>();
+                            auto& to = *toPtr;
                             to.setStateInformation (st.getData(), (int) st.getSize());
                             if (to.model.lastSessionNote.contains ("missing")) wrong << " " << to.model.lastSessionNote;
                             from.reset();
@@ -2397,7 +2401,8 @@ struct Runner : private Timer
                         check (! m.engineParams().overdub, "overdub: off again");
                         {
                             // Undo: recordings in two shapes, back in the order they came; names, files and the toast with them
-                            ShellProcessor up;
+                            const auto upPtr = std::make_unique<ShellProcessor>();
+                            auto& up = *upPtr;
                             up.setRateAndBufferSizeDetails (48000.0, 512);
                             up.prepareToPlay (48000.0, 512);
                             auto& um = up.model;
@@ -2456,7 +2461,8 @@ struct Runner : private Timer
                             lc.startBtn.onClick();
                             check (at0 == "Free" && at1 == "Beat" && at2 == "Bar" && mixed == "Mixed" && lc.startBtn.getButtonText() == "Free" && grid1 == 1 && grid2 == 4 && proc->engine.shapes.loopStart[2].load() == 0,
                                    "in time: the button goes Free, Beat, Bar, and from different ones to Free (" + at0 + ", " + at1 + ", " + at2 + ", " + mixed + ")");
-                            ShellProcessor other;
+                            const auto otherPtr = std::make_unique<ShellProcessor>();
+                            auto& other = *otherPtr;
                             other.model.applySessionJson (js, {});
                             check (js["shapes"][2]["loopStart"].toString() == "bar" && js["shapes"][3]["loopStart"].isVoid() && other.model.shapes[2].start == Shape::Start::Bar && other.model.shapes[3].start == Shape::Start::Free
                                        && other.engine.shapes.loopStart[2].load() == 4, "in time: in the session, only when it is on");
@@ -2469,7 +2475,8 @@ struct Runner : private Timer
                         }
                         {
                             // scenes, in an app of their own
-                            ShellProcessor sp;
+                            const auto spPtr = std::make_unique<ShellProcessor>();
+                            auto& sp = *spPtr;
                             sp.setRateAndBufferSizeDetails (48000.0, 512);
                             sp.prepareToPlay (48000.0, 512);
                             auto& sm = sp.model;
@@ -2551,7 +2558,8 @@ struct Runner : private Timer
                             check (near1 (sm.shapes[0].x, 0.1f) && ! sm.shapes[0].on[1] && ! sm.shapes[4].moving() && ! sm.shapes[3].mute, "scenes: another one in the middle of the way");
                             const var js = JSON::parse (JSON::toString (sm.toSessionJson()));
                             check (js["scenes"].size() == 8 && js["scenes"][0].size() == 8 && js["scenes"][2].isVoid() && js["scenes"][0][0]["lock"].isVoid() && js["scenes"][0][0]["buffer"].isVoid(), "scenes: in the session");
-                            ShellProcessor sp2;
+                            const auto sp2Ptr = std::make_unique<ShellProcessor>();
+                            auto& sp2 = *sp2Ptr;
                             auto& s2 = sp2.model;
                             s2.applySessionJson (js, {});
                             check (s2.scenes[0].used && s2.scenes[1].used && ! s2.scenes[2].used && s2.scene == 0 && near1 (s2.sceneSeconds, 0.5f) && near1 (s2.scenes[1].shapes[0].x, 0.9f) && s2.scenes[1].shapes[4].moving()
@@ -2559,7 +2567,8 @@ struct Runner : private Timer
                             MemoryBlock mb;
                             sm.scenesOpen = false;
                             sp.getStateInformation (mb);
-                            ShellProcessor sp3;
+                            const auto sp3Ptr = std::make_unique<ShellProcessor>();
+                            auto& sp3 = *sp3Ptr;
                             sp3.setStateInformation (mb.getData(), (int) mb.getSize());
                             check (sp3.model.scenes[1].used && ! sp3.model.scenesOpen, "scenes: in the plugin state, the card folded");
                             var preset = JSON::parse (JSON::toString (js));
