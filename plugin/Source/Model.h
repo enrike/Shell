@@ -453,6 +453,8 @@ private:
     void tidyStandalone();
     juce::Array<juce::File> soundsInUse() const;
     int tidySession (const juce::File& session, const juce::var& old, const juce::var& now);
+    juce::File ownStateFolder() const;
+    juce::var sessionWithFiles();                  // for save with sounds: every recording has its file, which stays
     void writeLater (const BufferData& b, int len, const juce::File& f);
     void wroteLater (bool ok);
     struct Written { juce::File file; uint64_t id = 0; uint32_t version = 0; bool given = false; };

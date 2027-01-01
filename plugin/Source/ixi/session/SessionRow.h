@@ -2,10 +2,10 @@
     ixi audio — the Session rows of the side panel (from Slicer). SPDX-License-Identifier: GPL-3.0-or-later
 
         row 1:  Session [combo..............][x][Save][Import]
-        row 2:  [new session]
+        row 2:  [new session]                [save with sounds]
 
     Sizes: x 22, Save 40, Import 50 (6 px gaps), row 22 px high; row 2 is 20 px, 4 px below:
-    "new session" 84 wide on the left. Fonts 10 px (x 12). "reset to default" is the last row of the SETTINGS card (guide §3).
+    "new session" 84 wide on the left; "save with sounds" 104 on the right, only when setSaveWithSounds is called (SessionPackage.h). Fonts 10 px (x 12). "reset to default" is the last row of the SETTINGS card (guide §3).
     Combo texts: "No sessions" when empty, "None selected" when nothing is selected.
     "new session" is a ConfirmButton ("Sure?" for 3 s); x has no confirmation
     (the file is kept) and is enabled whenever a session is selected.
@@ -49,11 +49,15 @@ public:
         removeBtn.setEnabled (false);
         saveBtn.setTooltip ("Save the session (settings and loaded samples) to a JSON file");
         saveBtn.onClick = [this] { if (onSave) onSave(); };
-        importBtn.setTooltip ("Import " + appName + " JSON session(s): select one or several files");
+        importBtn.setTooltip ("Import " + appName + " session(s): select one or several files");
         importBtn.onClick = [this] { if (onImport) onImport(); };
         newBtn.setTooltip ("Start from scratch with the default settings");
         newBtn.onConfirm = [this] { if (onNew) onNew(); };
+        soundsBtn.setTooltip ("Save the session and all its sounds in one file, to keep it or take it to another computer");
+        addChildComponent (soundsBtn);
     }
+
+    void setSaveWithSounds (std::function<void()> fn) { soundsBtn.onClick = std::move (fn); soundsBtn.setVisible (soundsBtn.onClick != nullptr); }
 
     /** What "new session" does in this app, above all whether the samples stay. */
     void setNewSessionTooltip (const juce::String& text) { newBtn.setTooltip (text); }
@@ -88,6 +92,7 @@ public:
 
         auto row2 = getLocalBounds().withTrimmedTop (22 + 4).removeFromTop (20);
         newBtn.setBounds (row2.removeFromLeft (84));
+        soundsBtn.setBounds (row2.removeFromRight (104));
     }
 
     ReselectComboBox combo;
@@ -96,7 +101,8 @@ private:
     ui::TextItem label { ui::sans (11.0f), ui::slate700 };
     ui::StyledButton removeBtn { ui::u8 (IXI_TIMES), ui::StyledButton::danger(), 12.0f },
                      saveBtn { "Save", ui::StyledButton::dark(), 10.0f },
-                     importBtn { "Import", ui::StyledButton::normal(), 10.0f };
+                     importBtn { "Import", ui::StyledButton::normal(), 10.0f },
+                     soundsBtn { "save with sounds", ui::StyledButton::normal(), 10.0f };
     ui::ConfirmButton newBtn { "new session", ui::StyledButton::normal(), 10.0f };
     bool updating = false;
 };

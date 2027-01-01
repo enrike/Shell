@@ -62,7 +62,7 @@ inside a DAW, on Windows, macOS and Linux.
 - **Background image**: a score, a graphic score, a map or a photo behind the field, to play over it (Image in
   SETTINGS, or drop a PNG / JPG on the window). It is only seen; sessions link the file.
 - **Sessions** store the shapes (with their fill and rotation), their movements, the sequence and the settings; the recorded buffers are written
-  as WAV files next to the session, imported sounds and the background image are referenced by path. Four presets
+  as WAV files next to the session, imported sounds and the background image are referenced by path. **save with sounds** puts everything in one `.ixisession` file, to keep or take to another computer. Four presets
   (1 Calm, 2 Rhythm, 3 Melody, 4 Extreme) are in the menu from the start: they keep your sounds.
 - **Edit Paths** (E): the movement of the selected shapes, drawn on the field with a few points to drag; the timing stays.
 - **Smooth loops** (SETTINGS, on at first): the end of a loop is fitted to its beginning, so a held tone goes on without a knock.

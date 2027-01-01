@@ -322,6 +322,7 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
     resetShapes (true);
     pushSequence();
     store.snapshot = [this] { return toSessionJson(); };
+    store.snapshotWithFiles = [this] { return sessionWithFiles(); };
     store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
     store.looksValid = [] (const var& v) { return v["shapes"].isArray(); };
     // the four presets (guide §5 "Presets"): sessions without buffers, so every shape keeps its sound
@@ -1263,6 +1264,18 @@ File Model::stateFolder() const
     return stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state");
 }
 
+File Model::ownStateFolder() const { return (isStandalone() ? stateFolder().getChildFile ("standalone") : stateFolder()).getChildFile (instanceId); }
+
+var Model::sessionWithFiles()
+{
+    const auto sounds = linkSounds ({ ownStateFolder(), {}, true, true });
+    StringArray paths;
+    for (auto& link : sounds)
+        if (const auto path = link["path"].toString(); File::isAbsolutePath (path)) { FilesOnTheWay::waitFor (File (path)); paths.add (path); }
+    keepFiles (paths);   // the session of the list names them
+    return sessionJson (sounds);
+}
+
 static String lockName (const String& id) { return "ixi-shell-" + id; }
 
 void Model::setStandalone()
@@ -2177,7 +2190,7 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
                     b->len = g.data->len.load();
                     b->fromState = true;
                     String name = g.builtIn.isNotEmpty() ? g.builtIn : g.file.getFileName();
-                    if (name.containsIgnoreCase ("buffer") && name.endsWithIgnoreCase (".wav")) name = "recorded";
+                    if (name.containsIgnoreCase ("buffer") && g.file.hasFileExtension ("wav;flac")) name = "recorded";   // flac: out of an .ixisession
                     m->publishBuffer (g.shape, std::move (b), name, g.error.isEmpty() ? g.file : File(), g.builtIn);
                 }
                 m->renewPoints();
@@ -2345,7 +2358,7 @@ ValueTree Model::toValueTree (StateText& text, bool forHost)
 {
     ValueTree v ("MODEL");
     // buffers that only exist in memory are written in the background to Music/Shell/state/<instance>/buffer<n>-<date>-<time>.wav
-    const auto sounds = linkSounds ({ (isStandalone() ? stateFolder().getChildFile ("standalone") : stateFolder()).getChildFile (instanceId), {}, true, forHost });
+    const auto sounds = linkSounds ({ ownStateFolder(), {}, true, forHost });
     stateFiles.clear();
     for (auto& link : sounds) if (link.isObject()) stateFiles.add (link["path"].toString());
     v.setProperty ("session", JSON::toString (sessionJson (sounds, &text), true), nullptr);   // the image linked, no data

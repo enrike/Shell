@@ -356,6 +356,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   - Without an audio input, sampling does not start (Output and Input + Output do); if the input goes, it ends.
   - A preset leaves Protect as it is, as it does with the sounds; a session brings its own.
   - A tempo that changes while a slot records: the slot goes on to its last beat, so that recording has its beats as they were played. If the host jumps, the next one waits for its beat.
+- **Save with sounds** (2027-01-01, owner): the guide's `.ixisession` (README §5), as it is in the templates; Shell is the first to have it. The recordings without a file are written first in the folder of the state
+  (`Model::sessionWithFiles`), which the session of the list names while it is there.
 - **Old recordings go to the trash** (2027-01-01, owner: they cannot just pile up; the plan was told to them and accepted). Only Shell on its own: its recordings are in `state/standalone/<instance>`, and as it opens, those
   that its last state does not name go to the system's trash (`Model::tidyStandalone`); not those of another Shell that is open (a lock for each), and nothing if the state could not be read. A session saved over itself
   sends there the recordings that it named and no longer does, unless another session of the same folder, one in the list or this Shell uses them (`tidySession`). In a host nothing is tidied, nor its sessions: a project that Shell does not know of may be using them.
