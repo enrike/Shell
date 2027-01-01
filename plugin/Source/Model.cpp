@@ -15,6 +15,8 @@ static const char* SESSION_APP_ID = "Shell";
 static constexpr int SESSION_VERSION = 1;
 static const String DOT = String::fromUTF8 (" \xc2\xb7 ");
 
+static StringArray& livingStandalones() { static StringArray ids; return ids; }   // in this process, where the lock does not stop them
+
 /** The WAV files of a state that are still being written, in every instance: another one can be given that state at once (a track duplicated in a DAW), and waits for them. */
 class FilesOnTheWay
 {
@@ -338,6 +340,7 @@ Model::~Model()
     for (int k = 0; k < 2000 && writer.getNumJobs() > 0; ++k) Thread::sleep (5);   // a state that has been handed over names these files
     writer.removeAllJobs (true, 10000);
     loader.removeAllJobs (true, 10000);
+    livingStandalones().removeString (instanceId);
 }
 
 void Model::resetShapes (bool random)
@@ -1060,6 +1063,7 @@ void Model::timerCallback()
         notifySampling();
         notifyToast ("No audio input: sampling ended.", true);
     }
+    if (tidyWhenLoaded && ! isLoading()) { tidyWhenLoaded = false; tidyStandalone(); }
     lookAtRecordings();
 }
 
@@ -1257,6 +1261,77 @@ void Model::wroteLater (bool ok)
 File Model::stateFolder() const
 {
     return stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state");
+}
+
+static String lockName (const String& id) { return "ixi-shell-" + id; }
+
+void Model::setStandalone()
+{
+    if (isStandalone()) return;
+    standaloneLock = std::make_unique<InterProcessLock> (lockName (instanceId));
+    standaloneLock->enter (0);
+    livingStandalones().add (instanceId);
+}
+
+static Array<File> soundsOf (const var& session, const File& folder = {})   // the files that it names; with a folder, also looked for there by name
+{
+    Array<File> files;
+    if (const auto* shapes = session["shapes"].getArray())
+        for (const auto& s : *shapes)
+        {
+            const auto path = s["buffer"]["path"].toString(), name = s["buffer"]["name"].toString();
+            if (File::isAbsolutePath (path)) files.addIfNotAlreadyThere (File (path));
+            if (folder != File() && name.isNotEmpty()) files.addIfNotAlreadyThere (folder.getChildFile (File::createLegalFileName (name)));
+        }
+    return files;
+}
+
+Array<File> Model::soundsInUse() const
+{
+    Array<File> files;
+    for (auto& in : info) files.addIfNotAlreadyThere (in.file);
+    for (auto& path : stateFiles) if (File::isAbsolutePath (path)) files.addIfNotAlreadyThere (File (path));
+    for (auto& l : lost) if (File::isAbsolutePath (l.link["path"].toString())) files.addIfNotAlreadyThere (File (l.link["path"].toString()));
+    const ScopedLock sl (store.lock);
+    for (auto& [key, e] : store.sessions) files.addArray (soundsOf (e.data));
+    return files;
+}
+
+/** The recordings of the times before that the last state does not name. Only in its own folder, and not those of another Shell that is open. */
+void Model::tidyStandalone()
+{
+    const auto used = soundsInUse();
+    for (const auto& folder : stateFolder().getChildFile ("standalone").findChildFiles (File::findDirectories, false))
+    {
+        const auto id = folder.getFileName();
+        if (id == instanceId || livingStandalones().contains (id)) continue;
+        InterProcessLock other (lockName (id));
+        if (! other.enter (0)) continue;
+        for (const auto& f : folder.findChildFiles (File::findFiles, false, "*.wav;*.part")) if (! used.contains (f)) toTrash (f);
+        if (folder.getNumberOfChildFiles (File::findFilesAndDirectories) == 0) folder.deleteFile();   // an empty folder
+    }
+}
+
+/** A session saved over itself: the recordings that it named and no longer does, if they are beside it and no other session there, nor this Shell, uses them. Returns how many. */
+int Model::tidySession (const File& session, const var& old, const var& now)
+{
+    const auto folder = session.getParentDirectory();
+    const String prefix = session.getFileNameWithoutExtension() + "-buffer";
+    Array<File> replaced;
+    for (auto& f : soundsOf (old, folder))
+        if (f.getParentDirectory() == folder && f.getFileName().startsWith (prefix) && f.hasFileExtension ("wav") && f.existsAsFile()) replaced.addIfNotAlreadyThere (f);
+    auto keep = soundsInUse();
+    keep.addArray (soundsOf (now, folder));
+    for (const auto& other : folder.findChildFiles (File::findFiles, false, "*.json;*.JSON"))
+    {
+        if (other == session || replaced.isEmpty()) continue;
+        const auto data = JSON::parse (other);
+        if (! data.isObject()) return 0;   // it cannot be read: who knows what it uses
+        keep.addArray (soundsOf (data, folder));
+    }
+    int gone = 0;
+    for (auto& f : replaced) if (! keep.contains (f) && toTrash (f)) ++gone;
+    return gone;
 }
 
 void Model::keepFiles (const StringArray& given)
@@ -2137,7 +2212,8 @@ bool Model::applySessionJson (const var& data, const File& sessionFile)
 
 String Model::saveSessionTo (const File& target)
 {
-    const File f = target.withFileExtension ("json");
+    const File f = target.hasFileExtension ("json") ? target : target.getSiblingFile (target.getFileName() + ".json");   // "live 1.2" and "live 1.3" are two sessions
+    const var old = f.existsAsFile() ? JSON::parse (f) : var();
     // buffers that only exist in memory go next to the session: <session>-buffer<n>-<date>-<time>.wav, each recording in a file of its own
     const String prefix = f.getFileNameWithoutExtension() + "-";
     const auto before = info;
@@ -2165,7 +2241,9 @@ String Model::saveSessionTo (const File& target)
         store.selected = f.getFileName();
     }
     notifySessions();
-    return "Saved \"" + f.getFileName() + "\"" + (beside > 0 ? DOT + String (beside) + " buffer" + (beside == 1 ? "" : "s") + " as WAV next to it" : String()) + ".";
+    const int gone = isStandalone() ? tidySession (f, old, data) : 0;
+    return "Saved \"" + f.getFileName() + "\"" + (beside > 0 ? DOT + String (beside) + " buffer" + (beside == 1 ? "" : "s") + " as WAV next to it" : String())
+           + (gone > 0 ? DOT + String (gone) + " replaced recording" + (gone == 1 ? "" : "s") + " to the trash" : String()) + ".";
 }
 
 String Model::selectSession (int index)
@@ -2267,7 +2345,7 @@ ValueTree Model::toValueTree (StateText& text, bool forHost)
 {
     ValueTree v ("MODEL");
     // buffers that only exist in memory are written in the background to Music/Shell/state/<instance>/buffer<n>-<date>-<time>.wav
-    const auto sounds = linkSounds ({ stateFolder().getChildFile (instanceId), {}, true, forHost });
+    const auto sounds = linkSounds ({ (isStandalone() ? stateFolder().getChildFile ("standalone") : stateFolder()).getChildFile (instanceId), {}, true, forHost });
     stateFiles.clear();
     for (auto& link : sounds) if (link.isObject()) stateFiles.add (link["path"].toString());
     v.setProperty ("session", JSON::toString (sessionJson (sounds, &text), true), nullptr);   // the image linked, no data
@@ -2310,7 +2388,7 @@ void Model::fromValueTree (const ValueTree& v)
     if (data.isObject() && data["shapes"].isArray())
     {
         restoringState = true;
-        applySessionJson (data, {});
+        if (applySessionJson (data, {})) tidyWhenLoaded = isStandalone();   // only with a state that has been understood
         restoringState = false;
     }
 }

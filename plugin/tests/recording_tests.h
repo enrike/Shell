@@ -145,7 +145,7 @@ private:
     void run() override
     {
         for (auto part : { &RecordingTests::overTheSoundsInside, &RecordingTests::filesNotWrittenOver, &RecordingTests::filesDoNotPileUp, &RecordingTests::diskFull, &RecordingTests::soundsNotThere,
-                           &RecordingTests::oldPoints, &RecordingTests::noInput, &RecordingTests::presetKeepsProtect, &RecordingTests::stateIsQuick })
+                           &RecordingTests::tidied, &RecordingTests::oldPoints, &RecordingTests::noInput, &RecordingTests::presetKeepsProtect, &RecordingTests::stateIsQuick })
             if (! threadShouldExit()) (this->*part)();
     }
 
@@ -412,6 +412,70 @@ private:
         double secs = 0;
         on ([&] { secs = e.m().bufferSeconds (0); });
         check (std::abs (secs - 2.5) < 0.01, "a file that could not be read keeps its link too (" + String (secs, 2) + " s)");
+    }
+
+    // ---------------------------------------------------------------- what is no longer used goes to the trash
+    void tidied()
+    {
+        const auto folder = dir.getChildFile ("tidy"), own = folder.getChildFile ("standalone"), trash = dir.getChildFile ("trash");
+        trash.createDirectory();
+        auto alone = [&] (Shell& s) { on ([&] { s.m().toTrash = [trash] (const File& f) { return f.moveFileTo (trash.getNonexistentChildFile (f.getFileNameWithoutExtension(), ".wav")); }; s.m().setStandalone(); }); };
+        State first, last, inHost;
+        { Shell h (folder); on ([&] { h.record (0, 330); inHost = h.state(); }); }   // a project of a host, in the same place
+        {
+            Shell a (folder);
+            alone (a);
+            on ([&] { a.record (0, 440); a.record (1, 550); first = a.state(); a.record (0, 880); last = a.state(); });
+        }
+        const int before = wavs (own);
+        {
+            Shell open1 (folder);   // another Shell that is open meanwhile
+            alone (open1);
+            on ([&] { open1.record (2, 660); open1.state(); });
+            until ([&] { return wavs (own) == before + 1; });
+            Shell b (folder);
+            alone (b);
+            on ([&] { b.set (juce::MemoryBlock ("nonsense", 8)); });
+            sleep (200);
+            const int untouched = wavs (own);
+            open (b, last);
+            until ([&] { return wavs (own) < before + 1; }, 3000);
+            sleep (200);
+            const int t0 = toneOf (b, 0), t1 = toneOf (b, 1);
+            check (before == 3 && untouched == 4 && wavs (own) == 3 && wavs (trash) == 1 && t0 == 880 && t1 == 550,
+                   "Shell on its own: as it opens, the recordings that its last state does not name go to the trash, not those of another that is open (" + String (wavs (own)) + " left, " + String (wavs (trash)) + " in the trash)");
+        }
+        check (toneIn (inHost, 0) == 330, "and nothing of a host's projects");
+        // sessions
+        const auto there = dir.getChildFile ("tidy-sessions");
+        there.createDirectory();
+        const auto live = there.getChildFile ("live.json"), copy = there.getChildFile ("copy.json");
+        for (const bool standalone : { false, true })
+        {
+            there.deleteRecursively();
+            there.createDirectory();
+            Shell s (folder);
+            if (standalone) alone (s);
+            const int had = wavs (trash);
+            String said;
+            on ([&]
+            {
+                auto& m = s.m();
+                s.record (0, 440); m.saveSessionTo (live);       // 440: only in live, replaced below
+                s.record (0, 550); m.saveSessionTo (live);       // 550: copy names it too
+                m.saveSessionTo (copy);
+                s.record (0, 660); said = m.saveSessionTo (live);
+            });
+            check (wavs (there) == (standalone ? 2 : 3) && wavs (trash) - had == (standalone ? 1 : 0), String (standalone ? "on its own: a session saved over itself sends what it has replaced to the trash, but for what another one uses"
+                                                                                                                  : "in a host: nothing of the sessions is touched") + " (" + String (wavs (there)) + " left; " + said + ")");
+            Shell o (dir.getChildFile ("other"));
+            on ([&] { o.m().applySessionJson (juce::JSON::parse (copy), copy); });
+            until ([&] { return ! o.m().isLoading(); });
+            check (toneOf (o, 0) == 550, "and the other session sounds as it did");
+        }
+        Shell d (folder);
+        on ([&] { d.m().saveSessionTo (there.getChildFile ("live 1.2")); d.m().saveSessionTo (there.getChildFile ("live 1.3")); });
+        check (there.getChildFile ("live 1.2.json").existsAsFile() && there.getChildFile ("live 1.3.json").existsAsFile(), "two sessions whose names have a dot are two files");
     }
 
     /** Sessions from before the points' window measured the sound: 0 to 2 beats across. They sound as they did. */

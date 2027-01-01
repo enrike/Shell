@@ -234,6 +234,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 - **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
   next to the session as `<session>-buffer<n>-<date>-<time>.wav` (32-bit float stereo); imported files are referenced by their
   path. Loading reads them back; the missing ones are told in a toast, and their links stay in what is saved (`Model::lost`).
+- **Tidying** (DECISIONS, 2027-01-01): the app on its own writes in `state/standalone/<instance id>/`, and sends to the trash what it no longer uses (`Model::setStandalone`); a plugin never does.
 - **Files** (DECISIONS, 2027-01-01): the file of a recording is never written over, so that one that is there has the sound that its name says. `WholeFiles.h` writes it as `.part`, looks at it and
   only then gives it its name; also the session. `BufferInfo` tells by `BufferData::id` + `version` whether a file is still that of the buffer.
 - **Plugin state** (DAW project, standalone reopen): same JSON; buffers that only exist in memory are written in the

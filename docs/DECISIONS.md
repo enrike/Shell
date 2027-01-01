@@ -356,6 +356,10 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
   - Without an audio input, sampling does not start (Output and Input + Output do); if the input goes, it ends.
   - A preset leaves Protect as it is, as it does with the sounds; a session brings its own.
   - A tempo that changes while a slot records: the slot goes on to its last beat, so that recording has its beats as they were played. If the host jumps, the next one waits for its beat.
+- **Old recordings go to the trash** (2027-01-01, owner: they cannot just pile up; the plan was told to them and accepted). Only Shell on its own: its recordings are in `state/standalone/<instance>`, and as it opens, those
+  that its last state does not name go to the system's trash (`Model::tidyStandalone`); not those of another Shell that is open (a lock for each), and nothing if the state could not be read. A session saved over itself
+  sends there the recordings that it named and no longer does, unless another session of the same folder, one in the list or this Shell uses them (`tidySession`). In a host nothing is tidied, nor its sessions: a project that Shell does not know of may be using them.
+  What was in `state` from before stays: nobody can tell whose it is. This replaces "who cleans it is the owner's to decide" below.
 - **The SCENES card is hidden** (2027-01-01, owner: no time now to think well about it, and about what it could give to the other apps). `InspectorContent::withScenes`; the model, the tests and the scenes in the sessions stay.
 - **Scenes** (2027-01-01, the owner's layout: slots to choose, Load and Save, kept in the sessions). Eight numbers and not a menu, so that on stage one sees which are full. A scene is the eight shapes
   without their sounds nor Protect; the sequence and the settings are not in it. The shapes glide there in Time (2 s at first, 0 = at once; up to 5 min on an exponential slider, half way is 10 s: owner), eased. A mute fades; a point comes out of the starting point

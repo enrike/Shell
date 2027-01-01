@@ -398,6 +398,11 @@ public:
     juce::File stateFolder() const;                // Music/Shell/state
     juce::File stateDir;                           // empty = Music/Shell/state (tests use another)
     juce::String instanceId = juce::Uuid().toString();
+    /** The app on its own: its recordings have a folder apart (state/standalone), of which only its last state knows, so that the ones it no longer names can go to the trash as it opens;
+        and so can the ones that a session has replaced. In a host nothing is tidied: a project that Shell does not know of may be using them (owner, 2027-01-01). */
+    void setStandalone();
+    bool isStandalone() const { return standaloneLock != nullptr; }
+    std::function<bool (const juce::File&)> toTrash = [] (const juce::File& f) { return f.moveToTrash(); };   // false: it stays where it was (the tests use another)
 
     void notifyShapes()    { listeners.call ([] (Listener& l) { l.shapesChanged(); }); }
     void pushMutes();   // Mute and Solo, to the engine
@@ -443,6 +448,11 @@ private:
     void seeRecordings();
     std::vector<int> recordedIn;                          // the shapes whose last sound is a recording, the last one at the end (Undo)
     std::array<uint32_t, NUM_SHAPES> seenPlaced {};
+    std::unique_ptr<juce::InterProcessLock> standaloneLock;   // while it lives, no other Shell tidies its folder
+    bool tidyWhenLoaded = false;
+    void tidyStandalone();
+    juce::Array<juce::File> soundsInUse() const;
+    int tidySession (const juce::File& session, const juce::var& old, const juce::var& now);
     void writeLater (const BufferData& b, int len, const juce::File& f);
     void wroteLater (bool ok);
     struct Written { juce::File file; uint64_t id = 0; uint32_t version = 0; bool given = false; };

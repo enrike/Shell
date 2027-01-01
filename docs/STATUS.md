@@ -50,6 +50,8 @@ docs/DESIGN.md.
   macOS and Windows not built since `after-loops` (Windows) and `points` (macOS).
 - `help-scenes` is merged into `main` (PR 24, fcca69f, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Tests clean (g++ 13, g++ 11, asan).
 - To do when the owner has time: the guide's b131953 (a full disk said when a session is saved, names with a dot: `SessionStore.h`) comes with `.ixisession`, which waits for them.
+- **`tidy-recordings`** (branch, 2027-01-01): old recordings go to the trash (DECISIONS), and a session's name with a dot is not cut (point 17 of the audit). Tried with the real app under Xvfb and the system's trash; quick
+  tests clean; to be tried by the owner.
 - Not decided: whether the recorded movements of the points are needed, or only up and down (owner's doubt; they stay meanwhile).
 - The sanitizers' engine tests take some 10 minutes for each sample rate since `testVoicesRegion`: run the three at once.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
