@@ -1764,7 +1764,7 @@ struct Runner : private Timer
                     // the SHAPE card in parts (owner): what acts on the points under POINTS, and on the movements under MOVEMENT
                     auto& c = editor->getInspector().content;
                     const int chance = c.chanceSlider.getY(), turn = c.rotSlider.getY(), edit = c.editPathsBtn.getY(), speed = c.speedSlider.getY(), region = c.region.getY();
-                    check (c.randomFillBtn.getBottom() < chance && chance < turn && turn < edit && edit == c.clearMoveBtn.getY() && edit < speed && speed < region, "the SHAPE card: the points, the movement and the sound, each in its part");
+                    check (c.randomFillBtn.getBottom() < chance && chance < turn && turn < c.resetBtn.getY() && c.resetBtn.getY() == c.randomBtn.getY() && c.randomBtn.getY() < edit && edit == c.clearMoveBtn.getY() && edit < speed && speed < region, "the SHAPE card: the points, the movement and the sound, each in its part");
                 }
                 // ---- a dark background
                 m.background = Colour (0xff202020);

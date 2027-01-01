@@ -996,9 +996,9 @@ int InspectorContent::layShape (Rectangle<int> area)
         y += bw + 2 + 6;
     }
     // what each shape is; then what its points do, and its movement, each under its name (owner, 2027-01-01); last, its sound
-    at.rowOf ({ &muteBtn, &soloBtn, &reverseBtn, &startBtn }, btnH);
+    at.rowOf ({ &muteBtn, &soloBtn, &lockBtn }, btnH);
     y += 4;
-    at.rowOf ({ &lockBtn, &resetBtn, &randomBtn }, btnH);
+    at.rowOf ({ &reverseBtn, &startBtn }, btnH);   // how its loop goes
     y += 4;
     at.labelled (volLbl, volSlider, &volVal, 52, 56, 20);
     y += 1;   // two slider rows next to each other: 1 px (guide §3, "Side panel measures")
@@ -1025,6 +1025,8 @@ int InspectorContent::layShape (Rectangle<int> area)
     at.labelled (chanceLbl, chanceSlider, &chanceVal, 52, 56, 20);
     y += 1;
     at.labelled (rotLbl, rotSlider, &rotVal, 52, 56, 20);
+    y += 3;
+    at.rowOf ({ &resetBtn, &randomBtn }, btnH);   // of the points only
     part (movementHead);
     at.rowOf ({ &editPathsBtn, &clearMoveBtn }, btnH);
     y += 3;
