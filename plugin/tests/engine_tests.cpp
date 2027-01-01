@@ -606,24 +606,6 @@ void testLoopKnock()
     std::printf ("  the ends of a sound: %.0f us; a loop's stretch: %.0f us (%d)\n", std::chrono::duration<double, std::micro> (half - from).count() / 50, std::chrono::duration<double, std::micro> (end - half).count() / 50, sum);
 }
 
-void testEffectsOff()
-{
-    Rig t;
-    t.shape (0, 0.5f, 1.0f, makeBuffer (t.frames (1.0), SR, [] (int i) { return 0.5f * (float) std::sin (i * 0.05); }));
-    const float q[8] = { 50, 100, EDIT_SIZE, 0, EDIT_SIZE, EDIT_SIZE, 0, EDIT_SIZE };
-    setPoints (t, 0, q);
-    t.e->shapes.tone[0] = -0.8f;
-    t.e->shapes.drive[0] = 0.8f;
-    t.run (t.frames (1.0));
-    const size_t n = (size_t) t.frames (0.2);
-    const float with = t.peak (t.L.size() - n, t.L.size());
-    t.p.effectsOn = false;
-    t.run (t.frames (1.5));
-    const float without = t.peak (t.L.size() - n, t.L.size());
-    check (std::abs (with - 0.25f) > 0.02f && near (without, 0.25, 0.002), "Effects off: dry, without copies nor fill (" + std::to_string (with) + ", " + std::to_string (without) + ")");
-}
-
-
 float rmsOf (const std::vector<float>& x, size_t from, size_t to)
 {
     double s = 0;
@@ -1614,7 +1596,6 @@ int main (int argc, char** argv)
     testLoopClick();
     testLoopKnock();
     testDetune();
-    testEffectsOff();
     testFill();
     testHue();
     testRotation();

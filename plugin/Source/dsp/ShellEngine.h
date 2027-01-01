@@ -182,7 +182,7 @@ struct Params
     float pitchMin = -12.0f, pitchMax = 12.0f;
     PitchGrid pitchGrid = PitchGrid::Off;
     int scale = kDefaultScale;
-    bool pitchOn = true, effectsOn = true;
+    bool pitchOn = true;
     RecSource source = RecSource::Input12;
     float recGainDb = 0.0f;                     // the source's Gain (kRecGainDefaultDb...)
     int numInputs = 2;                 // input channels the host / sound card gives (0, 1 or 2)

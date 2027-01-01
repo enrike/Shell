@@ -82,7 +82,6 @@ private:
     std::atomic<float>* pPitchGrid = nullptr;
     std::atomic<float>* pScale = nullptr;
     std::atomic<float>* pPitchOn = nullptr;
-    std::atomic<float>* pEffectsOn = nullptr;
     std::atomic<float>* pLimiter = nullptr;
     std::atomic<float>* pSmoothLoops = nullptr;
 

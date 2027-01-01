@@ -44,7 +44,7 @@ def session (settings, shapes, beats, master=0.0):
     s = {"masterVolumeDb": round (float (master), 1), "bpm": float (settings["bpm"]), "syncToHost": True,
          "pitchMin": settings.get ("lo", -12), "pitchMax": settings.get ("hi", 12),
          "pitchGrid": settings.get ("grid", "off"), "scale": settings.get ("scale", "minpenta"),
-         "pitchOn": True, "effectsOn": True, "limiter": True, "smoothLoops": True, "backgroundColor": "#ffffff", "guides": True, "sequenceVisible": True}
+         "pitchOn": True, "limiter": True, "smoothLoops": True, "backgroundColor": "#ffffff", "guides": True, "sequenceVisible": True}
     assert len (shapes) == 8 and len (beats) == 8
     return {"app": "Shell", "version": 1, "savedAt": "2026-12-24T00:00:00.000Z", "settings": s,
             "shapes": shapes, "sequence": [{"beats": b, "on": True} for b in beats], "selected": [], "shown": 0}

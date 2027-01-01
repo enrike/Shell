@@ -769,7 +769,7 @@ void FieldComponent::paint (Graphics& g)
         g.setFont (sans (13.0f));
         g.drawFittedText (String::fromUTF8 ("Click sample \xe2\x86\x92 (or press R) to record the input round the eight shapes, "
                                             "or right-click a shape to import a sound. Then move the shapes: bottom \xe2\x86\x95 top = pitch, "
-                                            "left \xe2\x86\x94 right = pan, the mouse wheel = volume (size); their shape is the effect."),
+                                            "left \xe2\x86\x94 right = pan, the mouse wheel = volume (size), and pull points out of them."),
                           getLocalBounds().reduced (40).removeFromBottom (60), Justification::centred, 3);
     }
 }

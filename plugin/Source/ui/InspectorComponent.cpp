@@ -377,8 +377,6 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     guidesBtn.setTooltip ("Show or hide the pitch lines and their labels (G)");
     guidesBtn.onClick = [this] { if (onToggleGuides) onToggleGuides(); };
     add ({ &bgLbl, &bgBtn, &guidesBtn });
-    initRow (effectsRow, "Effects", "On: each shape's copies (its square) and its fill are heard. Off: every buffer plays dry");
-    effectsRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("effectsOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (pitchRow, "Pitch", "On: down / up on the field = pitch. Off: every buffer plays as it is");
     pitchRow.seg.onChange = [this] (bool on) { if (! updating) setParam ("pitchOn", on ? 1.0f : 0.0f); syncParams(); };
     initRow (syncRow, "Sync to host", "In a plugin: the host's tempo and transport drive the sequence and Play (when the host gives them)");
@@ -654,7 +652,6 @@ void InspectorContent::syncParams()
     gridBox.setSelectedItemIndex (g, dontSendNotification);
     scaleBox.setSelectedItemIndex ((int) std::lround (model.param ("scale")), dontSendNotification);
     ixi::ui::enableMenu (scaleBox, g == (int) PitchGrid::Scale);   // the shortcuts go on working (guide §10)
-    effectsRow.seg.setState (model.flag ("effectsOn"));
     pitchRow.seg.setState (model.flag ("pitchOn"));
     syncRow.seg.setState (model.flag ("syncToHost"));
     limiterRow.seg.setState (model.flag ("limiter"));
@@ -956,7 +953,7 @@ int InspectorContent::laySettings (Rectangle<int> area)
     y += cardPad + 14 + (model.settingsOpen ? 6 : 0);
     for (Component* c : { (Component*) &pitchLbl, (Component*) &pitchVal, (Component*) &pitchRange, (Component*) &pitchScale,
                           (Component*) &gridLbl, (Component*) &gridBox, (Component*) &scaleBox, (Component*) &bgLbl, (Component*) &bgBtn,
-                          (Component*) &guidesBtn, (Component*) &effectsRow.name, (Component*) &effectsRow.seg, (Component*) &pitchRow.name,
+                          (Component*) &guidesBtn, (Component*) &pitchRow.name,
                           (Component*) &pitchRow.seg, (Component*) &syncRow.name, (Component*) &syncRow.seg, (Component*) &smoothRow.name, (Component*) &smoothRow.seg, (Component*) &limiterRow.name, (Component*) &limiterRow.seg,
                           (Component*) &resetDefaultsBtn,
                           (Component*) &imgLbl, (Component*) &imgBtn, (Component*) &imgClearBtn, (Component*) &imgAmountLbl, (Component*) &imgAmount,
@@ -1018,18 +1015,7 @@ int InspectorContent::laySettings (Rectangle<int> area)
     }
     sep();
     y -= 2;
-    {
-        // the two short names on one row; the limiter needs its own, for the label of what it takes off
-        const int half = (iw - 14) / 2;
-        int x = ix;
-        for (auto* r : { &effectsRow, &pitchRow })
-        {
-            r->name.setBounds (x, y + 2, half - 80, 20);
-            r->seg.setBounds (x + half - 76, y + 2, 76, 20);
-            x = ix + iw - half;
-        }
-        y += rowH;
-    }
+    row (pitchRow);
     row (syncRow);
     row (smoothRow);
     row (limiterRow);

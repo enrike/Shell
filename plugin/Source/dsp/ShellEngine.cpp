@@ -388,7 +388,7 @@ void ShellEngine::control (const Params& p) noexcept
             keepInside (x, y);
             v.copyBeats[k] = copyBeats (x);
             v.copySt[k] = copyInterval (y, st, p);
-            v.levelT[k] = p.effectsOn ? copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed)) : 0.0f;
+            v.levelT[k] = copyLevel (x, y, shapes.pointVolume[i][(size_t) k].load (std::memory_order_relaxed));
         }
         const double bufSr = v.buf != nullptr ? v.buf->sr : srD;
         double rate = std::exp2 (st / 12.0) * bufSr / srD;
@@ -400,9 +400,9 @@ void ShellEngine::control (const Params& p) noexcept
         panFor (v.px, v.plT, v.prT);
 
         smoothLoops = p.smoothLoops;
-        v.toneT = p.effectsOn ? shapes.tone[i].load (std::memory_order_relaxed) : 0.0f;
-        v.driveT = p.effectsOn ? shapes.drive[i].load (std::memory_order_relaxed) : 0.0f;
-        v.stereoT = p.effectsOn ? clampf (shapes.stereo[i].load (std::memory_order_relaxed), -1.0f, 1.0f) : 0.0f;
+        v.toneT = shapes.tone[i].load (std::memory_order_relaxed);
+        v.driveT = shapes.drive[i].load (std::memory_order_relaxed);
+        v.stereoT = clampf (shapes.stereo[i].load (std::memory_order_relaxed), -1.0f, 1.0f);
 
         // coefficients at control rate, from the gliding values
         const float nyq = (float) (0.45 * srD);
@@ -410,7 +410,7 @@ void ShellEngine::control (const Params& p) noexcept
         v.toneLow = v.tone < 0;
         v.toneG = gOf (v.toneLow ? 20000.0f * std::pow (300.0f / 20000.0f, -v.tone) : 20.0f * std::pow (3000.0f / 20.0f, v.tone));
         v.toneK = 1.414f;
-        v.peakT = p.effectsOn ? clampf (shapes.peak[i].load (std::memory_order_relaxed), 0.0f, 1.0f) : 0.0f;
+        v.peakT = clampf (shapes.peak[i].load (std::memory_order_relaxed), 0.0f, 1.0f);
         if (v.peakT > 0) v.peakAtT = clampf (shapes.peakAt[i].load (std::memory_order_relaxed), 0.0f, 1.0f);   // while it goes away it stays where it is
         if (v.peak <= 1.0e-4f) v.peakAt = v.peakAtT;
         v.peakG = gOf (peakHz (v.peakAt));
