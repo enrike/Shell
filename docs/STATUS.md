@@ -36,7 +36,14 @@ docs/DESIGN.md.
 - A Rec WAV of the owner's that Telegram called empty (2027-01-01) is a good file (24 bits, 48 kHz, 47 s): it was their Telegram, nothing to change here.
 - `scenes` is merged into `main` (PR 18, 3cb7456, 2027-01-01), with `undo-chance` in it: the SCENES card, Undo for the last recording, Chance, silence while the app opens (DECISIONS). The owner tried the
   build of run 53128792336: all OK; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`.
-- `loops-in-time`: Free / Beat / Bar for each shape (DECISIONS). To be tried by the owner. Only the quick tests so far.
+- The owner (2027-01-01) finds that it is all getting complicated: nothing new until they ask for it. They will use Shell for some days and see what is too much.
+- `scenes-alone` (branch, not merged, on the owner's word): the scenes change by themselves every so many bars. Done and tested, kept there in case they miss it.
+- A session in one file with its sounds (guide, `.ixisession`, SHELL was to try it first): not begun, it waits for the owner. `snapshotWithFiles` must write the recordings under names of their own: those of the
+  plugin state are written over.
+- `after-loops`, tried by the owner ("only the fixes" go to `main`): Chance with several shapes selected (only the one shown took it), the lines of a shape do not cross, a manual build of one system only, and what Windows needed
+  (the help in two literals, a capture, the tests' processors on the heap). macOS not built, the owner does not want it now. Only the quick tests so far.
+- `loops-in-time` is merged into `main` (PR 19, 8246575, 2027-01-01): Free / Beat / Bar for each shape (DECISIONS). Merged on the owner's word, given before the Linux build (run 53131187977) had
+  finished, so they may still find something; all the tests clean (g++ 13, g++ 11, asan). macOS and Windows not built since `points`: needed before v0.1.0.
 - Ideas of 2027-01-01 in `docs/IDEAS.md`: sessions in one file.
 - Proposed, not answered: joining the points in an order that avoids crossings.
 - A high tone in a WAV of theirs (2026-12-31) was in the recordings: the same three partials at three pitches, some 8 kHz with 100 Hz at its sides. Not Shell's.

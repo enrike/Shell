@@ -323,6 +323,8 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **The points' window can be moved** (2027-01-01, owner), by a strip at its top, as inside it a drag moves the points. By default it is 10 px more to the left.
 - **Silence while the app opens** (owner, 2027-01-01: a noise of 1 or 2 ms of the sounds that Shell is born with). The audio starts before the sounds of the last state have been read, so their shapes are empty until
   then; a state written meanwhile names what is coming (`Model::coming`). A session opened while it plays is as before: the old sounds go on until the new ones are there.
+- **The lines between the points do not cross** (2027-01-01, the owner agreed): joined as they were pulled out while nothing crosses, else in the shortest order without crossings (`joinOrder`). The drawing
+  only: the numbers, the colours and the sound stay.
 - **Loops in time** (2027-01-01, proposed here, the owner liked it): Free (at first) / Beat / Bar for each shape, one button beside Forward. In time, a pass begins only on a beat or a bar of 4, sounds once,
   and there is silence until the next (the owner's choice; the other was to go round until the beat, and be cut). A pass that would end less than 1/16 of a beat after the beat is cut there, or a sound of
   one beat would sound every two with a little Detune (`EARLY_BEATS`). No Smooth loops in it: nothing follows the end. Each point sounds once in each pass, as late as it is, also over the next one; in Free

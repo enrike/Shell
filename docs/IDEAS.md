@@ -15,7 +15,7 @@ Done with 4 vertices (2026-12-31, DECISIONS "Only Copies"): the first two of the
 - **The outline as a curve**: read from the starting point, vertex by vertex, once per loop; its height moves the volume, the filter or the pitch.
   Two vertices, a ramp; more, a rhythm.
 
-## Sessions in one file (owner, 2027-01-01, to think about)
+## Sessions in one file (owner, 2027-01-01: yes, minding the size of the files; to be settled in the guide first)
 
 One compressed file with the JSON and the sounds, instead of a JSON with WAVs next to it; and whether FLAC is worth it instead of WAV.
 

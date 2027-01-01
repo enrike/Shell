@@ -164,6 +164,9 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)
 };
 
+/** The order in which a shape's points are joined: as they were pulled out while no lines cross, else the shortest one without crossings. Returns how many there are; the drawing only, the sound has no order. */
+int joinOrder (const std::array<float, 8>& quad, const std::array<bool, 4>& on, std::array<int, 4>& order);
+
 /** Draws a shape: its box, faint (the square that is clicked and dragged; `box` false: without it) and
     a line from its starting point, the middle of its left edge, to the first point and on through the others, that close between themselves from three on, filled with `fill` (transparent: none; without a figure, the box). Returns the bounds of what was drawn. Shared with the SHAPE card's buttons and the shape's window. */
 juce::Rectangle<float> drawShape (juce::Graphics& g, juce::Rectangle<float> r, const std::array<float, 8>& points, const std::array<bool, 4>& on, juce::Colour c,

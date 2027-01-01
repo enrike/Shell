@@ -226,7 +226,12 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     chanceSlider.setRange (0.0, 100.0, 0.0);   // %, pixel by pixel
     chanceSlider.setDoubleClickReturnValue (true, 100.0);
     chanceSlider.setTooltip ("How many of the repetitions of its loop sound, at random: 100 %, all of them; 33 %, one in three or so. The others are silent and take as long. Double-click: all");
-    chanceSlider.onValueChange = [this] { if (! updating) for (int k : model.cardTargets()) model.setChance (k, (float) chanceSlider.getValue() / 100.0f); };
+    chanceSlider.onValueChange = [this]
+    {
+        if (updating) return;
+        const float chance = (float) chanceSlider.getValue() / 100.0f;   // read once, as the rotation
+        for (int k : model.cardTargets()) model.setChance (k, chance);
+    };
     detuneLbl.setText ("Detune");
     detuneSlider.setRange (0.0, DETUNE_MAX_ST * 100.0, 0.0);   // cents
     detuneSlider.setDoubleClickReturnValue (true, 0.0);
@@ -357,7 +362,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     sceneTimeLbl.setText ("Time");
     {
         // exponential: a quarter of the way is 1.6 s, half 10 s, three quarters 56 s, and the end 5 min
-        constexpr double k = 6.7346, low = (double) MAX_SCENE_SECONDS / 840.0;   // exp (k) = 841 = 29 x 29
+        static constexpr double k = 6.7346, low = (double) MAX_SCENE_SECONDS / 840.0;   // exp (k) = 841 = 29 x 29
         sceneTime.setNormalisableRange ({ 0.0, (double) MAX_SCENE_SECONDS,
                                           [] (double, double, double at) { return jlimit (0.0, (double) MAX_SCENE_SECONDS, low * (std::exp (k * at) - 1.0)); },
                                           [] (double, double, double seconds) { return jlimit (0.0, 1.0, std::log (seconds / low + 1.0) / k); },
