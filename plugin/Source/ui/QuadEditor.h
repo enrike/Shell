@@ -141,6 +141,7 @@ public:
         {
             carried = e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu();
             carriedFrom = getPosition();
+            carriedBy = e.getPosition();
             return;
         }
         const int i = model.shown;
@@ -215,8 +216,8 @@ public:
     {
         if (carried)
         {
-            // the window moves under the pointer: by where the pointer is now
-            if (onMove != nullptr) onMove (getPosition() + e.getPosition() - e.getMouseDownPosition());
+            // so that the place it was taken by is under the pointer again (not e.getMouseDownPosition(): JUCE gives it in the coordinates of the window as it has moved)
+            if (onMove != nullptr) onMove (getPosition() + e.getPosition() - carriedBy);
             return;
         }
         if (! down || (! dragged && ! clickOrDrag.isDrag (e))) return;
@@ -370,7 +371,7 @@ private:
     Model& model;
     int vertex = -1;
     bool overBar = false, carried = false;   // the strip that moves the window: the pointer is over it, dragged by it
-    juce::Point<int> carriedFrom;
+    juce::Point<int> carriedFrom, carriedBy;   // its place when it was taken, and where in it
     bool down = false;      // pressed on something that can be dragged
     bool adding = false;    // `vertex` is a new point, pulled out of the starting point
     // point: the one that the drag moves in this shape (-1: all of them, or it has none like it); from, on: its points before; seen: where they were in the window; moved: the ones that were moving
