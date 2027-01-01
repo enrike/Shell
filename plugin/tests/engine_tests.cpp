@@ -1304,6 +1304,102 @@ void testLoopsInTime()
     }
 }
 
+/** As many sounds in each pass as points, and one more, the loop's (owner: more were heard); and a point that is dragged changes nothing of what sounds (owner: glitches). */
+void testVoicesOnce()
+{
+    const int len = (int) (1.5 * SR), in = (int) (0.01 * SR), w = (int) (0.004 * SR);
+    auto rig = [&] (std::function<float (int)> sound)
+    {
+        auto r = std::make_unique<Rig>();
+        r->p.smoothLoops = false;
+        r->shape (0, 0.5f, 1.0f, makeBuffer (len, SR, std::move (sound)));
+        const float places[8] = { 0.2f, 0.0f, 0.35f, 0.5f - 7.0f / 24.0f, 0.5f, 0.5f, 0.65f, 1.0f };   // +12, +7, 0 and -12 st
+        for (int k = 0; k < 8; ++k) r->e->shapes.quad[0][(size_t) k] = places[k] * EDIT_SIZE;
+        for (auto& v : r->e->shapes.pointVolume[0]) v = 1.0f;
+        return r;
+    };
+    const double ratio[5] = { 1, 2, std::exp2 (7.0 / 12.0), 1, 0.5 };
+    /** What is heard in pass n: how many sounds there are, and whether they are where the points say. */
+    auto heard = [&] (const Rig& r, int n, double moved, int& count)
+    {
+        const double at[5] = { 0, 0.2 + moved, 0.35 + moved, 0.5 + moved, 0.65 + moved };
+        const size_t from = (size_t) (n * len + r.e->latency());
+        bool all = true;
+        for (int k = 0; k < 5; ++k) { const double t = (double) from + at[k] * len + in / ratio[k]; all = all && r.peak ((size_t) (t - 20), (size_t) (t + w / ratio[k] + 20)) > 0.02f; }
+        count = 0;
+        int quiet = 1000000;
+        for (size_t i = from; i < from + (size_t) len && i < r.L.size(); ++i)
+        {
+            if (std::abs (r.L[i]) < 0.01f) { ++quiet; continue; }
+            if (quiet > (int) (0.02 * SR)) ++count;
+            quiet = 0;
+        }
+        return all;
+    };
+    auto blip = [&] (int i) { return i >= in && i < in + w ? 0.5f : 0.0f; };
+    {
+        const auto r = rig (blip);
+        r->run (len * 8);
+        int first = 0, later = 0;
+        const bool a = heard (*r, 0, 0, first), b = heard (*r, 5, 0, later);
+        check (a && b && first == 5 && later == 5, "voices: four points and the loop, five sounds in each pass, the first one too (" + std::to_string (first) + ", " + std::to_string (later) + ")");
+        // all of them to the right, at once, while it plays; then back
+        bool right = true;
+        int most = 0, least = 99;
+        for (const double to : { 0.3, 0.05 })
+        {
+            const double was = r->e->shapes.quad[0][0] / EDIT_SIZE - 0.2;
+            const long start = r->frame;
+            r->run (len * 3, 64, [&] (long f)
+            {
+                const double t = std::min (1.0, (double) (f - start) / (0.4 * SR)), x = was + (to - was) * std::round (t * 12) / 12;
+                const double base[4] = { 0.2, 0.35, 0.5, 0.65 };
+                for (int k = 0; k < 4; ++k) r->e->shapes.quad[0][(size_t) (2 * k)] = (float) (base[k] + x) * EDIT_SIZE;
+            });
+            r->run (len * 3);
+            int n = 0;
+            for (int pass = (int) (r->frame / len) - 3; pass < (int) (r->frame / len) - 1; ++pass) { right = heard (*r, pass, to, n) && right; most = std::max (most, n); least = std::min (least, n); }
+        }
+        check (right && most == 5 && least == 5, "voices: all the points moved at once, each sounds in its new place and nowhere else (" + std::to_string (least) + " to " + std::to_string (most) + " in a pass)");
+    }
+    {
+        // dragged across while it sounds, behind the loop: what is heard is the same as if it had been left alone
+        auto wave = [] (int i) { return 0.4f * (float) std::sin (i * 0.02) * (float) std::cos (i * 0.00031); };
+        auto play = [&] (bool drag)
+        {
+            auto r = rig (wave);
+            for (int k = 1; k < 4; ++k) r->e->shapes.pointVolume[0][(size_t) k] = 0.0f;
+            r->e->shapes.quad[0][1] = EDIT_SIZE;   // an octave under: it sounds the whole pass
+            r->run (len * 3 + len / 2);
+            const double start = (double) r->frame;
+            r->run (len * 2 / 5, 64, [&] (long f) { if (drag) r->e->shapes.quad[0][0] = ShellEngine::snapAcross ((float) (0.25 + 0.125 * std::sin ((f - start) / SR * 12.0)) * EDIT_SIZE, 8); });
+            r->e->shapes.quad[0][0] = 0.2f * EDIT_SIZE;
+            r->run (len * 2);
+            return r;
+        };
+        const auto still = play (false), dragged = play (true);
+        float other = 0;
+        for (size_t i = 0; i < still->L.size(); ++i) other = std::max (other, std::abs (still->L[i] - dragged->L[i]));
+        check (other < 1e-6f, "voices: a point dragged across while it sounds does not touch what sounds (" + std::to_string (other) + ")");
+        // and all of them every way: as many starts as times the loop passes by them
+        const auto r = rig (wave);
+        r->run (len * 3);
+        uint32_t before = 0, after = 0;
+        for (auto& n : r->e->status.pointStarts[0]) before += n.load();
+        r->run (len * 4, 64, [&] (long f)
+        {
+            const double base[4] = { 0.1, 0.3, 0.5, 0.6 };
+            for (int k = 0; k < 4; ++k)
+            {
+                r->e->shapes.quad[0][(size_t) (2 * k)] = ShellEngine::snapAcross ((float) (base[k] + 0.2 + 0.1 * std::sin ((double) f / SR * 9.0)) * EDIT_SIZE, 8);
+                r->e->shapes.quad[0][(size_t) (2 * k + 1)] = EDIT_SIZE * (0.5f + 0.5f * (float) std::cos ((double) f / SR * 7.0));
+            }
+        });
+        for (auto& n : r->e->status.pointStarts[0]) after += n.load();
+        check (after - before <= 24 && maxStep (*r, 0.1) < 0.05f, "voices: dragged every way while they sound (" + std::to_string (after - before) + " starts in four passes, step " + std::to_string (maxStep (*r, 0.1)) + ")");
+    }
+}
+
 /** Chance: the loop always sounds; in each pass, each point sounds whole or not at all, on its own, as often as it says. */
 void testChance()
 {
@@ -2034,6 +2130,7 @@ int main (int argc, char** argv)
     testSampler();
     testOverdub();
     testUndo();
+    testVoicesOnce();
     testChance();
     testLoopsInTime();
     testHostSync();

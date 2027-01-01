@@ -2269,6 +2269,18 @@ struct Runner : private Timer
                         for (int n = 0; n < 100; ++n) { b.clear(); q.processBlock (b, none); }   // 1 s, of a sound of 2
                         check (std::abs (q.model.passPosOf (0) - 0.5f) < 0.01f && std::abs (sq.playheadX() - sq.soundArea().getCentreX()) < 4.0f, "the playhead of the window is where the loop is (" + String (q.model.passPosOf (0), 3) + ")");
                         {
+                            // it moves only when its place is told to be painted: painting something else meanwhile left a trace of it (owner)
+                            sq.moveRuler();
+                            const float was = sq.paintedPlayhead();
+                            for (int n = 0; n < 20; ++n) { b.clear(); q.processBlock (b, none); }
+                            const auto im = ed->createComponentSnapshot (sq.getBounds());
+                            auto red = [&] (float x) { const auto c = im.getPixelAt ((int) x, 30); return c.getRed() > 200 && c.getGreen() < 60; };
+                            check (was > 0 && std::abs (sq.playheadX() - was) > 5.0f && red (was) && ! red (sq.playheadX()) && exactlyEqual (sq.paintedPlayhead(), was), "the playhead: painting the window does not move it, or it would leave traces");
+                            sq.moveRuler();
+                            const auto im2 = ed->createComponentSnapshot (sq.getBounds());
+                            check (std::abs (sq.paintedPlayhead() - sq.playheadX()) < 0.6f && im2.getPixelAt ((int) was, 30).getGreen() > 200, "the playhead: and then it goes on");
+                        }
+                        {
                             // what it costs: its two strips, with the field that is seen through them, against the whole window
                             Image im (Image::ARGB, ed->getWidth(), ed->getHeight(), true);
                             auto cost = [&] (Rectangle<int> r)

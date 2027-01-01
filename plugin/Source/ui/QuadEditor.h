@@ -215,7 +215,7 @@ public:
                 const float half = 5.0f + 3.0f * (float) text.length();   // the last one, clear of the line of the end
                 g.drawText (text, juce::Rectangle<float> (40.0f, 10.0f).withCentre ({ juce::jlimit (half, a.getRight() - half, x), (float) getHeight() - 8.0f }), juce::Justification::centred);
             }
-            if (const float x = shownPlayhead = playheadX(); x >= 0)
+            if (const float x = shownPlayhead; x >= 0)   // where followSound has put it, not where the loop is now: what is painted here can be another part of the window, and the line would stay behind
             {
                 g.setColour (juce::Colour (0xffe11d48));   // as the line under the shape
                 g.fillRect (juce::Rectangle<float> (x, (float) BAR, 1.0f, (float) getHeight() - 1.0f - BAR));
@@ -469,6 +469,20 @@ public:
             if (const auto& s = model.shapes[(size_t) k]; s.on[(size_t) v]) model.setPointVolume (k, v, s.pointVolume[(size_t) v] + d);
     }
 
+    float paintedPlayhead() const { return shownPlayhead; }   // for the tests
+    /** What followSound does. */
+    bool moveRuler()
+    {
+        if (const double now = model.passBeats (model.shown); std::abs (now - std::exchange (shownBeats, now)) > 1.0e-4) repaint();
+        const float x = playheadX(), was = shownPlayhead;
+        if (std::abs (x - was) > 0.5f)
+        {
+            shownPlayhead = x;
+            for (const float at : { x, was }) if (at >= 0) repaint ((int) at, BAR, 2, getHeight() - BAR);
+        }
+        return x >= 0;
+    }
+
 private:
     void setOverBar (bool over)
     {
@@ -491,18 +505,7 @@ private:
     }
 
     /** The ruler when the sound or the tempo has changed, and the playhead: only the two places where it was and is. True while it runs. */
-    bool followSound()
-    {
-        if (! isShowing()) return false;
-        if (const double now = model.passBeats (model.shown); std::abs (now - std::exchange (shownBeats, now)) > 1.0e-4) repaint();
-        const float x = playheadX(), was = shownPlayhead;
-        if (std::abs (x - was) > 0.5f)
-        {
-            for (const float at : { x, was }) if (at >= 0) repaint ((int) at, BAR, 2, getHeight() - BAR);
-            if (x < 0) shownPlayhead = x;
-        }
-        return x >= 0;
-    }
+    bool followSound() { return isShowing() && moveRuler(); }
 
     void record()
     {

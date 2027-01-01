@@ -330,15 +330,13 @@ private:
         }
         void clear() noexcept { ic1 = ic2 = Stereo(); }
     };
-    /** One more play head on the loop, tied to the main one: it starts again with every pass, `shift` of a pass later. */
+    /** The voice of a point: one more play head on the sound, that begins once in each pass of the loop. */
     struct Copy
     {
         Head head, tail;
-        bool waiting = false;           // the loop has just started: its first pass has not come yet
-        double shift = 0, last = 0;     // both 0..1 of a pass
         double st = 0;                  // the interval of `ratio`
         double ratio = 1;
-        float gain = 1, gainT = 1;      // this pass sounds, or it is left out (chance); glides to gainT
+        double fade = 1;                // of its crossfades, in samples
         std::array<double, 4> due {};   // loops in time: the beats where its next plays begin (NOT_DUE: none)
     };
     static constexpr double NOT_DUE = 1.0e18;
@@ -348,7 +346,7 @@ private:
         std::array<Head, 8> oldCopies {};   // in `old`, as oldMain
         double copyAt[4] {}, copySt[4] {};   // how late, 0..1 of a pass
         double passAt = -1;             // where the loop is in its pass, 0..1; -1: it waits for its beat
-        bool placed = false;            // the copies, since the loop started
+        double passWas = -1;            // where the loop was in its pass when the copies were looked at last; -1: it has just started
 
         float level[4] {}, levelT[4] {};    // glides to levelT
         float copyNorm = 1;
@@ -420,6 +418,9 @@ private:
         sound of one beat goes on every beat although its detune or its rounding makes it a little longer. True while there is something to play. */
     bool timeVoice (Voice& v, int s0, int s1, const Fold& fold, int grid) noexcept;
     void timeCopies (Voice& v, int s0, int s1) noexcept;
+    void startCopy (Voice& v, int k, int s0, int s1, double late) noexcept;   // late: how much of the sound has gone by already
+    void endCopy (Copy& c) noexcept;
+    void followCopy (Voice& v, int k, int s0, int s1, double speed) noexcept;
     bool onGrid (int grid) const noexcept { return grid <= 1 || ! (std::abs (lastBeat - (double) grid * std::floor (lastBeat / (double) grid)) > 0.5); }   // the last beat seen
     static constexpr double EARLY_BEATS = 1.0 / 16.0;
     void region (const Voice& v, int s, int& s0, int& s1) const noexcept;
