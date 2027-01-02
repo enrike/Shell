@@ -35,6 +35,7 @@ public:
     // for the tests
     bool fullScreenButtonShown() const { return fullBtn.isVisible(); }
     bool buttonsFit() const { return r0Left >= logo.getRight(); }
+    bool isVersionShown() const { return showVersion; }
     int numbersShown() const { return (int) peakL.isVisible() + (int) volValue.isVisible() + (int) stateBadge.isVisible(); }
 
     void paint (juce::Graphics&) override;
@@ -45,6 +46,7 @@ private:
     void updatePeakButtons();
     void updatePlay();
     void layout (int without);   // how many of the numbers are left out
+    bool showVersion = true;
     int r0Left = 0;   // where the right-hand group starts (layout)
 
     ShellProcessor& proc;
