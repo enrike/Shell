@@ -280,4 +280,6 @@ and over all the points, the dragged one on top; "rec" too. The point itself kee
 Tried here with g++ 13 (plugin tests, pictures looked at); then g++ 11 and ASan/UBSan
 (plugin tests; the engine did not change), engine and host tests: clean. Merged into `main` (2027-01-02). The owner does not need to try it.
 
-Branch **`wiresampler`** (2027-01-02, from `main`): the app is called **WireSampler** (owner; DECISIONS "The name"). To do before v0.1.0: the owner renames the repository (or not), the full build of the three systems, the notes.
+Branch **`wiresampler`** (2027-01-02): the app is called **WireSampler** (owner; DECISIONS "The name"). Tried by the owner (run 53268252183), merged into `main`. Plugin tests with g++ 13, g++ 11 and ASan/UBSan,
+engine at 48 kHz and host tests: clean. Shell's settings taken over in the real standalone too. To tell the guide session (it was closed): the new name, and how the rename was done (DECISIONS).
+`docs/screenshot.png` is still an old one with the name Shell: take another (the tests' picture shows SCENES, which is hidden). To do before v0.1.0: the owner renames the repository (or not), the full build of the three systems, the notes.
