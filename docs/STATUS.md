@@ -273,3 +273,10 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
   that stayed still after M + drag was the one clicked next: a click stopped it, and no longer does.
   Checks (owner, 2026-12-30): while ideas are tried, only the quick tests (g++ 13, engine at 48 kHz, plugin tests); everything before a merge.
   For later: `docs/IDEAS.md` (effects from a shape of N vertices).
+
+Branch **`point-labels`** (2027-01-02, from `status-after-25`; owner): in the points' window, what is written by each point (its number, its volume, and its
+place while it is dragged) was in the point's colour and got lost on some shape colours. Now it is dark on a light plate, as the labels of the field's axes,
+and over all the points, the dragged one on top; "rec" too. The point itself keeps its colour. Test: on ten shape colours, contrast 7.3 at least (4.5 wanted).
+Tried here with g++ 13 (plugin tests, pictures looked at); g++ 11 and ASan to do before the merge. Not pushed yet.
+
+The name: the owner is looking for another one before v0.1.0; nothing is renamed until they decide.

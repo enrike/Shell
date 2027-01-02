@@ -2238,6 +2238,51 @@ struct Runner : private Timer
                         if (shots != File()) { auto f = shots.getChildFile ("window-" + Colour (argb).toDisplayString (false) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (im, os); }
                     }
                     {
+                        // ---- what is written by a point is read on any colour of the shape (owner), dragged or not
+                        q.model.background = DEFAULT_BACKGROUND;
+                        q.model.removePoints (0);
+                        const float places[3][2] = { { 90, 50 }, { 160, 60 }, { 150, 160 } };
+                        for (const auto& at : places)
+                        {
+                            sq.mouseDown (mouseAt (sq, sq.toPx (START_X, START_Y)));
+                            sq.mouseDrag (dragAt (sq, sq.toPx (START_X, START_Y), sq.toPx (at[0], at[1])));
+                            sq.mouseUp (dragAt (sq, sq.toPx (START_X, START_Y), sq.toPx (at[0], at[1])));
+                        }
+                        q.model.shapes[0].pointVolume[1] = 0.6f;
+                        const auto fill = q.model.shapes[0].fill;
+                        float least = 100;
+                        const auto p2 = sq.toPx (q.model.shapes[0].quad[4], q.model.shapes[0].quad[5]);
+                        sq.mouseDown (mouseAt (sq, p2));
+                        sq.mouseDrag (dragAt (sq, p2, p2.translated (-6.0f, -6.0f)));
+                        check (sq.carries (2), "the third point is being dragged");
+                        for (const uint32 argb : { 0xffffffffu, 0xff000000u, 0xff475569u, 0xff808080u, 0xffd97706u, 0xffdb2777u, 0xff0891b2u, 0xff8b5cf6u, 0xffff0000u, 0xffffff00u })
+                        {
+                            q.model.shapes[0].fill = Colour (argb);
+                            const auto im = ed->createComponentSnapshot (sq.getBounds(), true, 2.0f);
+                            for (int k = 0; k < 3; ++k)
+                            {
+                                const auto r = (sq.labelArea (k) * 2.0f).getSmallestIntegerContainer().reduced (4, 4);
+                                float dark = 2, light = -1;
+                                Colour lo, hi;
+                                for (int y = r.getY(); y < r.getBottom(); ++y)
+                                    for (int x = r.getX(); x < r.getRight(); ++x)
+                                    {
+                                        const auto c = im.getPixelAt (x, y);
+                                        const float b = c.getPerceivedBrightness();
+                                        if (b < dark) { dark = b; lo = c; }
+                                        if (b > light) { light = b; hi = c; }
+                                    }
+                                least = std::min (least, QuadEditor::contrast (lo, hi));
+                            }
+                            if (shots != File()) { auto f = shots.getChildFile ("labels-" + Colour (argb).toDisplayString (false) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (im, os); }
+                        }
+                        check (least >= 4.5f, "what is written by the points is read on any colour of the shape (" + String (least, 2) + ")");
+                        sq.mouseUp (dragAt (sq, p2, p2));
+                        q.model.shapes[0].fill = fill;
+                        q.model.shapes[0].pointVolume[1] = 1.0f;
+                        q.model.removePoints (0);
+                    }
+                    {
                         // ---- the window measures beats (owner): as many whole ones as the sound needs, and where it ends. Half way is half the sound
                         q.prepareToPlay (48000, 512);
                         q.model.background = DEFAULT_BACKGROUND;
