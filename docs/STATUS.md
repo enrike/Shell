@@ -285,3 +285,5 @@ engine at 48 kHz and host tests: clean. Shell's settings taken over in the real 
 `docs/screenshot.png`: a new one (the tests' picture, with `withScenes` off for it). To do before v0.1.0: the full build of the three systems, the notes.
 The owner has renamed the repository: `enrike/WireSampler` (2027-01-02). Branch `wiresampler-address`: the address in the help and in CLAUDE.md; to go with the next merge.
 Branch `release-0.1.0` (2027-01-02, on the owner's word; it has `wiresampler-address` in it): the full build of the three systems, run 53270240126.
+That run: Linux clean; Windows and macOS failed in the plugin tests. Windows: its wider letters made the new title touch Play at 820 px: now the version goes last. macOS: the tests held Ctrl, which is the
+right button there: they hold Cmd now, as a Mac user does; the hint of the top bar says Cmd on a Mac. Then another full run of the three.

@@ -184,7 +184,7 @@ void ShellEditor::toggleEditPaths()
     m.editPaths = ! m.editPaths;
     bool any = false;
     for (int i : m.selected) any = any || m.shapes[(size_t) i].moving();
-    if (m.editPaths && ! any) m.notifyToast ("Edit Paths: select a shape that moves (hold Ctrl and drag one to record its movement).");
+    if (m.editPaths && ! any) m.notifyToast ("Edit Paths: select a shape that moves (hold Ctrl / Cmd and drag one to record its movement).");
     m.notifySettings();
 }
 

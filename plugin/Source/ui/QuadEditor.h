@@ -20,7 +20,7 @@ public:
     {
         setTooltip ("Drag from the starting point, at the left, to pull a point out: a copy of the shape's loop, four at most. Up / down: its pitch, the shape's own on the middle line, up to an octave over and under. "
                     "Across: how late, in beats; the thick line is where the sound ends, and half way to it is half the sound. Mouse wheel over a point: its volume. Drag a point back to the start, or double-click it, to remove it. Drag inside to move them all. "
-                    "Hold Ctrl and drag to record the movement. Right-click a point: its menu. "
+                    "Hold Ctrl / Cmd and drag to record the movement. Right-click a point: its menu. "
                     "With the shown shape selected, every selected shape changes the same way");
         startTimerHz (15);
     }

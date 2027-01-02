@@ -217,6 +217,13 @@ void TopBar::tick()
     }
 }
 
+// Ctrl + click is the right button on a Mac
+#if JUCE_MAC
+ #define DRAG_KEY "Cmd"
+#else
+ #define DRAG_KEY "Ctrl"
+#endif
+
 /** The name as this system's font writes it, and the room before the version. */
 static int titleWidth()
 {
@@ -234,14 +241,14 @@ void TopBar::paint (Graphics& g)
     g.drawText ("WireSampler", 14, 0, titleWidth(), getHeight(), Justification::centredLeft);
     g.setColour (muted);
     g.setFont (sans (11.0f));
-    g.drawText ("v" + String (SHELL_VERSION), 14 + titleWidth(), 0, 50, getHeight(), Justification::centredLeft);
+    if (showVersion) g.drawText ("v" + String (SHELL_VERSION), 14 + titleWidth(), 0, 50, getHeight(), Justification::centredLeft);
     g.setColour (Colours::white); g.fillRoundedRectangle (masterBox.toFloat(), 4.0f);
     g.setColour (line); g.drawRoundedRectangle (masterBox.toFloat().reduced (0.5f), 4.0f, 1.0f);
     if (! hintsArea.isEmpty())
     {
         g.setColour (muted);
         g.setFont (sans (11.0f));
-        g.drawText (u8 ("Space Play \xc2\xb7 R Sample \xc2\xb7 Drag Move \xc2\xb7 Ctrl+drag Record movement \xc2\xb7 Right click Menu \xc2\xb7 H Help"),
+        g.drawText (u8 ("Space Play \xc2\xb7 R Sample \xc2\xb7 Drag Move \xc2\xb7 " DRAG_KEY "+drag Record movement \xc2\xb7 Right click Menu \xc2\xb7 H Help"),
                     hintsArea, Justification::centredLeft, true);
     }
 }
@@ -249,8 +256,8 @@ void TopBar::paint (Graphics& g)
 void TopBar::resized()
 {
     // the buttons always stay; in a narrow window the numbers go one after the other (guide §3): the peaks, the value
-    // of Vol, the tempo badge
-    for (int without = 0; without <= 3; ++without)
+    // of Vol, the tempo badge; and the version, where the letters of the title are wide
+    for (int without = 0; without <= 4; ++without)
     {
         layout (without);
         if (r0Left >= logo.getRight()) break;   // Play at least 8 px from the logo
@@ -284,7 +291,8 @@ void TopBar::layout (int without)
     if (value) put (volValue, 54, 20);
     place (playBtn, 78);
     r0Left = r.getRight();   // Play's left edge - 8
-    auto left = getLocalBounds().withTrimmedLeft (14 + titleWidth() + 42);
+    showVersion = without < 4;
+    auto left = getLocalBounds().withTrimmedLeft (14 + titleWidth() + (showVersion ? 42 : 2));
     const int logoW = logo.idealWidth();
     logo.setBounds (left.removeFromLeft (logoW).withSizeKeepingCentre (logoW, ixi::ui::LogoLink::kHeight));
     hintsArea = left.withRight (r.getRight()).withTrimmedLeft (12);

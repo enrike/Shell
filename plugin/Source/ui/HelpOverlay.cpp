@@ -54,7 +54,7 @@ R"(THE POINTS' WINDOW
 - Beat, Bar: the window has the whole repetition, and the grey is the silence until the next one. Points can be there too: with a short sound and Bar, they make a rhythm.
 - Mirror: the red line goes, and comes back over the same sound. A point sounds both times, the second one backwards.
 - Drag a point to move it, or drag inside to move them all. Mouse wheel over a point: its volume, also its size (Shift: finer). To remove it, drag it back to the starting point, or double-click it; double-click anywhere else: remove them all.
-- Hold Ctrl and drag to record the movement of a point (or of them all) and replay it; a red ring round it = it replays one. Up and down it changes its note; across, what counts is where it is when it meets the red line (with Beat and Bar, where it is when the repetition begins). Right-click a point: remove it, full volume, start or stop its movement.
+- Hold Ctrl / Cmd and drag to record the movement of a point (or of them all) and replay it; a red ring round it = it replays one. Up and down it changes its note; across, what counts is where it is when it meets the red line (with Beat and Bar, where it is when the repetition begins). Right-click a point: remove it, full volume, start or stop its movement.
 
 THE SHAPE CARD
 - The card acts on the selected shapes, or on all eight when none is selected. The badge on the right says it: SHAPE 3 GREEN, 3 SHAPES, or ALL SHAPES in amber (none selected, or all eight).
