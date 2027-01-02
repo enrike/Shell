@@ -212,7 +212,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 5389f9e (branch `wiresampler`, 2027-01-02; `templates/scripts/check-guide.sh`: in line)
+Guide: 0d4a90c (branch `wiresampler`, 2027-01-02; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -282,5 +282,6 @@ Tried here with g++ 13 (plugin tests, pictures looked at); then g++ 11 and ASan/
 
 Branch **`wiresampler`** (2027-01-02): the app is called **WireSampler** (owner; DECISIONS "The name"). Tried by the owner (run 53268252183), merged into `main`. Plugin tests with g++ 13, g++ 11 and ASan/UBSan,
 engine at 48 kHz and host tests: clean. Shell's settings taken over in the real standalone too. To tell the guide session (it was closed): the new name, and how the rename was done (DECISIONS).
-`docs/screenshot.png` is still an old one with the name Shell: take another (the tests' picture shows SCENES, which is hidden). To do before v0.1.0: the full build of the three systems, the notes.
+`docs/screenshot.png`: a new one (the tests' picture, with `withScenes` off for it). To do before v0.1.0: the full build of the three systems, the notes.
 The owner has renamed the repository: `enrike/WireSampler` (2027-01-02). Branch `wiresampler-address`: the address in the help and in CLAUDE.md; to go with the next merge.
+Branch `release-0.1.0` (2027-01-02, on the owner's word; it has `wiresampler-address` in it): the full build of the three systems, run 53270240126.
