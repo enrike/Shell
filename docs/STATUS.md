@@ -47,9 +47,7 @@ docs/DESIGN.md.
   Bar; a point sounds once as the loop goes by it; the SHAPE card in parts, POINT VOICES and MOVEMENT (DECISIONS, DESIGN). The owner tried the build of 5fb7dc9: all OK; all the tests clean (g++ 13, g++ 11, asan).
   macOS and Windows not built since `after-loops` (Windows) and `points` (macOS).
 - `help-scenes` is merged into `main` (PR 24, fcca69f, 2027-01-01): the help rewritten in the order of the card, and the SCENES card hidden for now (owner; `InspectorContent::withScenes`, IDEAS). Tests clean (g++ 13, g++ 11, asan).
-- **`tidy-recordings`** (branch, 2027-01-01): old recordings go to the trash (DECISIONS), and a session's name with a dot is not cut (point 17 of the audit). Tried with the real app under Xvfb and the system's trash; quick
-  tests clean; to be tried by the owner.
-- **`session-sounds`** (branch, from `tidy-recordings`, 2027-01-01): save with sounds, the guide's `.ixisession` (DECISIONS). Quick tests clean; to be tried by the owner. The guide's session wants to know how it goes: then a row for the other apps.
+- `session-sounds` is merged into `main` (PR 25, 12d1159, 2027-01-01), with `tidy-recordings` in it: old recordings go to the trash, and save with sounds, the guide's `.ixisession` (DECISIONS). The owner tried the build of 4d32614: all OK; all the tests clean (g++ 13, g++ 11, asan of the plugin).
 - Not decided: whether the recorded movements of the points are needed, or only up and down (owner's doubt; they stay meanwhile).
 - The sanitizers' engine tests take some 10 minutes for each sample rate since `testVoicesRegion`: run the three at once.
 - The other points of the audit (8, 9, 10, 12 to 21) only if the owner asks.
@@ -275,3 +273,11 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
   that stayed still after M + drag was the one clicked next: a click stopped it, and no longer does.
   Checks (owner, 2026-12-30): while ideas are tried, only the quick tests (g++ 13, engine at 48 kHz, plugin tests); everything before a merge.
   For later: `docs/IDEAS.md` (effects from a shape of N vertices).
+
+Branch **`point-labels`** (2027-01-02, from `status-after-25`; owner): in the points' window, what is written by each point (its number, its volume, and its
+place while it is dragged) was in the point's colour and got lost on some shape colours. Now it is dark on a light plate, as the labels of the field's axes,
+and over all the points, the dragged one on top; "rec" too. The point itself keeps its colour. Test: on ten shape colours, contrast 7.3 at least (4.5 wanted).
+Tried here with g++ 13 (plugin tests, pictures looked at); then g++ 11 and ASan/UBSan
+(plugin tests; the engine did not change), engine and host tests: clean. Merged into `main` (2027-01-02). The owner does not need to try it.
+
+The name: the owner is looking for another one before v0.1.0; nothing is renamed until they decide.

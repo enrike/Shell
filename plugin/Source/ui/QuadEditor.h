@@ -169,6 +169,32 @@ public:
         return model.background.interpolatedWith (juce::Colour::greyLevel (im.brightness), mix).withAlpha (1.0f);
     }
 
+    /** What is written by point k: its number; with its volume when it is not the whole, and while it is dragged, what its place means instead. */
+    juce::String labelOf (int k) const
+    {
+        const float vol = model.shapes[(size_t) model.shown].pointVolume[(size_t) k], gain = ShellEngine::gainFor (vol);
+        return juce::String (k + 1) + (carries (k) ? "  " + model.copyText (model.shown, k) : vol >= 0.999f ? juce::String() : "  " + formatDb (gain > 0 ? juce::Decibels::gainToDecibels (gain) : MIN_DB));
+    }
+    static float labelWidth (const juce::String& text) { return std::ceil (juce::GlyphArrangement::getStringWidth (ixi::ui::mono (11.0f), text)) + 8.0f; }
+    /** On the side of the middle, and inside the window. */
+    juce::Rectangle<float> labelArea (int k) const
+    {
+        const auto q = model.pointsOf (model.shown);
+        const auto p = toPx (q[(size_t) (2 * k)], q[(size_t) (2 * k + 1)]);
+        const float w = labelWidth (labelOf (k));
+        const float x = p.x > area().getCentreX() ? p.x - 9.0f - w : p.x + 9.0f;
+        return { juce::jlimit (3.0f, std::max (3.0f, (float) getWidth() - w - 3.0f), x), p.y < area().getCentreY() ? p.y + 5.0f : p.y - 19.0f, w, 14.0f };
+    }
+    /** On a light plate, as the labels of the field's axes: whatever is under it (the shape's colour, other shapes, an image) it can be read. */
+    static void label (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ink = juce::Colour (0xff475569))
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.9f));
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (ink);
+        g.setFont (ixi::ui::mono (11.0f));
+        g.drawText (text, r, juce::Justification::centred, false);
+    }
+
     void paint (juce::Graphics& g) override
     {
         using namespace ixi::ui;
@@ -246,7 +272,6 @@ public:
             g.fillRect (from.x - 4.0f, from.y - 0.75f, 8.0f, 1.5f);
             g.fillRect (from.x - 0.75f, from.y - 4.0f, 1.5f, 8.0f);
         }
-        g.setFont (mono (11.0f));
         for (int k = 0; k < 4; ++k)
         {
             if (! s.on[(size_t) k]) continue;
@@ -260,19 +285,15 @@ public:
             {
                 g.setColour (juce::Colour (0xffdc2626));
                 g.drawEllipse (p.x - 8.5f, p.y - 8.5f, 17.0f, 17.0f, 1.5f);
-                g.setColour (vertexColour (k));
             }
-            // its number, on the side of the middle; with its volume when it is not the whole, and while it is dragged, what its place means instead
-            const float gain = ShellEngine::gainFor (vol);
-            const juce::String text = juce::String (k + 1) + (carries (k) ? "  " + model.copyText (i, k) : vol >= 0.999f ? juce::String() : gain > 0 ? "  " + formatDb (juce::Decibels::gainToDecibels (gain)) : "  " + formatDb (MIN_DB));
-            const bool right = p.x > a.getCentreX();
-            const float w = 146.0f, x = juce::jlimit (4.0f, (float) getWidth() - w - 4.0f, right ? p.x - 11.0f - w : p.x + 11.0f);
-            g.drawText (text, juce::Rectangle<float> (carries (k) ? x : right ? p.x - 91.0f : p.x + 11.0f, p.y < a.getCentreY() ? p.y + 6.0f : p.y - 18.0f, carries (k) ? w : 80.0f, 12), right ? juce::Justification::centredRight : juce::Justification::centredLeft);
         }
+        // over every point, and the one that is dragged over the rest
+        for (int k = 0; k < 4; ++k) if (s.on[(size_t) k] && ! carries (k)) label (g, labelArea (k), labelOf (k));
+        for (int k = 0; k < 4; ++k) if (s.on[(size_t) k] && carries (k)) label (g, labelArea (k), labelOf (k));
         if (recording)
         {
-            g.setColour (juce::Colour (0xffdc2626));
-            g.drawText (juce::String::fromUTF8 ("\xe2\x97\x8f rec"), a.reduced (4).removeFromTop (12), juce::Justification::topRight);
+            const auto text = juce::String::fromUTF8 ("\xe2\x97\x8f rec");
+            label (g, a.reduced (4).removeFromTop (14).removeFromRight (labelWidth (text)), text, juce::Colour (0xffb91c1c));
         }
     }
 
