@@ -277,6 +277,6 @@ Director 8.5 (`XFIR` / `MV93`) without script text: decompile with ProjectorRays
 Branch **`point-labels`** (2027-01-02, from `status-after-25`; owner): in the points' window, what is written by each point (its number, its volume, and its
 place while it is dragged) was in the point's colour and got lost on some shape colours. Now it is dark on a light plate, as the labels of the field's axes,
 and over all the points, the dragged one on top; "rec" too. The point itself keeps its colour. Test: on ten shape colours, contrast 7.3 at least (4.5 wanted).
-Tried here with g++ 13 (plugin tests, pictures looked at); g++ 11 and ASan to do before the merge. Not pushed yet.
+Tried here with g++ 13 (plugin tests, pictures looked at); g++ 11 and ASan to do before the merge. The owner does not need to try it.
 
 The name: the owner is looking for another one before v0.1.0; nothing is renamed until they decide.
