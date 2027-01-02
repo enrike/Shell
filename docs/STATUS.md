@@ -288,3 +288,5 @@ Branch `release-0.1.0` (2027-01-02, on the owner's word; it has `wiresampler-add
 That run: Linux clean; Windows and macOS failed in the plugin tests. Windows: its wider letters made the new title touch Play at 820 px: now the version goes last. macOS: the tests held Ctrl, which is the
 right button there: they hold Cmd now, as a Mac user does; the hint of the top bar says Cmd on a Mac. Then another full run of the three.
 Run 53272971763 (6c98cff): the three systems clean, tests and pluginval. g++ 11 and ASan/UBSan here: clean. Merged into `main` on the owner's word. **Next: the owner makes the Release v0.1.0** (they have its text); its build uploads the packages: check them.
+v0.1.0 published by the owner as a pre-release (tag on cf1f1b8, 2027-01-02). Its build (run 53275459317) failed once on macOS: the plugin test of the glide to the note slept 60 ms and the busy machine took longer than the 150 ms of the glide; not the app. Run again.
+Branch `glide-test`: that test tries again until it catches the glide on its way. To go with the next merge.

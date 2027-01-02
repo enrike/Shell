@@ -1622,9 +1622,19 @@ struct Runner : private Timer
                         m.setParam ("scale", 1.0f);   // Major: 2, 4, 5
                         const float first = m.positionOf (3).y;
                         const bool onItsWay = m.gliding();
-                        Thread::sleep (60);
-                        const float half = m.positionOf (3).y;
-                        Thread::sleep (120);
+                        // on the way: tried again, as a busy machine can sleep over the whole glide (macOS in the CI, on the v0.1.0 tag)
+                        float half = first;
+                        for (int tries = 0; tries < 20 && ! (half > off && half < yFor (4.0) - 1e-4f); ++tries)
+                        {
+                            m.setParam ("pitchGrid", (float) (int) PitchGrid::Off);
+                            m.positionOf (3);   // it sets off when it is asked for
+                            Thread::sleep (200);
+                            m.setParam ("pitchGrid", (float) (int) PitchGrid::Scale);
+                            m.positionOf (3);
+                            Thread::sleep (40);
+                            half = m.positionOf (3).y;
+                        }
+                        Thread::sleep (200);
                         const float there = m.positionOf (3).y;
                         check (off == yFor (3.3) && cents == off && std::abs (first - off) < 0.002f && onItsWay && half > off && half < there && std::abs (there - yFor (4.0)) < 1e-4f && ! m.gliding(),
                                "still shapes: +3.3 st in Major glides to +4; Cents does not move it (" + String (first, 4) + ", " + String (half, 4) + ", " + String (there, 4) + ")");
