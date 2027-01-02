@@ -1,4 +1,4 @@
-// Shell — the window of a shape's points, over the field's top left (where the original had its 200 x 200 edit area, docs/ORIGINAL.md §2.4). A drag from the
+// WireSampler — the window of a shape's points, over the field's top left (where the original had its 200 x 200 edit area, docs/ORIGINAL.md §2.4). A drag from the
 // starting point, at the middle of its left edge, pulls a new point out, four at most. Drag a point to move it, back on the starting point to
 // remove it, or drag inside to move them all; Ctrl + drag records the movement; the wheel over a point is its volume; double-click a point = remove it,
 // anywhere else = remove them all; right-click a point = its menu. SPDX-License-Identifier: GPL-3.0-or-later

@@ -1,4 +1,4 @@
-// Shell — top bar (template from Lauki): title, version, logo (the link to the site), hints, Play / Stop (as Slicer), master box
+// WireSampler — top bar (template from Lauki): title, version, logo (the link to the site), hints, Play / Stop (as Slicer), master box
 // (tempo / sampling badge, L/R meters, Vol), Rec WAV, Help, the panel and full screen icons. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

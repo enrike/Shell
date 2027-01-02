@@ -1,4 +1,4 @@
-// Shell — reads the copies of a loop (the Copies mode) faster than recorded without much aliasing, for a fifth of what CleanReader.h costs: there can be
+// WireSampler — reads the copies of a loop (the Copies mode) faster than recorded without much aliasing, for a fifth of what CleanReader.h costs: there can be
 // 32 of them, under the loops themselves. A shorter windowed sinc (some -50 dB), with its table read at the nearest step. No JUCE; the constructor fills the table.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once

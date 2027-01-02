@@ -1,4 +1,4 @@
-// Shell — right panel in cards: SHAPE, SAMPLING, SESSIONS, SETTINGS (docs/DESIGN.md §5).
+// WireSampler — right panel in cards: SHAPE, SAMPLING, SESSIONS, SETTINGS (docs/DESIGN.md §5).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -120,7 +120,7 @@ public:
     ixi::ui::StyledButton loadSceneBtn { "Load", ixi::ui::StyledButton::dark(), 11.0f };
     ixi::ui::ConfirmButton saveSceneBtn { "Save", ixi::ui::StyledButton::normal(), 11.0f };   // asks before it writes over one
     juce::Slider sceneTime { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
-    ixi::SessionRow sessionRow { "Shell" };
+    ixi::SessionRow sessionRow { "WireSampler" };
     QuadEditor quad;   // the shape's square: ShellEditor puts it over the field, not in the panel
     std::function<void()> onToggleEditPaths;
     ixi::ui::StyledButton editPathsBtn { "Edit Paths (E)", ixi::ui::StyledButton::normal(), 11.0f };
@@ -223,7 +223,7 @@ private:
     double lastRecTick = 0;
     bool recBlink = false;
 
-    // the cards that fold: all but SAMPLING (sampling is Shell's centre)
+    // the cards that fold: all but SAMPLING (sampling is WireSampler's centre)
     ixi::ui::Heading scenesHead { "Scenes" };
     ixi::ui::Badge scenesBadge;                        // closed: the one chosen
     Txt sceneTimeLbl, sceneTimeVal { ixi::ui::mono (10.0f), ixi::ui::slate700, juce::Justification::centredRight };

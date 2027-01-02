@@ -1,4 +1,4 @@
-// Shell — AudioProcessor: parameters, the engine, the model, WAV recording and the plugin state.
+// WireSampler — AudioProcessor: parameters, the engine, the model, WAV recording and the plugin state.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -28,7 +28,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Shell"; }
+    const juce::String getName() const override { return "WireSampler"; }
     bool acceptsMidi() const override { return true; }     // declared, unused in v0.1.0 (a MIDI pedal may start sampling later)
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -52,7 +52,7 @@ public:
     juce::String recordingProblem() const { return recordProblem; }   // of the last one that has stopped: what could not be written; empty = it is whole
     bool isRecording() const { return recording.load(); }
     double recordingSeconds() const;
-    juce::File recordDir;                    // empty = Music/Shell (tests use another)
+    juce::File recordDir;                    // empty = Music/WireSampler (tests use another)
 
     // Declared first so that it is released after every other member (see TimedMessageLock.h)
     std::unique_ptr<ixi::TimedMessageLock> destructionLock;
@@ -100,7 +100,7 @@ private:
     bool lv2Playing = false;
     juce::AudioBuffer<float> inScratch, outScratch;
 
-    juce::TimeSliceThread writerThread { "Shell recorder" };
+    juce::TimeSliceThread writerThread { "WireSampler recorder" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;
     juce::SpinLock writerLock;
     std::atomic<bool> recording { false };

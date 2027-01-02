@@ -1,4 +1,4 @@
-// Shell — the long pieces of the plugin state, kept as text from one state to the next: the movements (of the shapes and of the scenes) and
+// WireSampler — the long pieces of the plugin state, kept as text from one state to the next: the movements (of the shapes and of the scenes) and
 // the sessions of the list. The state is made every second on the message thread, and nearly all of it is the same as the one before
 // (docs/AUDIT.md, 11). While it is made, a mark takes the place of each piece; `finish` puts the pieces in.
 // SPDX-License-Identifier: GPL-3.0-or-later

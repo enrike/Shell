@@ -1,4 +1,4 @@
-// Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 #include "ShellEngine.h"
 
 #include <algorithm>
@@ -1159,7 +1159,7 @@ void ShellEngine::process (const float* inL, const float* inR, float* outL, floa
         r *= 0.5f * mGain;
         if (p.lowCut) { l = cutL.run (l); r = cutR.run (r); }
         limiter.process (&l, &r, 1);   // `latency` late from here on, limited or not
-        // a mono output carries the downmix, metered as heard (the sampler keeps Shell's stereo output)
+        // a mono output carries the downmix, metered as heard (the sampler keeps WireSampler's stereo output)
         const float oL = p.monoOut ? 0.5f * (l + r) : l, oR = p.monoOut ? oL : r;
         outL[i] = oL;
         outR[i] = oR;

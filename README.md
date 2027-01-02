@@ -1,15 +1,15 @@
-# Shell (JUCE / C++)
+# WireSampler (JUCE / C++)
 
-**Shell** is a live looping sampler by [ixi audio](https://www.ixi-audio.net). The sound coming in (an
+**WireSampler** is a live looping sampler by [ixi audio](https://www.ixi-audio.net). The sound coming in (an
 instrument, drums, a microphone) fills eight buffers in turn, each one a loop of a few beats at a common tempo,
 round and round while you play. Every buffer is a small shape on a field: where you put it sets its pitch
 (bottom–top) and its place in the stereo field (left–right), its size is its volume, and each of the points
 (up to four) that you pull out of it adds a copy of the loop, later and at another pitch; its fill colour colours the sound. Shapes
 can be dragged, and their movements recorded and replayed, so the loops keep changing by themselves.
 
-![Shell: the field with the sequence bar at the top and the eight shapes, the shape, sampling and session panel on the right](docs/screenshot.png)
+![WireSampler: the field with the sequence bar at the top and the eight shapes, the shape, sampling and session panel on the right](docs/screenshot.png)
 
-It is a new version of an ixi audio classic. Shell was first made by ixi software in 2003 as a Macromedia Director
+It is a new version of an ixi audio classic: **Shell**, made by ixi software in 2003 as a Macromedia Director
 interface driving a [Pure Data](https://puredata.info) sound engine; this is a native rewrite of its field and
 sound process in C++ with [JUCE](https://juce.com), with the user interface of the other ixi audio apps
 ([Slicer](https://github.com/enrike/Slicer), [Lauki](https://github.com/enrike/Lauki),
@@ -37,7 +37,7 @@ inside a DAW, on Windows, macOS and Linux.
   where it gets to.
 - **The first time**, the eight buffers hold the eight sounds of the original Shell, so Play already sounds. Sampling records over
   them; once cleared they do not come back by themselves.
-- **Import** (SHAPE card, a shape's menu, or drop the file): Shell is a live sampler, and a file is another way to fill a shape's buffer. The next
+- **Import** (SHAPE card, a shape's menu, or drop the file): WireSampler is a live sampler, and a file is another way to fill a shape's buffer. The next
   round of sampling records over it; **Protect** keeps it.
 - **Detune** (SHAPE card): at random, up to ±100 cents around the shape's pitch, another one at every start and every repetition of its loop.
 - **Movement.** Hold Ctrl (Cmd on a Mac) and drag a shape (or one of its points) to record the movement, which then replays in a
@@ -51,9 +51,9 @@ inside a DAW, on Windows, macOS and Linux.
   then slot 2, to the next one, and so on until you stop it. Slots and shapes go round on their own, and a protected shape is
   skipped, so eight slots can feed one shape, or two slots the eight. A dot after the tempo lights up on each beat; the slot that
   records counts down its beats while a red bar falls from its number to its square. A shape keeps its sound until it gets the
-  new one. Source: an input, Shell's own output or both; **Gain** sets the recorded level per source (the
+  new one. Source: an input, WireSampler's own output or both; **Gain** sets the recorded level per source (the
   output starts at +11.8 dB, so sampling it again and again keeps the level).
-- **Play / Stop** (Space). As a plugin, with **Sync to host** on, Shell follows the DAW's tempo and transport and
+- **Play / Stop** (Space). As a plugin, with **Sync to host** on, WireSampler follows the DAW's tempo and transport and
   its slots start on the song's beats.
 - **Full screen** (V, F11 or the last icon of the top bar): only the field, for playing live or projecting; in a plugin the field fills the
   plugin's window. Esc (or V, F11) comes back without stopping the sound.
@@ -82,27 +82,27 @@ Press **Help** in the app for the full description of every control and the shor
 
 ## Download
 
-Tagged versions are published under *Releases* (`Shell-vX.Y.Z-<Linux|macOS|Windows>.zip`); test builds are under
+Tagged versions are published under *Releases* (`WireSampler-vX.Y.Z-<Linux|macOS|Windows>.zip`); test builds are under
 *Actions* → run → *Artifacts*. Each package has the folders `Standalone/`, `VST3/`, `LV2/` (and `AU/` on macOS),
 plus this README and the license.
 
 ## Install
 
-Shell is an audio effect: put it on an audio track (or on a bus fed by a send) and rescan plugins in your DAW. It
+WireSampler is an audio effect: put it on an audio track (or on a bus fed by a send) and rescan plugins in your DAW. It
 records that track's sound; what you hear from it is the loops, never the input itself.
 
-- **Linux:** run `Standalone/Shell` (if it does not start after downloading from *Actions*, make it executable:
-  `chmod +x Standalone/Shell`). Copy `VST3/Shell.vst3` to `~/.vst3/` and `LV2/Shell.lv2` to `~/.lv2/` (or
+- **Linux:** run `Standalone/WireSampler` (if it does not start after downloading from *Actions*, make it executable:
+  `chmod +x Standalone/WireSampler`). Copy `VST3/WireSampler.vst3` to `~/.vst3/` and `LV2/WireSampler.lv2` to `~/.lv2/` (or
   `/usr/lib/vst3/`, `/usr/lib/lv2/` for all users).
-- **Windows:** run `Standalone/Shell.exe`. Copy `VST3/Shell.vst3` to `C:\Program Files\Common Files\VST3\` and
-  `LV2/Shell.lv2` to `%APPDATA%\LV2\`. The files are not signed: SmartScreen may warn the first time
+- **Windows:** run `Standalone/WireSampler.exe`. Copy `VST3/WireSampler.vst3` to `C:\Program Files\Common Files\VST3\` and
+  `LV2/WireSampler.lv2` to `%APPDATA%\LV2\`. The files are not signed: SmartScreen may warn the first time
   (*More info* → *Run anyway*).
-- **macOS:** drag `Standalone/Shell.app` to `/Applications`, copy `VST3/Shell.vst3` to
-  `~/Library/Audio/Plug-Ins/VST3/`, `AU/Shell.component` to `~/Library/Audio/Plug-Ins/Components/` (Logic,
-  GarageBand…) and `LV2/Shell.lv2` to `~/Library/Audio/Plug-Ins/LV2/`. The builds are not notarized yet, so macOS
+- **macOS:** drag `Standalone/WireSampler.app` to `/Applications`, copy `VST3/WireSampler.vst3` to
+  `~/Library/Audio/Plug-Ins/VST3/`, `AU/WireSampler.component` to `~/Library/Audio/Plug-Ins/Components/` (Logic,
+  GarageBand…) and `LV2/WireSampler.lv2` to `~/Library/Audio/Plug-Ins/LV2/`. The builds are not notarized yet, so macOS
   says it "cannot be opened" or "is damaged", and a DAW may fail to load the plugins: remove the download
   quarantine once, in Terminal, then rescan the plugins:
-  `xattr -dr com.apple.quarantine /Applications/Shell.app ~/Library/Audio/Plug-Ins/VST3/Shell.vst3 ~/Library/Audio/Plug-Ins/Components/Shell.component ~/Library/Audio/Plug-Ins/LV2/Shell.lv2`
+  `xattr -dr com.apple.quarantine /Applications/WireSampler.app ~/Library/Audio/Plug-Ins/VST3/WireSampler.vst3 ~/Library/Audio/Plug-Ins/Components/WireSampler.component ~/Library/Audio/Plug-Ins/LV2/WireSampler.lv2`
   (on macOS 15 Sequoia and later, right-click > Open no longer opens an unsigned app: use the command above, or
   *Open Anyway* in *System Settings → Privacy & Security* after the first try).
 
@@ -119,7 +119,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 ```
 
-Results end up in `build/Shell_artefacts/Release/{Standalone,VST3,AU,LV2}`.
+Results end up in `build/WireSampler_artefacts/Release/{Standalone,VST3,AU,LV2}`.
 For a universal macOS build add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`.
 
 On Linux, install first:
@@ -137,7 +137,7 @@ ctest --test-dir build -C Release
 scripts/run-gui-tests.sh ctest --test-dir build   # on a headless Linux box (needs xvfb and openbox)
 scripts/asan-build.sh                             # the tests with AddressSanitizer + UndefinedBehaviorSanitizer
 scripts/tsan-build.sh . build-tsan shell_plugin_tests   # the plugin test with ThreadSanitizer
-scripts/full-screen-check.sh openbox <Standalone/Shell> Shell out/   # full screen with a window manager (or kwin)
+scripts/full-screen-check.sh openbox <Standalone/WireSampler> WireSampler out/   # full screen with a window manager (or kwin)
 ```
 
 ## Building on GitHub (Windows / macOS / Linux)
@@ -210,11 +210,11 @@ in `CMakeLists.txt`.
 
 Copyright (C) 2026 ixi audio (www.ixi-audio.net)
 
-Shell is free software: you can redistribute it and/or modify it under the terms of the
+WireSampler is free software: you can redistribute it and/or modify it under the terms of the
 **GNU General Public License** as published by the Free Software Foundation, either
 **version 3** of the License, or (at your option) any later version. See [`LICENSE`](LICENSE).
 
-Shell is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+WireSampler is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
 even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
 Third-party code used by the builds keeps its own license:

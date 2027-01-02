@@ -1,4 +1,4 @@
-// Shell — a recorded movement with a few points to drag (Edit Paths). A recording has tens of points a second; the handles are the few that give the
+// WireSampler — a recorded movement with a few points to drag (Edit Paths). A recording has tens of points a second; the handles are the few that give the
 // line its form. Moving one takes the line along up to the handles next to it, softly, so the gesture stays: it changes where it goes, not when.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once

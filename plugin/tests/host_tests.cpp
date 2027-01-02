@@ -1,7 +1,7 @@
-// Shell — test host (from the ixi template): loads the built VST3 and LV2 binaries and exercises them like a
+// WireSampler — test host (from the ixi template): loads the built VST3 and LV2 binaries and exercises them like a
 // DAW would: configuration changes, parameters, a state with a shape and a sound by path, the host's transport
 // (Sync to Host) and Play / Stop as an automated parameter, the editor in a real window.
-// Usage: shell_host_tests <path/Shell.vst3> <path/Shell.lv2>
+// Usage: shell_host_tests <path/WireSampler.vst3> <path/WireSampler.lv2>
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -36,7 +36,7 @@ static File makeTone (const File& dir)
 static MemoryBlock makeState (const File& wavFile)
 {
     auto session = std::make_unique<DynamicObject>();
-    session->setProperty ("app", "Shell");
+    session->setProperty ("app", "WireSampler");
     session->setProperty ("version", 1);
     Array<var> shapes;
     for (int i = 0; i < 8; ++i)
@@ -191,7 +191,7 @@ struct Runner : private Timer
         const bool instrument = d.isInstrument
             || (d.pluginFormatName == "LV2"
                 && File (paths[current]).getChildFile ("dsp.ttl").loadFileAsString().contains ("InstrumentPlugin"));
-        check (d.name == "Shell" && ! instrument, "name '" + d.name + "', an effect, not an instrument (" + d.pluginFormatName + ")");
+        check (d.name == "WireSampler" && ! instrument, "name '" + d.name + "', an effect, not an instrument (" + d.pluginFormatName + ")");
         String err;
         inst = formats.createPluginInstance (d, 48000, 512, err);
         if (inst != nullptr) { head = {}; head.playing = false; inst->setPlayHead (&head); }

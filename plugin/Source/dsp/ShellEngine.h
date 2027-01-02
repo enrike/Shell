@@ -1,6 +1,6 @@
-// Shell — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — sound engine. SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Eight shapes, each with its own stereo buffer. A buffer loops all the time while Shell plays: the shape's x sets
+// Eight shapes, each with its own stereo buffer. A buffer loops all the time while WireSampler plays: the shape's x sets
 // its pan, its y its pitch, its size its volume and its points (0 to 4, pulled out of a starting point) as many
 // copies of the loop, later and at other pitches. The sampler goes round the slots of the sequence bar that are on, each for as many beats as
 // it is long, records them into memory and gives each recording, once complete, to the next shape that is not locked, in order (docs/ORIGINAL.md §3, docs/DESIGN.md §2-3). Recorded movement paths replay here too, so
@@ -35,7 +35,7 @@
 
 namespace shell
 {
-// the guide's pitch grid (templates/snippets/PitchGrid.h, namespace ixi), used here as Shell's own names
+// the guide's pitch grid (templates/snippets/PitchGrid.h, namespace ixi), used here as WireSampler's own names
 using ixi::PitchGrid;
 using ixi::kNumPitchGrids;
 using ixi::kPitchGridIds;
@@ -92,7 +92,7 @@ constexpr float MIN_DB = -60.0f, MAX_DB = 6.0f;   // volumes in dB, as the other
 enum class RecSource { Input1 = 0, Input2 = 1, Input12 = 2, Output = 3, InputPlusOutput = 4 };
 constexpr int kNumRecSources = 5;
 inline constexpr const char* kRecSourceNames[kNumRecSources] = {
-    "Input 1", "Input 2", "Input 1+2 (stereo)", "Shell output", "Input + Shell output" };
+    "Input 1", "Input 2", "Input 1+2 (stereo)", "WireSampler output", "Input + WireSampler output" };
 inline constexpr const char* kRecSourceIds[kNumRecSources] = { "in1", "in2", "in12", "out", "inout" };
 /** SAMPLING's Gain (dB), one value per source, applied before the meter (owner, 2026-12-24, from
     Circles). The output's default makes up what a shape loses when it plays a buffer at the default volume in the
@@ -176,7 +176,7 @@ struct BufferSlots
 /** Overdub: what was there goes down this much at every recording over it, so that it can go on for ever without ending up too loud. */
 constexpr float OVERDUB_KEEP = 0.85f;
 
-/** Without an audio input there is only Shell's own output to sample: silence would take the place of the loops, one after another. */
+/** Without an audio input there is only WireSampler's own output to sample: silence would take the place of the loops, one after another. */
 inline bool canSample (RecSource source, int numInputs) noexcept { return numInputs > 0 || source == RecSource::Output || source == RecSource::InputPlusOutput; }
 
 struct Params

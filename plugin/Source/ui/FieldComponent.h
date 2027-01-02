@@ -1,4 +1,4 @@
-// Shell — the field: background, guides (pitch lines), the sequence bar (as the original), the eight shapes,
+// WireSampler — the field: background, guides (pitch lines), the sequence bar (as the original), the eight shapes,
 // selection and the mouse (docs/DESIGN.md §2, §5). The whole field is the stage: positions are normalised and sizes
 // are in height units (the field is FIELD_H units high, the original's 600 px stage).
 // SPDX-License-Identifier: GPL-3.0-or-later

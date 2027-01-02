@@ -1,4 +1,4 @@
-// Shell — files that are there whole, or not at all: written beside their place as `<name>.part`, looked at, and only then given their
+// WireSampler — files that are there whole, or not at all: written beside their place as `<name>.part`, looked at, and only then given their
 // name. JUCE's replaceWithText and its WAV writer do not say that the disk is full (docs/AUDIT.md, 3).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once

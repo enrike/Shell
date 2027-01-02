@@ -1,4 +1,6 @@
-# Shell — working rules
+# WireSampler — working rules
+
+(Called Shell until 2027-01-02, after the original of 2003. The repository keeps its address, `enrike/Shell`, until the owner renames it; in the code, the namespace `shell`, `ShellEngine`... keep their names.)
 
 - Everything in the project (code, comments, docs, commit messages) is in English; the chat with the owner is in Spanish.
 - Change only what the request affects. Keep `docs/STATUS.md` up to date.
@@ -38,11 +40,11 @@
   check: the Release is created only if every build passes (merging no longer builds `main`).
 - **Before the merge of the release branch, a manual full build of it** (owner, 26 Dec 2026); nobody has to ask for it. Until it passes: no merge, and no
   "now you can tag". Check that the run was not cancelled by a push.
-- Before tagging, the version in `CMakeLists.txt` (`project(Shell VERSION ...)`, what DAWs show) must match the tag;
+- Before tagging, the version in `CMakeLists.txt` (`project(WireSampler VERSION ...)`, what DAWs show) must match the tag;
   change it on a branch and merge it first.
 - Versions (same scheme in every ixi app): `vX.Y.Z`, semantic versioning, v0.x.y until the owner considers the app finished
-  (then v1.0.0). Keep `project(Shell VERSION X.Y.Z)` in CMakeLists.txt equal to the tag (it is what DAWs show).
-  Release title "Shell vX.Y.Z"; packages `Shell-vX.Y.Z-<Linux|macOS|Windows>.zip`, same contents and layout
+  (then v1.0.0). Keep `project(WireSampler VERSION X.Y.Z)` in CMakeLists.txt equal to the tag (it is what DAWs show).
+  Release title "WireSampler vX.Y.Z"; packages `WireSampler-vX.Y.Z-<Linux|macOS|Windows>.zip`, same contents and layout
   in every ixi app (JUCE's artefact folders + LICENSE + README; install notes in the README). The UI shows "v" + that version next to the title (`SHELL_VERSION`, set
   from CMake), same in every ixi app.
 - macOS packages are unsigned until the Apple secrets exist (`docs/macos-signing.md`): say so in the Release notes.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# ixi audio — writes Shell's four presets (guide §5 "Presets") to presets/*.json.
-# They are Shell sessions (the same keys, in the same order, as Model::toSessionJson) without the per-shape
+# ixi audio — writes WireSampler's four presets (guide §5 "Presets") to presets/*.json.
+# They are WireSampler sessions (the same keys, in the same order, as Model::toSessionJson) without the per-shape
 # `buffer` and without `image`, so loading one keeps every shape's sound and the background image.
-# The plugin test checks that Shell writes each one back unchanged (it is a session of the app).
+# The plugin test checks that WireSampler writes each one back unchanged (it is a session of the app).
 # Usage: python3 scripts/make-presets.py      (then build: the presets go into the binary)
 import json, math, os
 
@@ -46,7 +46,7 @@ def session (settings, shapes, beats, master=0.0):
          "pitchGrid": settings.get ("grid", "off"), "scale": settings.get ("scale", "minpenta"),
          "pitchOn": True, "limiter": True, "smoothLoops": True, "backgroundColor": "#ffffff", "guides": True, "sequenceVisible": True}
     assert len (shapes) == 8 and len (beats) == 8
-    return {"app": "Shell", "version": 1, "savedAt": "2026-12-24T00:00:00.000Z", "pointsAcross": "sound", "settings": s,
+    return {"app": "WireSampler", "version": 1, "savedAt": "2026-12-24T00:00:00.000Z", "pointsAcross": "sound", "settings": s,
             "shapes": shapes, "sequence": [{"beats": b, "on": True} for b in beats], "selected": [], "shown": 0}
 
 

@@ -1,4 +1,4 @@
-// Shell — model (message thread): the eight shapes, the sequence, the buffers, the selection, sessions and the
+// WireSampler — model (message thread): the eight shapes, the sequence, the buffers, the selection, sessions and the
 // bridge to the engine. Lives in the AudioProcessor, so it survives closing the editor (docs/DESIGN.md §4).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
@@ -175,7 +175,7 @@ public:
     bool squareVisible = true;               // Hide Square (Q): the window with the shown shape's square, over the field
     bool sequenceVisible = true;             // Hide Sequence (S): the bar is neither drawn nor clickable
     /** The folding cards (guide §3): open or closed, kept in the plugin state, not in sessions. SAMPLING never folds;
-        SETTINGS starts closed in Shell (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
+        SETTINGS starts closed in WireSampler (owner, 2026-12-24: the panel fits at 1280 x 960 with the background image rows). */
     bool sessionsOpen = false, settingsOpen = false, shapeOpen = true, scenesOpen = true;
     static constexpr juce::Point<float> OWN_PLACE { -1.0f, -1.0f };
     juce::Point<float> squareAt = OWN_PLACE; // where the user has put the points' window, 0..1 of the room in the field (plugin state)
@@ -374,7 +374,7 @@ public:
     void stepScene();                              // the timer does it, 30 times a second, or 15 in the long ones
 
     // ---- sessions (ixi::SessionStore) and plugin state ----
-    ixi::SessionStore store { "Shell" };
+    ixi::SessionStore store { "WireSampler" };
     juce::var toSessionJson (const juce::File& bufferDir = {}, const juce::String& bufferPrefix = {}, bool background = false);
     bool applySessionJson (const juce::var& data, const juce::File& sessionFile);
     juce::String saveSessionTo (const juce::File& f);   // writes the buffers next to it; returns the toast message
@@ -390,16 +390,18 @@ public:
     void newSession();
     void resetToDefault();
     juce::ValueTree toValueTree (StateText& text, bool forHost);   // its long pieces are in `text`
-    /** The recordings that the last state written names: files that only Shell knows of until it is given to someone. */
+    /** The recordings that the last state written names: files that only WireSampler knows of until it is given to someone. */
     const juce::StringArray& filesInState() const { return stateFiles; }
     void keepFiles (const juce::StringArray& given);    // in a state that the host has: never deleted from here on
     void dropFiles (const juce::StringArray& named);    // the recordings written and replaced since, that nobody has been given; not those named
     void fromValueTree (const juce::ValueTree& v);
-    juce::File stateFolder() const;                // Music/Shell/state
-    juce::File stateDir;                           // empty = Music/Shell/state (tests use another)
+    juce::File stateFolder() const;                // Music/WireSampler/state
+    bool inStateFolder (const juce::File&) const;
+    juce::File oldStateFolder;                     // empty = Music/Shell/state (tests use another)
+    juce::File stateDir;                           // empty = Music/WireSampler/state (tests use another)
     juce::String instanceId = juce::Uuid().toString();
     /** The app on its own: its recordings have a folder apart (state/standalone), of which only its last state knows, so that the ones it no longer names can go to the trash as it opens;
-        and so can the ones that a session has replaced. In a host nothing is tidied: a project that Shell does not know of may be using them (owner, 2027-01-01). */
+        and so can the ones that a session has replaced. In a host nothing is tidied: a project that WireSampler does not know of may be using them (owner, 2027-01-01). */
     void setStandalone();
     bool isStandalone() const { return standaloneLock != nullptr; }
     std::function<bool (const juce::File&)> toTrash = [] (const juce::File& f) { return f.moveToTrash(); };   // false: it stays where it was (the tests use another)
@@ -448,7 +450,7 @@ private:
     void seeRecordings();
     std::vector<int> recordedIn;                          // the shapes whose last sound is a recording, the last one at the end (Undo)
     std::array<uint32_t, NUM_SHAPES> seenPlaced {};
-    std::unique_ptr<juce::InterProcessLock> standaloneLock;   // while it lives, no other Shell tidies its folder
+    std::unique_ptr<juce::InterProcessLock> standaloneLock;   // while it lives, no other WireSampler tidies its folder
     bool tidyWhenLoaded = false;
     void tidyStandalone();
     juce::Array<juce::File> soundsInUse() const;
@@ -458,7 +460,7 @@ private:
     void writeLater (const BufferData& b, int len, const juce::File& f);
     void wroteLater (bool ok);
     struct Written { juce::File file; uint64_t id = 0; uint32_t version = 0; bool given = false; };
-    std::vector<Written> written;                  // the files of this Shell's state that may still be deleted, or be of use again (Undo)
+    std::vector<Written> written;                  // the files of this WireSampler's state that may still be deleted, or be of use again (Undo)
     juce::StringArray stateFiles;
     juce::uint32 writeFailedAt = 0;                // 0: the last one went well
     juce::String waitingProblem;
@@ -494,8 +496,8 @@ private:
     std::array<uint32_t, NUM_SHAPES> shownVersions {};
     std::array<uint64_t, NUM_SHAPES> shownIds {};   // BufferData::id with the version: a new buffer can have the same version
 
-    juce::ThreadPool loader { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell loader") };
-    juce::ThreadPool writer { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("Shell writer") };   // the recordings of a state (FilesOnTheWay)
+    juce::ThreadPool loader { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("WireSampler loader") };
+    juce::ThreadPool writer { juce::ThreadPoolOptions {}.withNumberOfThreads (1).withThreadName ("WireSampler writer") };   // the recordings of a state (FilesOnTheWay)
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (Model)
     JUCE_DECLARE_NON_COPYABLE (Model)

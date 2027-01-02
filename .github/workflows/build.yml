@@ -1,4 +1,4 @@
-# Shell — CI on demand (same rule in every ixi app, see the ixi-juce-guide):
+# WireSampler — CI on demand (same rule in every ixi app, see the ixi-juce-guide):
 #   - push to a work branch (only when the owner wants to try a build): Linux Standalone only,
 #     no plugins, no tests, no pluginval (the full tests run in the Claude session);
 #   - push to main and pull requests: nothing;
@@ -63,7 +63,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      ARTEFACTS: build/Shell_artefacts/Release
+      ARTEFACTS: build/WireSampler_artefacts/Release
       FULL: ${{ needs.plan.outputs.full }}
     steps:
       - uses: actions/checkout@v6
@@ -93,7 +93,7 @@ jobs:
           if [ "$FULL" = true ]; then
             cmake --build build --config Release --parallel 4
           else
-            cmake --build build --config Release --parallel 4 --target Shell_Standalone
+            cmake --build build --config Release --parallel 4 --target WireSampler_Standalone
           fi
 
       - name: Tests
@@ -109,9 +109,9 @@ jobs:
       - name: Check universal binary (macOS)
         if: runner.os == 'macOS'
         run: |
-          lipo -info "$ARTEFACTS/Standalone/Shell.app/Contents/MacOS/Shell"
-          lipo -info "$ARTEFACTS/VST3/Shell.vst3/Contents/MacOS/Shell"
-          lipo "$ARTEFACTS/VST3/Shell.vst3/Contents/MacOS/Shell" -verify_arch arm64 x86_64
+          lipo -info "$ARTEFACTS/Standalone/WireSampler.app/Contents/MacOS/WireSampler"
+          lipo -info "$ARTEFACTS/VST3/WireSampler.vst3/Contents/MacOS/WireSampler"
+          lipo "$ARTEFACTS/VST3/WireSampler.vst3/Contents/MacOS/WireSampler" -verify_arch arm64 x86_64
 
       - name: pluginval (VST3)
         if: env.FULL == 'true'
@@ -125,7 +125,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pluginval" && cd "$RUNNER_TEMP/pluginval"
           curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/$zipname"
           if [ "$RUNNER_OS" = Windows ]; then 7z x -y pv.zip > /dev/null; else unzip -q -o pv.zip; fi   # no unzip on Windows runners
-          plugin="$GITHUB_WORKSPACE/$ARTEFACTS/VST3/Shell.vst3"
+          plugin="$GITHUB_WORKSPACE/$ARTEFACTS/VST3/WireSampler.vst3"
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "$exe"); else run=("$exe"); fi
           "${run[@]}" --strictness-level 5 --timeout-ms 300000 --validate "$plugin"
 
@@ -140,12 +140,12 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: bash packaging/macos-sign.sh "$ARTEFACTS"
 
-      # Same packages as the other ixi apps: Shell-<branch or tag>-<platform>/ with JUCE's artefact folders, LICENSE and README
+      # Same packages as the other ixi apps: WireSampler-<branch or tag>-<platform>/ with JUCE's artefact folders, LICENSE and README
       - name: Package
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME//\//-}"          # branch or tag, / -> -
-          PKG="Shell-${VERSION}-${{ matrix.name }}"   # e.g. Shell-v0.1.0-Linux, Shell-first-version-Linux
+          PKG="WireSampler-${VERSION}-${{ matrix.name }}"   # e.g. WireSampler-v0.1.0-Linux, WireSampler-first-version-Linux
           mkdir -p "dist/$PKG"
           # Branch builds: Standalone only (JUCE creates empty VST3/LV2 folders at configure time)
           if [ "$FULL" = true ]; then formats="Standalone VST3 AU LV2"; else formats="Standalone"; fi
@@ -196,7 +196,7 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Shell $GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "WireSampler $GITHUB_REF_NAME" --generate-notes
           fi
       - name: macOS notes in the Release (unsigned builds)
         # Every Release says how to open the unsigned macOS packages (ixi guide §8), so nobody pastes it by hand.
@@ -221,6 +221,6 @@ jobs:
 
             The same command works for the app: `xattr -dr com.apple.quarantine /path/to/@APP@.app`.
           EOF
-          sed -i "s/@APP@/Shell/g" macos.md
+          sed -i "s/@APP@/WireSampler/g" macos.md
           { printf '%s\n\n' "$body"; cat macos.md; } > notes.md
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md

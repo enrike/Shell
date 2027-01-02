@@ -1,4 +1,4 @@
-# Shell — ixi audio. SPDX-License-Identifier: GPL-3.0-or-later
+# WireSampler — ixi audio. SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.22)
 
 # macOS: minimum version (CI builds a universal binary with -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64")
@@ -6,12 +6,12 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 # Windows: static C++ runtime (no Visual C++ redistributable needed)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(Shell VERSION 0.1.0 LANGUAGES C CXX)
+project(WireSampler VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# JUCE 9.0.6 (AGPLv3 for open-source projects, compatible with Shell's GPLv3).
+# JUCE 9.0.6 (AGPLv3 for open-source projects, compatible with WireSampler's GPLv3).
 # A local checkout: -DJUCE_DIR=/path/to/JUCE, otherwise it is downloaded.
 set(JUCE_DIR "" CACHE PATH "Path to a local JUCE checkout (optional)")
 if(JUCE_DIR)
@@ -31,13 +31,13 @@ if(APPLE)
     list(APPEND SHELL_FORMATS AU)
 endif()
 
-juce_add_plugin(Shell
-    PRODUCT_NAME                 "Shell"
+juce_add_plugin(WireSampler
+    PRODUCT_NAME                 "WireSampler"
     COMPANY_NAME                 "ixi audio"
     COMPANY_WEBSITE              "https://www.ixi-audio.net"
-    BUNDLE_ID                    "net.ixi-audio.shell"
+    BUNDLE_ID                    "net.ixi-audio.wiresampler"
     PLUGIN_MANUFACTURER_CODE     Ixia
-    PLUGIN_CODE                  Shel
+    PLUGIN_CODE                  Wsam
     FORMATS                      ${SHELL_FORMATS}
     IS_SYNTH                     FALSE    # an audio effect: it records its input (docs/DESIGN.md §1)
     NEEDS_MIDI_INPUT             TRUE     # declared, unused in v0.1.0 (a MIDI pedal may start sampling later)
@@ -45,13 +45,13 @@ juce_add_plugin(Shell
     IS_MIDI_EFFECT               FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS  TRUE
     MICROPHONE_PERMISSION_ENABLED TRUE    # the sampler records the audio input (Standalone on macOS)
-    MICROPHONE_PERMISSION_TEXT   "Shell records the audio input into its loops when you sample."
+    MICROPHONE_PERMISSION_TEXT   "WireSampler records the audio input into its loops when you sample."
     VST3_CATEGORIES              Fx Sampler
     AU_MAIN_TYPE                 kAudioUnitType_MusicEffect
-    LV2URI                       "https://www.ixi-audio.net/plugins/shell"
+    LV2URI                       "https://www.ixi-audio.net/plugins/wiresampler"
     COPY_PLUGIN_AFTER_BUILD      FALSE)
 
-juce_generate_juce_header(Shell)
+juce_generate_juce_header(WireSampler)
 
 set(SHELL_SOURCES
     plugin/Source/dsp/ShellEngine.cpp
@@ -64,8 +64,8 @@ set(SHELL_SOURCES
     plugin/Source/ui/HelpOverlay.cpp
     plugin/Source/ixi/standalone/FullScreen.cpp)
 # own Standalone app (Options menu = Audio/MIDI Settings only); compiles to nothing outside the Standalone
-target_sources(Shell PRIVATE ${SHELL_SOURCES} plugin/Source/StandaloneApp.cpp)
-target_include_directories(Shell PRIVATE plugin/Source)
+target_sources(WireSampler PRIVATE ${SHELL_SOURCES} plugin/Source/StandaloneApp.cpp)
+target_include_directories(WireSampler PRIVATE plugin/Source)
 
 juce_add_binary_data(ShellAssets SOURCES plugin/Resources/ixi_logo.png
     # the original's eight sounds, for the first time it is opened (guide section 4)
@@ -93,13 +93,13 @@ set(SHELL_DEFINITIONS
     JUCE_USE_OGGVORBIS=1
     JUCE_REPORT_APP_USAGE=0
     SHELL_VERSION="${PROJECT_VERSION}")   # shown next to the title (same as the tag, see CLAUDE.md)
-target_compile_definitions(Shell PUBLIC ${SHELL_DEFINITIONS} JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+target_compile_definitions(WireSampler PUBLIC ${SHELL_DEFINITIONS} JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
 # Linux Standalone: JACK as well as ALSA (ixi-juce-guide §4). JUCE loads libjack at run time.
 if(UNIX AND NOT APPLE)
-    target_compile_definitions(Shell PUBLIC JUCE_JACK=1)
+    target_compile_definitions(WireSampler PUBLIC JUCE_JACK=1)
 endif()
 
-target_link_libraries(Shell
+target_link_libraries(WireSampler
     PRIVATE
         ShellAssets
         juce::juce_audio_utils
@@ -110,7 +110,7 @@ target_link_libraries(Shell
         juce::juce_recommended_warning_flags)
 
 if(MSVC)
-    target_compile_options(Shell PRIVATE /utf-8)
+    target_compile_options(WireSampler PRIVATE /utf-8)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ if(SHELL_BUILD_TESTS)
     target_sources(shell_plugin_tests PRIVATE plugin/tests/plugin_tests.cpp ${SHELL_SOURCES})
     target_include_directories(shell_plugin_tests PRIVATE plugin/Source)
     target_compile_definitions(shell_plugin_tests PRIVATE ${SHELL_DEFINITIONS}
-        JUCE_STANDALONE_APPLICATION=1 JucePlugin_Name="Shell" JucePlugin_VersionString="${PROJECT_VERSION}"
+        JUCE_STANDALONE_APPLICATION=1 JucePlugin_Name="WireSampler" JucePlugin_VersionString="${PROJECT_VERSION}"
         SHELL_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/plugin/tests/data")
     target_link_libraries(shell_plugin_tests PRIVATE ShellAssets
         juce::juce_audio_utils juce::juce_audio_formats
@@ -153,8 +153,8 @@ if(SHELL_BUILD_TESTS)
     target_link_libraries(shell_host_tests PRIVATE
         juce::juce_audio_processors juce::juce_audio_formats juce::juce_gui_basics
         juce::juce_recommended_config_flags)
-    add_dependencies(shell_host_tests Shell_VST3 Shell_LV2)
+    add_dependencies(shell_host_tests WireSampler_VST3 WireSampler_LV2)
     add_test(NAME host_vst3_lv2 COMMAND shell_host_tests
-        "$<GENEX_EVAL:$<TARGET_PROPERTY:Shell_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
-        "$<GENEX_EVAL:$<TARGET_PROPERTY:Shell_LV2,JUCE_PLUGIN_ARTEFACT_FILE>>")
+        "$<GENEX_EVAL:$<TARGET_PROPERTY:WireSampler_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
+        "$<GENEX_EVAL:$<TARGET_PROPERTY:WireSampler_LV2,JUCE_PLUGIN_ARTEFACT_FILE>>")
 endif()
