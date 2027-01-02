@@ -1,6 +1,6 @@
 # WireSampler — working rules
 
-(Called Shell until 2027-01-02, after the original of 2003. The repository keeps its address, `enrike/Shell`, until the owner renames it; in the code, the namespace `shell`, `ShellEngine`... keep their names.)
+(Called Shell until 2027-01-02, after the original of 2003. The repository was `enrike/Shell`; a session started before the change still reaches it only by that name. In the code, the namespace `shell`, `ShellEngine`... keep their names.)
 
 - Everything in the project (code, comments, docs, commit messages) is in English; the chat with the owner is in Spanish.
 - Change only what the request affects. Keep `docs/STATUS.md` up to date.
@@ -10,13 +10,13 @@
   push builds the Linux Standalone only (no plugins, tests, pluginval or other platforms; the full tests run here).
   Pushes to `main` and pull requests build nothing. The full build (three platforms, every format, tests,
   pluginval) runs only for a `v*` tag, on the release branch before it, or when the owner asks for it (manual run: `gh api -X POST
-  repos/enrike/Shell/actions/workflows/build.yml/dispatches -f ref=<branch>`; only one system: `-f 'inputs[platform]=Windows'`). Cosmetic and minor changes are not
+  repos/enrike/WireSampler/actions/workflows/build.yml/dispatches -f ref=<branch>`; only one system: `-f 'inputs[platform]=Windows'`). Cosmetic and minor changes are not
   pushed just to build them: build and test them here, show a screenshot crop, and let them go with the next batch
   worth trying or with the merge. Give the owner the direct artifact link of the run when it finishes and, in the same message (a Release too),
   a short numbered list of what to check: what to do and what should happen; first what could not be tried in the session.
 - Tell the user when to raise the session's effort (engine, large panel work, a fault hard to find) and when to lower it again (all the rest: medium). Their quota is limited.
 - Merge only when the owner asks for it, after testing: open and merge the PR with the REST API (`gh api
-  repos/enrike/Shell/pulls` and `.../pulls/<n>/merge`; `gh pr` uses GraphQL, which is blocked here), then update
+  repos/enrike/WireSampler/pulls` and `.../pulls/<n>/merge`; `gh pr` uses GraphQL, which is blocked here), then update
   `main` locally and start the next branch from it. Never merge without the owner's word. If the merge is blocked
   from the session, tell the owner and let them do it.
 - Same rules as the other ixi apps; shared decisions live in https://github.com/enrike/ixi-juce-guide (read it first,
