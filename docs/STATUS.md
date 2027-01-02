@@ -212,7 +212,7 @@ docs/DESIGN.md.
 
 ## Next
 
-Guide: 9912ebc (branch `session-sounds`, 2027-01-01; `templates/scripts/check-guide.sh`: in line)
+Guide: 5389f9e (branch `wiresampler`, 2027-01-02; `templates/scripts/check-guide.sh`: in line)
 
 Where this stopped (2026-12-25): `session-presets` is merged into `main` (fb3b824). The full build of `main` passed on
 Linux, macOS and Windows with tests and pluginval (run 51841948537). Then branch **`esc-keyboard`** (from `main`; guide
@@ -280,4 +280,6 @@ and over all the points, the dragged one on top; "rec" too. The point itself kee
 Tried here with g++ 13 (plugin tests, pictures looked at); then g++ 11 and ASan/UBSan
 (plugin tests; the engine did not change), engine and host tests: clean. Merged into `main` (2027-01-02). The owner does not need to try it.
 
-The name: the owner is looking for another one before v0.1.0; nothing is renamed until they decide.
+Branch **`wiresampler`** (2027-01-02): the app is called **WireSampler** (owner; DECISIONS "The name"). Tried by the owner (run 53268252183), merged into `main`. Plugin tests with g++ 13, g++ 11 and ASan/UBSan,
+engine at 48 kHz and host tests: clean. Shell's settings taken over in the real standalone too. To tell the guide session (it was closed): the new name, and how the rename was done (DECISIONS).
+`docs/screenshot.png` is still an old one with the name Shell: take another (the tests' picture shows SCENES, which is hidden). To do before v0.1.0: the owner renames the repository (or not), the full build of the three systems, the notes.

@@ -1,4 +1,4 @@
-# Shell — app structure (proposal, 2026-12-17)
+# WireSampler — app structure (proposal, 2026-12-17)
 
 How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit in the common ixi app template
 (ixi-juce-guide). Decisions already taken are in `docs/DECISIONS.md`; this proposal waits for the owner's OK.
@@ -9,9 +9,9 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   AU on macOS, `JUCE_JACK=1` on Linux, static MSVC runtime), `plugin/Source/` (`dsp/`, `ui/`, `ixi/` copied from the
   guide's templates), `plugin/Resources/` (ixi logo), `plugin/tests/`, `packaging/`, `scripts/`, `docs/`,
   `.github/workflows/build.yml` from the guide.
-- `PRODUCT_NAME "Shell"`, `BUNDLE_ID net.ixi-audio.shell`, `PLUGIN_CODE Shel`,
-  `LV2URI https://www.ixi-audio.net/plugins/shell`, `project(Shell VERSION 0.1.0)`.
-- **Plugin type (decision 17): audio effect.** Shell records its input, so it goes on a track (or a bus fed by a
+- `PRODUCT_NAME "WireSampler"`, `BUNDLE_ID net.ixi-audio.wiresampler`, `PLUGIN_CODE Wsam`,
+  `LV2URI https://www.ixi-audio.net/plugins/wiresampler`, `project(WireSampler VERSION 0.1.0)`.
+- **Plugin type (decision 17): audio effect.** WireSampler records its input, so it goes on a track (or a bus fed by a
   send) like an effect: stereo in, stereo out, VST3 "Fx", LV2 effect, AU **`aumf`** (music effect: an effect that
   can also receive MIDI, so a MIDI pedal to start sampling can be added later without changing the plugin type).
   MIDI input declared and unused in v0.1.0. The input is never sent to the output (as the original): what you hear
@@ -33,7 +33,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (guide): a ring at the same time.
 - **Sequence bar, identical to the original** (decision 3): a strip at the top of the field, drawn over it. On the
   left `sample →` (click = sampling on / off, red while on) and `120 bpm` (drag up / down to change the BPM, as the
-  original), with a dot that lights up on each beat while Shell plays (silent metronome; red while sampling); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
+  original), with a dot that lights up on each beat while WireSampler plays (silent metronome; red while sampling); then the eight slots: 13-unit squares, grey outline on solid white (owner, 2026-12-29; an off slot too), each dragged vertically inside a band of 105 units
   (the original's y 35…140 of 600), the lower the longer, **1–12 beats** (`integer ((y − top) × 0.1 + 1)`, as the
   original's drag), the number of beats above it (while it records, the beats left, in red); right-click = slot off (30 %) / on. Under the tempo, `beat bar`:
   what the numbers count (owner, 2026-12-30; `Model::slotBars`, a bar = 4 beats; key `sequenceUnit`, only when "bar"). A recording starts on
@@ -55,7 +55,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **x → pan**: a balance that keeps the stereo image (both channels in the middle, the far side fades out).
 - **Volume = size**: each shape has a volume 0–1 (`gain = v³`), drawn as its size (0.4–1.15 × 32 units); mouse
   wheel over a shape (over a selected one: every selected shape) or the SHAPE card's Volume slider.
-- **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while Shell plays it draws the
+- **Playhead and oscilloscope**: a line under each shape, grey, red up to the play position in its region; while WireSampler plays it draws the
   last 25 ms of that shape (copies, fill and volume in, before pan and master; `Status::scope`, 11 kHz, from a rising zero). Straight when
   stopped or silent. Over the shape when there is no room under it (`playheadY`). 30 frames a second while a shape sounds, 60 while one moves, 15 otherwise.
 - **Fill, rotation** (owner, second round of the review, 2026-12-18): a shape's **fill** (a colour with alpha, none by default) is drawn inside the shape (without points, its box); its **rotation** (0…360°, clockwise; the wheel goes on round; owner, 2026-12-31: 0 at the left, as the other sliders; an older session's −60 is 300)
@@ -91,7 +91,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   (`finishRecording`): the shape keeps its sound until that moment, the old one fades out under the new, which starts on the beat. The
   replaced buffer is the blank of a later recording. Stop drops a recording that is not complete. Changing a slot's length or the BPM affects the **next** recording of that slot only; imported sounds
   keep their own length (fixes §6.1, §6.4, §6.5). Input source, and **Gain** (per source) as the guide's SAMPLING
-  card (Input 1, Input 2, Input 1+2 stereo, Shell output, Input + Shell output).
+  card (Input 1, Input 2, Input 1+2 stereo, WireSampler output, Input + WireSampler output).
 - **Players**: each buffer loops over its **Region** (start / end as fractions of the buffer, so a re-recording
   keeps it: fixes §6.7) at `rate = 2^(semitones / 12) × fileRate / outputRate`, forward, reversed or there and back (mirror), cubic
   Hermite interpolation (as Lauki), and faster than recorded a windowed sinc without aliasing (`CleanReader.h`), rate and gain smoothed (no zipper noise). A pass lasts exactly the region
@@ -117,7 +117,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 - **Master**: Σ of the eight buffers × 0.5 → master Vol (dB, −60…+6, as the other apps, glides only while it
   moves) → nothing under 20 Hz (`Params::lowCut`, always on in the app) → **limiter** (`ixi/source/Limiter.h`, ceiling 0 dBFS, parameter `limiter`, on at first) → stereo out; L/R peak meters; **Rec WAV** (guide: 24-bit stereo, try-lock on the audio thread, frames
   counted, an empty recording leaves no file). A mono output bus gets the downmix on channel 0 (metered as heard;
-  the sampler keeps Shell's stereo output); the other channels of the buffer are cleared. Host bypass = silence
+  the sampler keeps WireSampler's stereo output); the other channels of the buffer are cleared. Host bypass = silence
   (`processBlockBypassed`).
 - **The limiter's 3 ms** (`ShellEngine::latency`, told to the host; the same with it off): the meters, Rec WAV and what
   SAMPLING takes from the output come after it. The input and the beats wait as long before the sampler (`lateL`, `lateR`,
@@ -152,7 +152,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
 
 ## 5. UI
 
-- **Top bar** (template): Shell + version + ixi logo link; **Play / Stop** (Space): starts / stops the loops and
+- **Top bar** (template): WireSampler + version + ixi logo link; **Play / Stop** (Space): starts / stops the loops and
   the clock (stopping also stops sampling); master box (badge "REC 3/8" while sampling, L/R meters, Vol); Rec WAV;
   Help; Panel and Full Screen (icons without text, 32 px). In narrow windows the buttons stay and the
   numbers go: peaks, value of Vol, tempo badge.
@@ -184,7 +184,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
      badge then names the session ("None selected", "No sessions").
   5. **SETTINGS** — Pitch Range + Grid; Background | Hide Guides (G); **Image** (`Load Image` / its name | `×`), and
      with an image **Amount** (35 %) and **Fit** (Stretch | Crop); Pitch on / off, Sync to host
-     on / off, Smooth loops on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in Shell** (the guide opens it: here the
+     on / off, Smooth loops on / off, Limiter on / off (amber badge: the most it took off in the last second); `reset to default` as the last row. Folds: **closed at first in WireSampler** (the guide opens it: here the
      panel would not fit at 1280 × 960 with the image rows); closed, a badge with the grid or scale.
   **Background image** (guide §3): drawn once into the field's cached guides layer (colour, image × Amount, guides;
   key: size, colour, image id, Amount, Fit), under the shapes, also in full screen; `G` hides the guides, not the
@@ -196,7 +196,7 @@ How the original's shapes, sequence and sound process (`docs/ORIGINAL.md`) fit i
   image together (`Model::isFieldDark`). `reset to default` and `new session` remove it.
   The cards move by a small bar at their top (guide's row 40, `ixi/ui/CardStack.h`; `cardOrder`, only when it is not the app's); a double-click on it folds the card.
   A click on the title line folds a card (an 8 px triangle before the title); the state is plugin state
-  (`shapeOpen`, `sessionsOpen`, `settingsOpen`), not session data. `reset to default` puts order and folds back. SAMPLING never folds (guide: allowed for Shell, owner's OK).
+  (`shapeOpen`, `sessionsOpen`, `settingsOpen`), not session data. `reset to default` puts order and folds back. SAMPLING never folds (guide: allowed for WireSampler, owner's OK).
   The SHAPE card shows the colours of one to three selected shapes before its title (14 × 14, or 9 wide each).
   The whole panel fits at the default 1280 × 960 without a scroll bar with SETTINGS closed (a plugin test checks
   it; 911 of 916 px with SETTINGS open and no image, a scroll bar with the image rows).
@@ -226,9 +226,9 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 
 ## 7. Sessions and state
 
-- Guide §5: JSON with `"app": "Shell"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
+- Guide §5: JSON with `"app": "WireSampler"`, schema version, settings (also `sequenceVisible`), the 8 shapes (position,
   `points` (four entries, `{ x, y, volume }` or null; the older `quad`, a square with its vertices pulled in, is read as points), volume, `fill` (`#aarrggbb`), `rotation`, `detune`, `moveSpeed`, mute,
-  reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `shell-<date>.json`.
+  reverse, lock, region, paths), the sequence, and the 8 buffers by file path. Name `wiresampler-<date>.json`.
 - **The sounds inside** (guide §4): a buffer whose content is one of the app's is written as `{ path: "builtin:<name>", name }`
   (`Model::bufferIsBuiltIn`, `readBuiltIn`); an unknown name is told as missing. `Model::loadBuiltInSounds` in the constructor.
 - **Buffers on disk** (decision 5): on Save, every buffer that only exists in memory (recorded, or copied) is written
@@ -238,7 +238,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 - **Files** (DECISIONS, 2027-01-01): the file of a recording is never written over, so that one that is there has the sound that its name says. `WholeFiles.h` writes it as `.part`, looks at it and
   only then gives it its name; also the session. `BufferInfo` tells by `BufferData::id` + `version` whether a file is still that of the buffer.
 - **Plugin state** (DAW project, standalone reopen): same JSON; buffers that only exist in memory are written in the
-  background to `~/Music/Shell/state/<instance id>/buffer<n>-<date>-<time>.wav` and referenced
+  background to `~/Music/WireSampler/state/<instance id>/buffer<n>-<date>-<time>.wav` and referenced
   from the state, so a DAW project or the standalone reopens with its loops. The state is made every second, for the hosts that ask from another thread: the recordings that only those
   states have named are deleted when they are replaced (`Model::written`, `keepFiles`, `dropFiles`). `StateText.h` keeps the text of the movements and of the sessions in the list from one to the next.
 - `new session` empties the buffers and puts the shapes at random places without points (as the original's
@@ -246,7 +246,7 @@ Shape positions, quads, paths, regions and slots are **state, not parameters** (
 
 ## 8. Guide checklist (§12)
 
-| Item | In Shell |
+| Item | In WireSampler |
 |---|---|
 | Working rules, CI on demand | yes |
 | Project setup, version in the UI | yes; audio effect (§1) |

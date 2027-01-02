@@ -1,4 +1,4 @@
-// Shell — the two channels of a sample in one value, so that a filter does both in the time of one (SSE2, NEON, or plain floats elsewhere).
+// WireSampler — the two channels of a sample in one value, so that a filter does both in the time of one (SSE2, NEON, or plain floats elsewhere).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #if defined (__SSE2__) || defined (_M_X64)

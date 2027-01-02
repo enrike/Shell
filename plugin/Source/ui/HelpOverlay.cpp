@@ -1,4 +1,4 @@
-// Shell — quick help. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — quick help. SPDX-License-Identifier: GPL-3.0-or-later
 #include "HelpOverlay.h"
 
 namespace shell
@@ -7,18 +7,18 @@ using namespace juce;
 using namespace ixi::ui;
 
 const char* const HELP_TEXT = R"(THE IDEA
-Shell is a live looping sampler. It records the sound that comes in, a few beats at a time, into eight buffers, and plays the eight buffers in loops at once. There are eight shapes on the field, and each one plays its own buffer. How long each recording is comes from the sequence at the top, eight slots that are not tied to the shapes: two slots can feed the eight shapes, or eight slots two shapes. Where a shape is sets how its loop sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = pan. Its size is its volume (mouse wheel over it, or Volume in the SHAPE card). Up to four points can be pulled out of each shape, and each one adds a voice: the same sound, coming in later and at another pitch. Its fill colour colours the sound (dark = darker, light = brighter, saturated = drive; from red to violet, low or high frequencies stand out).
+WireSampler is a live looping sampler. It records the sound that comes in, a few beats at a time, into eight buffers, and plays the eight buffers in loops at once. There are eight shapes on the field, and each one plays its own buffer. How long each recording is comes from the sequence at the top, eight slots that are not tied to the shapes: two slots can feed the eight shapes, or eight slots two shapes. Where a shape is sets how its loop sounds: bottom <-> top = pitch (from the minimum to the maximum of the Pitch Range, -12 to +12 semitones by default), left <-> right = pan. Its size is its volume (mouse wheel over it, or Volume in the SHAPE card). Up to four points can be pulled out of each shape, and each one adds a voice: the same sound, coming in later and at another pitch. Its fill colour colours the sound (dark = darker, light = brighter, saturated = drive; from red to violet, low or high frequencies stand out).
 
 GET STARTED
 - Press Play (top bar, or Space). The first time, the eight buffers hold the eight sounds of the first Shell (2003), so it already sounds; sampling records over them, and Clear all buffers empties them. They do not come back by themselves.
 - Click sample -> at the top of the field (or press R): on the next beat the first slot records, and when it ends its sound goes to the first shape; then the next slot, to the next shape, again and again, until you click it (or R) again. The slots that are off and the protected shapes are skipped, and slots and shapes go round each at their own pace. A shape loops as soon as its buffer has sound.
 - Or right-click a shape and import a sound file into its buffer, or drop an audio file on a shape: it gets the sound (a selected shape: the whole selection). Dropped elsewhere it goes to the selected shapes (all of them when none is selected). One sound per drop.
-- With sounds in the buffers, pick a preset in the SESSIONS card (1 Calm to 4 Extreme) to hear what Shell can do with them.
+- With sounds in the buffers, pick a preset in the SESSIONS card (1 Calm to 4 Extreme) to hear what WireSampler can do with them.
 - Move the shapes. Select one and pull points out of it in the window at the top left, give it a Fill, turn it.
 
 THE SEQUENCE BAR (top of the field, as the original)
 - sample -> : sampling on / off (R). Red while on.
-- 120 bpm: drag it up / down to change the tempo (30 to 300 bpm). In a plugin with Sync to host on, the host's tempo is used. The dot after it is a silent metronome: it lights up on each beat while Shell plays (red while sampling).
+- 120 bpm: drag it up / down to change the tempo (30 to 300 bpm). In a plugin with Sync to host on, the host's tempo is used. The dot after it is a silent metronome: it lights up on each beat while WireSampler plays (red while sampling).
 - The eight squares are the eight slots: how long each recording is. They are not tied to the shapes: when a slot ends, its sound goes to the next shape that is not protected (the green line), each round at its own pace. Until then the shape keeps the sound it had; Stop drops a recording that is not complete. Eight slots can feed one shape, or two slots the eight. Drag a square down to make the slot longer: 1 to 12 beats (the number above it). Right-click: the slot off (faint) or on; a slot that is off is skipped. While sampling the numbers are red. The one that records counts down its beats (4, 3, 2, 1) while a red bar falls from it to its square; when it gets there, the square is green for a moment and the green line comes out.
 - beat / bar, under the tempo: what the slots' numbers count, beats or bars of 4 beats. Bars give long recordings without a slow tempo: at 120 bpm, 5 to 8 bars last 10 to 16 seconds.
 - A new length (or tempo) is used the next time that slot records. Protected shapes keep their sound. One slot at least stays on, and one shape at least unprotected.
@@ -35,10 +35,10 @@ SHAPES
 - A muted shape is faint; a protected one has a small umbrella. A green line and frame: it has just got a recording. The line under a shape shows where its loop is playing (red up to the play position in its region) and vibrates with its sound, as an oscilloscope: what you see is what that shape sounds like now, with its points, fill and volume. Hover a shape to see its pitch, pan, volume, buffer, fill, rotation and points.
 
 SAMPLING
-- Source: Input 1, Input 2, Input 1+2 (stereo), Shell output or Input + Shell output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through Shell: what you hear is the loops. Without an audio input only Shell output can be sampled; Shell says so and keeps the loops.
-- Gain: the level of what is sampled, one value per source (double-click: its default). Shell output and Input + Shell output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter shows the level after Gain.
+- Source: Input 1, Input 2, Input 1+2 (stereo), WireSampler output or Input + WireSampler output. The inputs are the ones chosen in Options > Audio/MIDI Settings; in a plugin, the track's input. The input is never heard through WireSampler: what you hear is the loops. Without an audio input only WireSampler output can be sampled; WireSampler says so and keeps the loops.
+- Gain: the level of what is sampled, one value per source (double-click: its default). WireSampler output and Input + WireSampler output start at +11.8 dB, what a shape loses when it plays a recording (volume 0.8 and the mix of the eight), so sampling the output again and again keeps the level; the inputs start at 0 dB. The meter shows the level after Gain.
 - Sample (R) / Stop (R): the same as sample -> on the field. Stop (Space) also stops sampling.
-- Overdub: what is sampled is added to the sound that the shape has, instead of replacing it, so that it builds up round after round. What was there goes down a little each time (1.4 dB), or it would end up too loud. The slot says how long the result is, as always: what was there is cut if it is longer, and goes round if it is shorter. Protect a shape to keep its sound. With Shell output as the source, what you hear is added to itself: lower the Gain.
+- Overdub: what is sampled is added to the sound that the shape has, instead of replacing it, so that it builds up round after round. What was there goes down a little each time (1.4 dB), or it would end up too loud. The slot says how long the result is, as always: what was there is cut if it is longer, and goes round if it is shorter. Protect a shape to keep its sound. With WireSampler output as the source, what you hear is added to itself: lower the Gain.
 - Undo (Ctrl / Cmd + Z): the last recording goes, and its shape has the sound of before again. Once more: the recording before it, in another shape (one for each shape). An import, or emptying a shape, is not undone.
 - Clear all buffers (click twice). Hide Sequence (S): the bar at the top of the field.
 
@@ -86,9 +86,9 @@ THE SOUND OF A SHAPE (at the bottom of the card)
 R"(SESSIONS
 - The cards of the panel move: drag one by the small bar at its top. SHAPE, SESSIONS and SETTINGS fold: click their title line, or double-click the bar (the last two start closed). reset to default puts them back. Closed, SESSIONS shows the session's name and SETTINGS the grid or scale. They stay as you leave them. SAMPLING is always open.
 - Presets: 1 Calm, 2 Rhythm, 3 Melody and 4 Extreme are in the Session menu from the start. They set the shapes, the sequence and the settings, but keep your sounds and your background image; with nothing loaded, load or record a sound to hear them. x takes one off the list (to bring it back, import its file from the presets folder of github.com/enrike/Shell); Save after changing one writes a new file.
-- Session: Save writes a .json file with the settings, the shapes (place, points, fill, detune, rotation, movements, speed, region), the sequence and the eight buffers: buffers that only exist in Shell are written as WAV next to it (<session>-buffer1-<date>.wav..., a new file for each recording), imported ones are found by their path. save with sounds writes everything in one file, <name>.ixisession: the session, the recordings, the imported sounds and the background image, to keep it or take it to another computer; the sounds go as FLAC where nothing is lost, and the message says how big it is. Import (or drop the files on the window) brings both kinds in; the sounds of an .ixisession are written in Music/Shell/sessions. Saved and imported sessions go to the menu; pick one to load it; x takes it off the list, its file stays. new session (click twice): empty buffers, shapes at random places and the default settings.
-- The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/Shell/state).
-- Old recordings do not pile up. When Shell runs on its own, the ones that it no longer uses go to the trash of the system as it opens, and so do those that a session saved over itself has replaced, if no other session of its folder uses them. As a plugin it throws nothing away.
+- Session: Save writes a .json file with the settings, the shapes (place, points, fill, detune, rotation, movements, speed, region), the sequence and the eight buffers: buffers that only exist in WireSampler are written as WAV next to it (<session>-buffer1-<date>.wav..., a new file for each recording), imported ones are found by their path. save with sounds writes everything in one file, <name>.ixisession: the session, the recordings, the imported sounds and the background image, to keep it or take it to another computer; the sounds go as FLAC where nothing is lost, and the message says how big it is. Import (or drop the files on the window) brings both kinds in; the sounds of an .ixisession are written in Music/WireSampler/sessions. Saved and imported sessions go to the menu; pick one to load it; x takes it off the list, its file stays. new session (click twice): empty buffers, shapes at random places and the default settings.
+- The plugin state saved by your DAW keeps everything, the buffers included (as WAV files in Music/WireSampler/state).
+- Old recordings do not pile up. When WireSampler runs on its own, the ones that it no longer uses go to the trash of the system as it opens, and so do those that a session saved over itself has replaced, if no other session of its folder uses them. As a plugin it throws nothing away.
 - A sound that is not found leaves its shape empty, and a red message says which: with the file back in its place, open the session or the project again. If the disk is full, a red message says that it is not saved, and the session that was there stays as it was.
 
 SETTINGS
@@ -97,7 +97,7 @@ SETTINGS
 - Background, Hide Guides (G). Pitch off: every buffer at its own pitch. Sync to host (plugin): the host's tempo and transport. Smooth loops: the end of a loop is fitted to its beginning, so a held tone goes on without a knock (its pitch moves a few cents); off, it is cut where it ends. Limiter: the output never goes over 0 dBFS; what is under it sounds the same. An amber label says how much it turns the volume down: with a lower Vol it goes away. On or off, the output is 3 ms late. reset to default (click twice, the last row): the default settings, keeping the buffers and the shapes.
 
 TOP BAR
-- Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol (double-click: 0 dB); Rec WAV records the master output (24-bit) to Music/Shell; Help; the panel button (hides or shows the panel); the full screen button (V or F11): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
+- Play / Stop; the tempo, or REC n/8 while sampling; L/R meters in dBFS with peaks (click to reset); master Vol (double-click: 0 dB); Rec WAV records the master output (24-bit) to Music/WireSampler; Help; the panel button (hides or shows the panel); the full screen button (V or F11): only the field, for playing live or projecting (in a plugin, it fills the plugin's window); Esc, V, F11 or Exit Full Screen (top right, with the pointer near the top) come back without stopping anything.
 
 SHORTCUTS
 Space ................. Play / stop
@@ -121,8 +121,8 @@ H / ? ................. This help
 In a narrow window the top bar leaves out the peaks, the value of Vol and the tempo, in that order.
 Esc never stops the sound, a recording or a movement: Space stops the sound.
 
-Shell was first made by ixi software in 2003 (Macromedia Director and Pure Data); this is its JUCE version, by www.ixi-audio.net.
-Shell is free software under the GNU GPL v3 or later.)";
+WireSampler was first made by ixi software in 2003, with the name Shell (Macromedia Director and Pure Data); this is its JUCE version, by www.ixi-audio.net.
+WireSampler is free software under the GNU GPL v3 or later.)";
 
 HelpOverlay::HelpOverlay()
 {
@@ -148,9 +148,10 @@ void HelpOverlay::paint (Graphics& g)
     g.setColour (Colours::white); g.fillRoundedRectangle (panelArea.toFloat(), 8.0f);
     g.setColour (slate800); g.drawRoundedRectangle (panelArea.toFloat().reduced (0.5f), 8.0f, 1.0f);
     g.setColour (slate900); g.setFont (sans (15.0f, true));
-    g.drawText ("Shell", panelArea.getX() + 16, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    const int titleW = (int) std::ceil (GlyphArrangement::getStringWidth (g.getCurrentFont(), "WireSampler")) + 7;
+    g.drawText ("WireSampler", panelArea.getX() + 16, panelArea.getY() + 10, titleW, 22, Justification::centredLeft);
     g.setColour (muted); g.setFont (sans (11.0f));
-    g.drawText ("quick help", panelArea.getX() + 66, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
+    g.drawText ("quick help", panelArea.getX() + 16 + titleW, panelArea.getY() + 10, 100, 22, Justification::centredLeft);
     g.setFont (mono (9.0f));
     g.drawText ("Esc to close", panelArea.getRight() - 116, panelArea.getY() + 10, 100, 22, Justification::centredRight);
     g.setColour (slate200);

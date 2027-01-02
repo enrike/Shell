@@ -1,4 +1,4 @@
-// Shell — is it a click or a drag? What is still is dragged from 2 px on. What moves by itself has to be chased, so the pointer nearly always
+// WireSampler — is it a click or a drag? What is still is dragged from 2 px on. What moves by itself has to be chased, so the pointer nearly always
 // moves during a click on it (owner, 2026-12-30: "it nearly always ends up as a drag and it stops"): there a quick press is a click however far the
 // pointer goes, and it is a drag once the button has been held for a moment and the pointer goes on moving.
 // SPDX-License-Identifier: GPL-3.0-or-later

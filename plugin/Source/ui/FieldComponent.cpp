@@ -1,4 +1,4 @@
-// Shell — the field. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — the field. SPDX-License-Identifier: GPL-3.0-or-later
 #include "FieldComponent.h"
 #include "../PathEdit.h"
 #include "../ixi/look/IxiUiKit.h"
@@ -1314,7 +1314,7 @@ String FieldComponent::getTooltip()
         if (barVisible() && sampleLabelArea().contains (lastMouse)) return "Sampling on / off (R): records the input slot by slot, round the shapes that are not protected";
         if (barVisible() && (unitArea (false).contains (lastMouse) || unitArea (true).contains (lastMouse)))
             return "What the slots' numbers count: beats, or bars of 4 beats (recordings four times as long at the same tempo)";
-        if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm). The dot lights up on each beat while Shell plays";
+        if (barVisible() && bpmArea().contains (lastMouse)) return "Tempo: drag up / down (30 to 300 bpm). The dot lights up on each beat while WireSampler plays";
     }
     if (hoverIndex < 0) return {};
     const int i = hoverIndex;

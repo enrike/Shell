@@ -1,4 +1,4 @@
-// Shell — top bar. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — top bar. SPDX-License-Identifier: GPL-3.0-or-later
 #include "TopBar.h"
 #include "../PluginProcessor.h"
 #include "BinaryData.h"
@@ -125,7 +125,7 @@ TopBar::TopBar (ShellProcessor& p)
     masterVol.onValueChange = [this] { volValue.setText (formatDb ((float) masterVol.getValue())); };
     masterVol.onValueChange();
 
-    recBtn.setTooltip ("Record the stereo master output to ~/Music/Shell/shell_YYYY_MM_DD_HH_MM_SS.wav (24-bit)");
+    recBtn.setTooltip ("Record the stereo master output to ~/Music/WireSampler/wiresampler_YYYY_MM_DD_HH_MM_SS.wav (24-bit)");
     recBtn.onClick = [this] { toggleRecording(); };
     helpBtn.setTooltip ("Quick help (H or ?)");
     helpBtn.onClick = [this] { if (onHelp) onHelp(); };
@@ -217,6 +217,13 @@ void TopBar::tick()
     }
 }
 
+/** The name as this system's font writes it, and the room before the version. */
+static int titleWidth()
+{
+    static const int w = (int) std::ceil (GlyphArrangement::getStringWidth (sans (14.0f, true), "WireSampler")) + 7;
+    return w;
+}
+
 void TopBar::paint (Graphics& g)
 {
     g.fillAll (panel);
@@ -224,10 +231,10 @@ void TopBar::paint (Graphics& g)
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
     g.setColour (fg);
     g.setFont (sans (14.0f, true));
-    g.drawText ("Shell", 14, 0, 44, getHeight(), Justification::centredLeft);
+    g.drawText ("WireSampler", 14, 0, titleWidth(), getHeight(), Justification::centredLeft);
     g.setColour (muted);
     g.setFont (sans (11.0f));
-    g.drawText ("v" + String (SHELL_VERSION), 58, 0, 50, getHeight(), Justification::centredLeft);
+    g.drawText ("v" + String (SHELL_VERSION), 14 + titleWidth(), 0, 50, getHeight(), Justification::centredLeft);
     g.setColour (Colours::white); g.fillRoundedRectangle (masterBox.toFloat(), 4.0f);
     g.setColour (line); g.drawRoundedRectangle (masterBox.toFloat().reduced (0.5f), 4.0f, 1.0f);
     if (! hintsArea.isEmpty())
@@ -277,7 +284,7 @@ void TopBar::layout (int without)
     if (value) put (volValue, 54, 20);
     place (playBtn, 78);
     r0Left = r.getRight();   // Play's left edge - 8
-    auto left = getLocalBounds().withTrimmedLeft (100);
+    auto left = getLocalBounds().withTrimmedLeft (14 + titleWidth() + 42);
     const int logoW = logo.idealWidth();
     logo.setBounds (left.removeFromLeft (logoW).withSizeKeepingCentre (logoW, ixi::ui::LogoLink::kHeight));
     hintsArea = left.withRight (r.getRight()).withTrimmedLeft (12);

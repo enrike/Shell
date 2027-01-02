@@ -1,6 +1,6 @@
 #!/bin/bash
 # ixi audio — build the tests with AddressSanitizer + UndefinedBehaviorSanitizer and run them (Linux, needs xvfb
-# and openbox). From the guide's template (GrainBox), with Shell's targets.
+# and openbox). From the guide's template (GrainBox), with WireSampler's targets.
 # Usage: scripts/asan-build.sh [build dir]      (default: build-asan; a first build takes a while)
 # Any ASan / UBSan report stops the test binary with an error, so "ALL OK" from every test is the goal.
 #
@@ -25,5 +25,5 @@ eval "$(ninja -t commands $HOST | tail -1)"
 export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ASAN_OPTIONS=detect_leaks=1
 for r in 44100 48000 96000; do ./shell_engine_tests $r | tail -1; done
 "$SRC"/scripts/run-gui-tests.sh ./shell_plugin_tests_artefacts/RelWithDebInfo/shell_plugin_tests | tail -1
-"$SRC"/scripts/run-gui-tests.sh ./$HOST Shell_artefacts/RelWithDebInfo/VST3/Shell.vst3 \
-    Shell_artefacts/RelWithDebInfo/LV2/Shell.lv2 | tail -1
+"$SRC"/scripts/run-gui-tests.sh ./$HOST WireSampler_artefacts/RelWithDebInfo/VST3/WireSampler.vst3 \
+    WireSampler_artefacts/RelWithDebInfo/LV2/WireSampler.lv2 | tail -1

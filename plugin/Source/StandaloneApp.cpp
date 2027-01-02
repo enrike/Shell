@@ -57,6 +57,10 @@ public:
        #else
         options.folderName          = "";
        #endif
+        // it was called Shell until 2027-01-02: the first time, it goes on with the sound card, the sessions and the sounds that it had
+        auto before = options;
+        before.applicationName = "Shell";
+        if (! options.getDefaultFile().existsAsFile() && before.getDefaultFile().existsAsFile()) before.getDefaultFile().copyFileTo (options.getDefaultFile());
         appProperties.setStorageParameters (options);
     }
 
@@ -126,7 +130,7 @@ private:
         ixi::useSystemSoundCard (holder->deviceManager, *settings, inputBus != nullptr ? inputBus->getDefaultLayout().size() : 0);
        #endif
         // Apps whose input never reaches the output (no feedback loop) can keep it open:
-        holder->getMuteInputValue().setValue (false);   // Shell: the input only feeds the sampler
+        holder->getMuteInputValue().setValue (false);   // WireSampler: the input only feeds the sampler
         return holder;
     }
 

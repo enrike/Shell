@@ -1,4 +1,4 @@
-// Shell — model. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — model. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Model.h"
 #include "BinaryData.h"
 #include "WholeFiles.h"
@@ -11,7 +11,8 @@ namespace shell
 using namespace juce;
 
 static constexpr auto relaxed = std::memory_order_relaxed;
-static const char* SESSION_APP_ID = "Shell";
+static const char* SESSION_APP_ID = "WireSampler";
+static const char* OLD_NAME = "Shell";   // until 2027-01-02: its sessions open, and its recordings are this app's
 static constexpr int SESSION_VERSION = 1;
 static const String DOT = String::fromUTF8 (" \xc2\xb7 ");
 
@@ -141,7 +142,7 @@ static double stateNum (const var& v, double lo, double hi, double fallback)
 // ---------------------------------------------------------------- background image (guide §3)
 bool Model::isFieldDark() const
 {
-    // Shell's threshold for the colour (r + g + b < 300), with the image's brightness mixed in by Amount
+    // WireSampler's threshold for the colour (r + g + b < 300), with the image's brightness mixed in by Amount
     const float mix = bgImage.valid() ? bgImage.amount * bgImage.cover : 0.0f;
     const float colour = (background.getFloatRed() + background.getFloatGreen() + background.getFloatBlue()) / 3.0f;
     return colour * (1.0f - mix) + bgImage.brightness * mix < 300.0f / 765.0f;
@@ -325,6 +326,7 @@ Model::Model (ShellEngine& e, AudioProcessorValueTreeState& a) : pool (e), engin
     store.snapshotWithFiles = [this] { return sessionWithFiles(); };
     store.apply = [this] (const var& data, const File& f) { return applySessionJson (data, f); };
     store.looksValid = [] (const var& v) { return v["shapes"].isArray(); };
+    store.olderNames = { OLD_NAME };
     // the four presets (guide §5 "Presets"): sessions without buffers, so every shape keeps its sound
     store.addPreset ("1 Calm.json", BinaryData::_1_Calm_json, BinaryData::_1_Calm_jsonSize);
     store.addPreset ("2 Rhythm.json", BinaryData::_2_Rhythm_json, BinaryData::_2_Rhythm_jsonSize);
@@ -962,8 +964,8 @@ void Model::setSampling (bool on)
         const auto src = recSource();
         if (src != RecSource::Output && numInputs.load() == 0)
         {
-            notifyToast (String ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give Shell an input in the host)")
-                         + (src == RecSource::InputPlusOutput ? ": sampling the Shell output only." : ", or sample the Shell output."),
+            notifyToast (String ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give WireSampler an input in the host)")
+                         + (src == RecSource::InputPlusOutput ? ": sampling the WireSampler output only." : ", or sample the WireSampler output."),
                          src != RecSource::InputPlusOutput);   // an error when nothing can be sampled
             if (src != RecSource::InputPlusOutput) { setParam ("sampling", 0.0f); notifySampling(); return; }   // silence would take the place of the loops
         }
@@ -1261,7 +1263,13 @@ void Model::wroteLater (bool ok)
 
 File Model::stateFolder() const
 {
-    return stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell").getChildFile ("state");
+    return stateDir != File() ? stateDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("WireSampler").getChildFile ("state");
+}
+
+/** In the state's folder, or in the one that it had when the app was called Shell: a session does not depend on a file there, it gets its own. */
+bool Model::inStateFolder (const File& f) const
+{
+    return f.isAChildOf (stateFolder()) || f.isAChildOf (oldStateFolder != File() ? oldStateFolder : File::getSpecialLocation (File::userMusicDirectory).getChildFile (OLD_NAME).getChildFile ("state"));
 }
 
 File Model::ownStateFolder() const { return (isStandalone() ? stateFolder().getChildFile ("standalone") : stateFolder()).getChildFile (instanceId); }
@@ -1310,7 +1318,7 @@ Array<File> Model::soundsInUse() const
     return files;
 }
 
-/** The recordings of the times before that the last state does not name. Only in its own folder, and not those of another Shell that is open. */
+/** The recordings of the times before that the last state does not name. Only in its own folder, and not those of another WireSampler that is open. */
 void Model::tidyStandalone()
 {
     const auto used = soundsInUse();
@@ -1325,7 +1333,7 @@ void Model::tidyStandalone()
     }
 }
 
-/** A session saved over itself: the recordings that it named and no longer does, if they are beside it and no other session there, nor this Shell, uses them. Returns how many. */
+/** A session saved over itself: the recordings that it named and no longer does, if they are beside it and no other session there, nor this WireSampler, uses them. Returns how many. */
 int Model::tidySession (const File& session, const var& old, const var& now)
 {
     const auto folder = session.getParentDirectory();
@@ -2060,10 +2068,10 @@ void Model::applySettingsJson (const var& g, bool keepImage, const File& session
 bool Model::applySessionJson (const var& data, const File& sessionFile)
 {
     if (! data.isObject()) return false;
-    if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID)) return false;
+    if (data["app"].isString() && ! data["app"].toString().equalsIgnoreCase (SESSION_APP_ID) && ! data["app"].toString().equalsIgnoreCase (OLD_NAME)) return false;
     const auto* arr = data["shapes"].getArray();
     if (arr == nullptr) return false;
-    // a preset (guide §5): its shapes have no `buffer` key (Shell's own sessions always write it, null when empty),
+    // a preset (guide §5): its shapes have no `buffer` key (WireSampler's own sessions always write it, null when empty),
     // so every shape keeps its sound, and without `image` the background image stays
     bool preset = true;
     for (const auto& v : *arr) preset = preset && ! v.hasProperty ("buffer");
@@ -2232,7 +2240,7 @@ String Model::saveSessionTo (const File& target)
     const auto before = info;
     // buffers kept only in the plugin state's folder are written next to the session too
     for (auto& in : info)
-        if (in.file.isAChildOf (stateFolder())) in.file = File();
+        if (inStateFolder (in.file)) in.file = File();
     StringArray failed;
     Array<File> made;
     const auto data = sessionJson (linkSounds ({ f.getParentDirectory(), prefix }, &failed, &made));
@@ -2357,7 +2365,7 @@ void Model::resetToDefault()
 ValueTree Model::toValueTree (StateText& text, bool forHost)
 {
     ValueTree v ("MODEL");
-    // buffers that only exist in memory are written in the background to Music/Shell/state/<instance>/buffer<n>-<date>-<time>.wav
+    // buffers that only exist in memory are written in the background to Music/WireSampler/state/<instance>/buffer<n>-<date>-<time>.wav
     const auto sounds = linkSounds ({ ownStateFolder(), {}, true, forHost });
     stateFiles.clear();
     for (auto& link : sounds) if (link.isObject()) stateFiles.add (link["path"].toString());

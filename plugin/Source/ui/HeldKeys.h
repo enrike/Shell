@@ -1,4 +1,4 @@
-// Shell — is a key physically down right now? (from SpinDrum) Generalises ixi/snippets/SpaceKey.h (Lauki) to any key with
+// WireSampler — is a key physically down right now? (from SpinDrum) Generalises ixi/snippets/SpaceKey.h (Lauki) to any key with
 // an X keysym: on Linux JUCE only knows the key events it received, so auto-repeat would look like new presses
 // (Space would toggle Play on and off while held). There we ask the X server.
 // SPDX-License-Identifier: GPL-3.0-or-later

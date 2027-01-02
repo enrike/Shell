@@ -7,10 +7,10 @@
 # No certificate: ad-hoc signature (arm64 binaries need one to load).
 set -euo pipefail
 ART="$1"
-APP="$ART/Standalone/Shell.app"
-VST3="$ART/VST3/Shell.vst3"
-LV2="$ART/LV2/Shell.lv2"
-AU="$ART/AU/Shell.component"
+APP="$ART/Standalone/WireSampler.app"
+VST3="$ART/VST3/WireSampler.vst3"
+LV2="$ART/LV2/WireSampler.lv2"
+AU="$ART/AU/WireSampler.component"
 
 lv2_binaries() { find "$LV2" -type f \( -name '*.so' -o -name '*.dylib' \); }
 
@@ -42,7 +42,7 @@ codesign --verify --strict --verbose=2 "$APP" "$VST3" "$AU"
 
 if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
   echo "Notarizing…"
-  STAGE="$RUNNER_TEMP/notarize/Shell"
+  STAGE="$RUNNER_TEMP/notarize/WireSampler"
   mkdir -p "$STAGE"
   cp -R "$APP" "$VST3" "$AU" "$LV2" "$STAGE/"
   ditto -c -k --keepParent "$STAGE" "$RUNNER_TEMP/notarize.zip"

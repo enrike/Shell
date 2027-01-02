@@ -1,4 +1,4 @@
-// Shell — AudioProcessor. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — AudioProcessor. SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "WholeFiles.h"
@@ -167,9 +167,9 @@ struct CheckedWriter : AudioFormatWriter
 bool ShellProcessor::startRecording (File& fileOut, String& error)
 {
     stopRecording();
-    auto dir = recordDir != File() ? recordDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Shell");
+    auto dir = recordDir != File() ? recordDir : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("WireSampler");
     if (! dir.createDirectory()) { error = "Cannot create " + dir.getFullPathName(); return false; }
-    fileOut = dir.getChildFile ("shell_" + Time::getCurrentTime().formatted ("%Y_%m_%d_%H_%M_%S") + ".wav").getNonexistentSibling();
+    fileOut = dir.getChildFile ("wiresampler_" + Time::getCurrentTime().formatted ("%Y_%m_%d_%H_%M_%S") + ".wav").getNonexistentSibling();
     std::unique_ptr<OutputStream> stream = std::make_unique<FileOutputStream> (fileOut);
     if (static_cast<FileOutputStream*> (stream.get())->failedToOpen()) { error = "Cannot write " + fileOut.getFullPathName(); return false; }
     WavAudioFormat wav;

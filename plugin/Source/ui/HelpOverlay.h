@@ -1,4 +1,4 @@
-// Shell — quick help (H / ?), plain text with upper-case section titles, as Lauki.
+// WireSampler — quick help (H / ?), plain text with upper-case section titles, as Lauki.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

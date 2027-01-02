@@ -1,4 +1,4 @@
-// Shell — plugin integration tests (processor + model + editor) without an audio device.
+// WireSampler — plugin integration tests (processor + model + editor) without an audio device.
 // A JUCE app with a real message loop: the steps advance on a Timer (as in the other ixi apps).
 // Usage: shell_plugin_tests [screenshot_folder]
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -1066,7 +1066,7 @@ struct Runner : private Timer
                     const auto srcWas = m.recSource();
                     m.setRecSource (RecSource::Output);
                     check (std::abs (c.recGain.getValue() - kRecGainOutputDb) < 1e-4 && std::abs (c.recGain.getDoubleClickReturnValue() - kRecGainOutputDb) < 1e-4,
-                           "Gain: Shell output starts at +11.8 dB (its double-click value)");
+                           "Gain: WireSampler output starts at +11.8 dB (its double-click value)");
                     c.recGain.setValue (3.0, sendNotificationSync);
                     check (std::abs (m.recGainDb (RecSource::Output) - 3.0f) < 1e-4f && std::abs (m.engineParams().recGainDb - 3.0f) < 1e-4f,
                            "Gain: the slider sets the source's gain (and the engine's)");
@@ -1209,6 +1209,21 @@ struct Runner : private Timer
                 check (m.sequenceVisible && m.shapes[4].fill.getAlpha() == 0 && std::abs (m.rotationOf (4)) < 1e-6f,
                        "new session: no fill, no rotation, the bar shown");
                 check (m.selectSession (m.store.displayNames().indexOf ("shell-test")).contains ("loaded"), "pick the session again");
+                {
+                    // it was called Shell until 2027-01-02: those sessions open, and what they say is not taken for another app's; the recordings of its folder go with a session that is saved
+                    const auto oldHeap = std::make_unique<ShellProcessor>();
+                    auto& o = oldHeap->model;
+                    auto was = JSON::parse (sessFile);
+                    const bool now = was["app"].toString() == "WireSampler";
+                    was.getDynamicObject()->setProperty ("app", "Shell");
+                    auto other = was.clone();
+                    other.getDynamicObject()->setProperty ("app", "Slicer");
+                    check (now && o.store.isSessionObject (was) && o.applySessionJson (was, sessFile), "a session of when the app was called Shell opens");
+                    check (! o.store.isSessionObject (other) && ! o.applySessionJson (other, sessFile), "and another app's still does not");
+                    o.oldStateFolder = dir.getChildFile ("old-shell").getChildFile ("state");
+                    const auto before = o.oldStateFolder.getChildFile ("a").getChildFile ("buffer1-x.wav");
+                    check (o.inStateFolder (before) && ! o.inStateFolder (sessFile), "its recordings are known as the app's own");
+                }
                 ++step; return;
             }
             case 9:
@@ -1482,7 +1497,7 @@ struct Runner : private Timer
                     auto& c = editor->getInspector().content;
                     check (! m.sessionsOpen && ! m.settingsOpen && ! c.sessionRow.isVisible() && c.foldBadge (0).isVisible()
                                && ! c.resetDefaultsButton().isVisible(),
-                           "fold: SESSIONS (badge " + c.foldBadge (0).getText() + ") and SETTINGS closed at first (Shell)");
+                           "fold: SESSIONS (badge " + c.foldBadge (0).getText() + ") and SETTINGS closed at first (WireSampler)");
                     const int h0 = c.idealHeight();
                     c.mouseUp (mouseAt (c, c.foldLine (0).getCentre().toFloat()));
                     check (m.sessionsOpen && c.sessionRow.isVisible() && ! c.foldBadge (0).isVisible() && c.idealHeight() > h0,
@@ -2158,7 +2173,7 @@ struct Runner : private Timer
                             if (const int files = dir.getChildFile ("state-race" + String (n)).findChildFiles (File::findFiles, true, "*.wav").size(); files != NUM_SHAPES) wrong << " " << files << " files";
                             dir.getChildFile ("state-race" + String (n)).deleteRecursively();
                         }
-                        check (wrong.isEmpty(), "a state opened at once in another instance has every recording, and closing Shell writes them all" + wrong);
+                        check (wrong.isEmpty(), "a state opened at once in another instance has every recording, and closing WireSampler writes them all" + wrong);
                     }
                     firstBack = std::make_unique<ShellProcessor>();
                     firstBack->prepareToPlay (48000, 512);
@@ -2494,8 +2509,8 @@ struct Runner : private Timer
                     for (auto& tok : StringArray::fromTokens (text, "\"", {}))
                         paths = paths || tok.containsChar ('/') || tok.containsChar ('\\');
                     clean = clean && ! text.contains ("\"buffer\"") && ! text.contains ("\"image\"") && ! text.contains ("\"samples\"") && ! paths
-                            && preset["app"].toString() == "Shell";
-                    // a session of the app: Shell writes it back unchanged (but for the buffers and the date)
+                            && preset["app"].toString() == "WireSampler";
+                    // a session of the app: WireSampler writes it back unchanged (but for the buffers and the date)
                     pm.selectSession (pm.store.displayNames().indexOf (names[k]));
                     var back = pm.toSessionJson ({}, {}, false);
                     auto strip = [] (var v)
@@ -2518,7 +2533,7 @@ struct Runner : private Timer
                     }
                 }
                 check (clean, "presets: none has a buffer, an image, samples or a path");
-                check (sameBack, "presets: Shell writes each back unchanged " + notBack);
+                check (sameBack, "presets: WireSampler writes each back unchanged " + notBack);
                 // a removed one stays removed; a state from before the presets shows them
                 pm.notifyToast (pm.store.remove (pm.store.displayNames().indexOf ("2 Rhythm")));
                 MemoryBlock st;
@@ -3403,7 +3418,7 @@ public:
             setApplicationReturnValue (failures == 0 ? 0 : 1);
             quit();
         };
-        std::cout << "Shell plugin tests" << std::endl;
+        std::cout << "WireSampler plugin tests" << std::endl;
         runner.start();
     }
     void shutdown() override {}

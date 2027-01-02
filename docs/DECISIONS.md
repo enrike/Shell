@@ -406,3 +406,13 @@ The Slicer session passed on the fixes of Slicer v0.4.1 (enrike/Slicer#29, guide
 - **SAMPLING is the first card** (2026-12-31, owner's idea): SAMPLING, SHAPE, SESSIONS, SETTINGS. In Shell one samples first, and at the top its button never moves, as SHAPE is the one
   that folds. An exception to the guide's order (the app's own cards above, the general ones below). Who has moved the cards keeps their order.
 - **SAMPLING does not fold, also with the cards that move** (2026-12-30, owner; guide's row 40): it can be dragged to another place, but stays open.
+
+## The name: WireSampler (owner, 2027-01-02)
+
+- **Shell is now WireSampler**, before the first release. "Shell" could not be found on the net. The new name says both halves: figures made of wires, and a live sampler;
+  before tape, sound was recorded on a wire. Seen and left: Constellations, Octant, Tangle, Skein, Ravel, Vertex, Traverse, Vernier (in use by other music software), Almagest (too esoteric),
+  Quintant, Maskor ("shell" in Basque; too dark), anything with "loop". No music software called WireSampler was found (web and GitHub; trademarks not looked at). The nearest: AudioThing's *Wires*, an effect.
+- **Changed**: the name everywhere it is seen, the packages, `BUNDLE_ID net.ixi-audio.wiresampler`, `PLUGIN_CODE Wsam`, the LV2 URI, `Music/WireSampler`, the settings file. A DAW sees another plugin: a project
+  with Shell in it needs it put again (no version had been released).
+- **Kept**: sessions saved by Shell open (`olderNames`); the standalone takes Shell's settings the first time, with its sessions and sounds; what was recorded stays in `Music/Shell` and is used from there. Nothing there is moved or tidied.
+- The original of 2003 is still called Shell (README, help, `ORIGINAL.md`), and so do the entries before this one. In the code, the namespace and the classes keep their names: nobody sees them.

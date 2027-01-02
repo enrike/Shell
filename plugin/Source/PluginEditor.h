@@ -1,4 +1,4 @@
-// Shell — editor: top bar, field, right panel, help, toasts, keys and files.
+// WireSampler — editor: top bar, field, right panel, help, toasts, keys and files.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

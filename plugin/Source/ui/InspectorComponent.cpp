@@ -1,4 +1,4 @@
-// Shell — right panel. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — right panel. SPDX-License-Identifier: GPL-3.0-or-later
 #include "InspectorComponent.h"
 
 namespace shell
@@ -317,11 +317,11 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
     recMeter.setTooltip ("Level of the chosen source");
     recSourceLbl.setText ("Source");
     for (int i = 0; i < kNumRecSources; ++i) recSourceBox.addItem (kRecSourceNames[i], i + 1);
-    recSourceBox.setTooltip ("What to sample: an input of the sound card (in a plugin, of the host), Shell's output or both");
+    recSourceBox.setTooltip ("What to sample: an input of the sound card (in a plugin, of the host), WireSampler's output or both");
     recSourceBox.onChange = [this] { if (! updating) model.setRecSource ((RecSource) recSourceBox.getSelectedItemIndex()); };
     recGainLbl.setText ("Gain");
     recGain.setRange (kRecGainMinDb, kRecGainMaxDb, 0.0);   // pixel by pixel (guide §3); shown to 0.1 dB
-    recGain.setTooltip ("The level of what is sampled, before the meter, one value per source. For Shell's output "
+    recGain.setTooltip ("The level of what is sampled, before the meter, one value per source. For WireSampler's output "
                         "it makes up what a shape loses (+11.8 dB: a shape at the default volume plays a recording at its own "
                         "level). Double-click: the default");
     recGain.onValueChange = [this] { if (! updating) model.setRecGainDb (model.recSource(), (float) recGain.getValue()); };
@@ -483,7 +483,7 @@ InspectorContent::InspectorContent (Model& m, AudioProcessorValueTreeState& a) :
                           &resetBtn, &randomBtn, &clearMoveBtn, &region, &bufferInfo, &volLbl, &volSlider, &volVal, &rotLbl, &rotSlider, &rotVal, &speedLbl, &speedSlider, &speedVal,
                           &detuneLbl, &detuneSlider, &detuneVal, &chanceLbl, &chanceSlider, &chanceVal, &fillLbl, &fillSwatch, &randomFillBtn })
         shapeBody.push_back (c);
-    cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where Shell starts
+    cards.add ("sampling", {}, [this] (Rectangle<int> r) { return laySampling (r); });   // first (owner): sampling is where WireSampler starts
     cards.add ("shape", shapeBody, [this] (Rectangle<int> r) { return layShape (r); });
     std::vector<Component*> scenesBody { &loadSceneBtn, &saveSceneBtn, &sceneTimeLbl, &sceneTime, &sceneTimeVal };
     for (auto& b : sceneButtons) scenesBody.push_back (b.get());

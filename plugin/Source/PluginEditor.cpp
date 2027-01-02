@@ -1,4 +1,4 @@
-// Shell — editor. SPDX-License-Identifier: GPL-3.0-or-later
+// WireSampler — editor. SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "ui/HeldKeys.h"
 
@@ -373,7 +373,7 @@ void ShellEditor::openFiles (const Array<File>& files, std::set<int> soundTarget
         {
             msg = model.selectSession (index);
             isError = isError || model.store.messageIsError;
-            if (imported.contains ("Not Shell sessions")) msg << " " << imported.fromFirstOccurrenceOf ("Not Shell sessions", true, false);
+            if (imported.contains ("Not WireSampler sessions")) msg << " " << imported.fromFirstOccurrenceOf ("Not WireSampler sessions", true, false);
         }
         model.notifySessions();
         model.notifyToast (msg, isError);
@@ -417,7 +417,7 @@ void ShellEditor::saveSession()
 {
     // as SessionStore::saveWithDialog, but the buffers are written as WAV next to the session (Model::saveSessionTo)
     auto& model = proc.model;
-    chooser = std::make_unique<FileChooser> ("Save Shell session", lastSessionDir.getChildFile (model.store.suggestedFileName ("session")),
+    chooser = std::make_unique<FileChooser> ("Save WireSampler session", lastSessionDir.getChildFile (model.store.suggestedFileName ("session")),
                                              "*.json;*.JSON");
     SafePointer<ShellEditor> safe (this);
     chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
