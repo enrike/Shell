@@ -287,3 +287,4 @@ The owner has renamed the repository: `enrike/WireSampler` (2027-01-02). Branch 
 Branch `release-0.1.0` (2027-01-02, on the owner's word; it has `wiresampler-address` in it): the full build of the three systems, run 53270240126.
 That run: Linux clean; Windows and macOS failed in the plugin tests. Windows: its wider letters made the new title touch Play at 820 px: now the version goes last. macOS: the tests held Ctrl, which is the
 right button there: they hold Cmd now, as a Mac user does; the hint of the top bar says Cmd on a Mac. Then another full run of the three.
+Run 53272971763 (6c98cff): the three systems clean, tests and pluginval. g++ 11 and ASan/UBSan here: clean. The packages are with the owner; then the merge, and the owner makes the tag v0.1.0.
